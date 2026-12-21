@@ -2,6 +2,7 @@
 
 import * as Phaser from "phaser";
 import { AFFINITY_COLOR_HEX, type AffinityID } from "@wildloom/types";
+import { generateCreature, creatureKey, hashString } from "../world/creatures";
 
 export interface BattleSidePublic {
   speciesId: string;
@@ -95,6 +96,18 @@ export class BattleScene extends Phaser.Scene {
     this.defenderCircle = this.add.circle(W * 0.72, H * 0.30, 60, 0x666666);
     this.attackerCircle = this.add.circle(W * 0.28, H * 0.55, 70, 0x666666);
 
+    // Pixel creature sprites on top of the platforms (Gen-1 style).
+    const sides: Array<["defender" | "attacker", Phaser.GameObjects.Arc]> = [
+      ["defender", this.defenderCircle],
+      ["attacker", this.attackerCircle],
+    ];
+    for (const [side, circle] of sides) {
+      const id = this.state?.[side]?.speciesId ?? "wild";
+      const key = creatureKey(id);
+      generateCreature(this, key, hashString(id));
+      this.add.image(circle.x, circle.y - 6, key).setScale(2).setDepth(6);
+    }
+
     // HP bars
     this.defenderHpBg = this.add.rectangle(W * 0.5, H * 0.10, 360, 18, 0x333333);
     this.defenderHpBar = this.add.rectangle(W * 0.5 - 178, H * 0.10, 356, 14, 0x4ade80).setOrigin(0, 0.5);
@@ -185,6 +198,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private canSelectMove(slot: number): boolean {
+    // Only allow declaring while the turn is actually in the declare phase, so a
+    // click during resolve/end isn't silently dropped by the server.
+    if (this.state?.phase !== "declaring") return false;
     const m = this.state?.moves[slot];
     if (!m) return false;
     return m.cooldownLeft <= 0;

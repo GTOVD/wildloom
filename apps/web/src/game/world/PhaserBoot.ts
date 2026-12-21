@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 
-import { WorldScene, type WorldSceneEvents, type ChunkPayload } from "./WorldScene";
+import { WorldScene, type WorldSceneEvents, type ChunkPayload, type SerializedTile } from "./WorldScene";
 
 export interface WorldHandle {
   destroy(): void;
@@ -9,9 +9,16 @@ export interface WorldHandle {
   setLocalPosition(x: number, y: number): void;
 }
 
+export interface BootOptions {
+  /** Optional local world-space tile provider (deterministic from the seed)
+   *  so chunks render instantly without waiting on server streams. */
+  tileAtG?: (x: number, y: number) => SerializedTile | undefined;
+}
+
 export function bootWorldScene(
   parent: HTMLElement,
   events: WorldSceneEvents,
+  opts: BootOptions = {},
 ): WorldHandle {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -23,7 +30,7 @@ export function bootWorldScene(
     pixelArt: true,
     scene: [WorldScene],
   });
-  game.scene.start("WorldScene", { events });
+  game.scene.start("WorldScene", { events, tileAtG: opts.tileAtG });
 
   return {
     destroy() {

@@ -1,11 +1,13 @@
 // @wildloom/worldgen — procedural biome map + chunk streaming.
 // See §31.4 of WILDLOOM-MASTER-V2.md.
 //
-// We treat the world as an infinite tile plane partitioned into 16×16 chunks.
-// Biome assignment is derived from a multi-octave simplex noise field at the
-// tile granularity; thresholds map continuous noise values to one of the 10
-// catalog biomes. A 3-cell blend zone exposes the secondary biome so the
-// caller can mix spawn tables / colors near boundaries.
+// Minecraft-style generation: several continuous climate fields (elevation,
+// moisture, temperature) plus a ridged-noise river mask, combined with an
+// ordered rule cascade. Rivers cut through every biome, oceans sit at low
+// elevation, mountain peaks sort by temperature (snow caps vs magma), and a
+// coastal pass paints beach sand around water. Domain warping keeps biome
+// borders interlocking instead of running straight. A 3-cell blend zone exposes
+// the secondary biome so callers can mix spawn tables near boundaries.
 
 import { createNoise2D } from "simplex-noise";
 
@@ -25,21 +27,15 @@ export interface BiomeBand {
   maxMoisture: number;
 }
 
-/// Order matters: highest-priority bands first; the first match wins. The
-/// bands are designed to be near-disjoint over the [-1, 1] × [-1, 1] noise
-/// square, ensuring a single dominant biome per tile.
+/// Legacy band table (kept for compatibility / tests). The rule cascade below
+/// supersedes it for actual tile assignment.
 export const DEFAULT_BANDS: BiomeBand[] = [
-  // Mountain / cave variants at high elevation
   { id: "magma_chamber",     minElevation:  0.55, maxElevation:  1.01, minMoisture: -1.01, maxMoisture: -0.20 },
   { id: "crystalline_cavern", minElevation:  0.55, maxElevation:  1.01, minMoisture: -0.20, maxMoisture:  0.55 },
   { id: "thunderhead_storm",  minElevation:  0.55, maxElevation:  1.01, minMoisture:  0.55, maxMoisture:  1.01 },
-
-  // Mid elevation
   { id: "volcanic_rift",      minElevation:  0.10, maxElevation:  0.55, minMoisture: -1.01, maxMoisture: -0.30 },
   { id: "neutral_arena",      minElevation:  0.10, maxElevation:  0.55, minMoisture: -0.30, maxMoisture:  0.05 },
   { id: "ancient_rainforest", minElevation:  0.10, maxElevation:  0.55, minMoisture:  0.05, maxMoisture:  1.01 },
-
-  // Low elevation
   { id: "tundra_shelf",       minElevation: -1.01, maxElevation:  0.10, minMoisture: -1.01, maxMoisture: -0.20 },
   { id: "prismatic_salt_flat", minElevation: -1.01, maxElevation:  0.10, minMoisture: -0.20, maxMoisture:  0.20 },
   { id: "deep_ocean_trench",  minElevation: -1.01, maxElevation: -0.40, minMoisture:  0.20, maxMoisture:  1.01 },
@@ -51,6 +47,9 @@ const BLEND_RADIUS = 3;
 export interface NoiseSample {
   elevation: number;
   moisture: number;
+  temperature: number;
+  /// 0..1 ridged value; 1 on a river centerline.
+  river: number;
 }
 
 export interface TileBiome {
@@ -75,6 +74,10 @@ export interface World {
   bands: BiomeBand[];
   /// Cached chunks keyed by `${cx},${cy}`.
   chunks: Map<string, Chunk>;
+  /// Memoized noise samples keyed by `${x},${y}` — the coastal/blend probes
+  /// re-read neighbouring tiles constantly, so caching makes chunk generation
+  /// roughly one new noise evaluation per tile instead of ~60.
+  memo: Map<string, NoiseSample>;
 }
 
 // ---------------------------------------------------------------------------
@@ -86,17 +89,35 @@ export interface World {
 export function createWorld(seed: string, bands: BiomeBand[] = DEFAULT_BANDS): World {
   const elevationNoise = createNoise2D(mulberry32(hashSeed(seed + "::elevation")));
   const moistureNoise = createNoise2D(mulberry32(hashSeed(seed + "::moisture")));
+  const tempNoise = createNoise2D(mulberry32(hashSeed(seed + "::temperature")));
+  const riverNoise = createNoise2D(mulberry32(hashSeed(seed + "::river")));
+  const warpAX = createNoise2D(mulberry32(hashSeed(seed + "::warpX")));
+  const warpAY = createNoise2D(mulberry32(hashSeed(seed + "::warpY")));
 
+  const memo = new Map<string, NoiseSample>();
   const noise = (x: number, y: number): NoiseSample => {
-    const e = octaveNoise2(elevationNoise, x, y, /*scale*/ 1 / 96, /*octaves*/ 4, /*persistence*/ 0.5);
-    const m = octaveNoise2(moistureNoise, x, y, /*scale*/ 1 / 64, /*octaves*/ 3, /*persistence*/ 0.55);
-    return {
+    const key = `${x},${y}`;
+    const hit = memo.get(key);
+    if (hit) return hit;
+    // Domain warp: offset the sample point with low-frequency noise so biome
+    // boundaries curve and interlock organically instead of running straight.
+    const wx = x + 40 * octaveNoise2(warpAX, x, y, 1 / 220, 2, 0.5);
+    const wy = y + 40 * octaveNoise2(warpAY, x, y, 1 / 220, 2, 0.5);
+    const e = octaveNoise2(elevationNoise, wx, wy, 1 / 170, 3, 0.5);
+    const m = octaveNoise2(moistureNoise, wx, wy, 1 / 140, 2, 0.5);
+    const t = octaveNoise2(tempNoise, wx, wy, 1 / 260, 2, 0.5);
+    const rn = octaveNoise2(riverNoise, wx, wy, 1 / 130, 2, 0.5);
+    const sample: NoiseSample = {
       elevation: clamp(e, -1, 1),
       moisture: clamp(m, -1, 1),
+      temperature: clamp(t, -1, 1),
+      river: clamp(1 - Math.abs(rn) * 4, 0, 1),
     };
+    memo.set(key, sample);
+    return sample;
   };
 
-  return { seed, noise, bands, chunks: new Map() };
+  return { seed, noise, bands, chunks: new Map(), memo };
 }
 
 export function getChunk(world: World, cx: number, cy: number): Chunk {
@@ -122,21 +143,35 @@ export function getChunk(world: World, cx: number, cy: number): Chunk {
 /// Resolve the biome for a single world-space tile, with blend metadata.
 export function tileAt(world: World, wx: number, wy: number): TileBiome {
   const sample = world.noise(wx, wy);
-  const primary = bandFor(world.bands, sample.elevation, sample.moisture);
+  let primary = assignBiome(sample);
 
-  // Probe nearby tiles to detect a different dominant band — this reveals
-  // the blend zone radius in tile units.
+  // Coastal pass: land hugging water becomes beach sand, like Minecraft's
+  // beaches ringing oceans and rivers.
+  if (primary !== "deep_ocean_trench") {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        if (Math.abs(dx) + Math.abs(dy) > 2) continue;
+        if (assignBiome(world.noise(wx + dx, wy + dy)) === "deep_ocean_trench") {
+          primary = "prismatic_salt_flat";
+          dy = 3;
+          break;
+        }
+      }
+    }
+  }
+
+  // Probe nearby tiles (radius 2, memoized so neighbours are shared) to
+  // detect a different dominant band — this reveals the blend zone radius.
   let secondary: string | undefined;
   let blend = 0;
-  for (let dy = -BLEND_RADIUS; dy <= BLEND_RADIUS; dy++) {
-    for (let dx = -BLEND_RADIUS; dx <= BLEND_RADIUS; dx++) {
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
       if (dx === 0 && dy === 0) continue;
-      const dist = Math.max(Math.abs(dx), Math.abs(dy));
-      if (dist > BLEND_RADIUS) continue;
-      const s2 = world.noise(wx + dx, wy + dy);
-      const cand = bandFor(world.bands, s2.elevation, s2.moisture);
+      const cand = assignBiome(world.noise(wx + dx, wy + dy));
       if (cand !== primary) {
-        const candBlend = (BLEND_RADIUS - dist + 1) / (BLEND_RADIUS + 1);
+        const dist = Math.max(Math.abs(dx), Math.abs(dy));
+        const candBlend = (BLEND_RADIUS - dist) / (BLEND_RADIUS + 1);
         if (candBlend > blend) {
           blend = candBlend;
           secondary = cand;
@@ -172,14 +207,45 @@ export function rollWildEncounter(
 // Internals
 // ---------------------------------------------------------------------------
 
-function bandFor(bands: BiomeBand[], elevation: number, moisture: number): string {
-  for (const b of bands) {
-    if (
-      elevation >= b.minElevation && elevation < b.maxElevation &&
-      moisture >= b.minMoisture && moisture < b.maxMoisture
-    ) return b.id;
+/// Ordered rule cascade — the "map generation logic". Highest-priority rules
+/// first. Rivers and oceans win; mountains sort by temperature and moisture;
+/// lowlands sort by temperature/moisture into desert, tundra, rainforest or
+/// grassland.
+export function assignBiome(s: NoiseSample): string {
+  const e = s.elevation;
+  const m = s.moisture;
+  const t = s.temperature;
+
+  // Rivers cut through every biome.
+  if (s.river > 0.55) return "deep_ocean_trench";
+
+  // Ocean basins and continental shelves.
+  if (e < -0.38) return "deep_ocean_trench";
+  if (e < -0.24) return "prismatic_salt_flat"; // coast / salt flat shoreline
+
+  // Sky peaks — rare, true summits only.
+  if (e > 0.74) return "near_vacuum_expanse";
+
+  // Mountains: snow caps when cold, magma when hot+dry, crystal when wet.
+  if (e > 0.5) {
+    if (t < -0.2) return "tundra_shelf";
+    if (m > 0.45) return "crystalline_cavern";
+    if (t > 0.3 && m < -0.1) return "magma_chamber";
+    if (t > 0.15 && m < 0) return "volcanic_rift";
+    return "thunderhead_storm";
   }
-  return bands[0]?.id ?? "neutral_arena";
+
+  // Highlands.
+  if (e > 0.25) {
+    if (t > 0.25 && m < -0.25) return "volcanic_rift";
+    return "neutral_arena";
+  }
+
+  // Lowlands — cold plains are rare; snow mostly lives on mountain caps.
+  if (t < -0.45) return "tundra_shelf";
+  if (m < -0.4 && t > 0.05) return "prismatic_salt_flat"; // desert
+  if (m > 0.35) return "ancient_rainforest"; // wet jungles
+  return "neutral_arena"; // temperate grassland
 }
 
 function octaveNoise2(
@@ -231,4 +297,4 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-export const WORLDGEN_PACKAGE_VERSION = "0.1.0";
+export const WORLDGEN_PACKAGE_VERSION = "0.2.0";

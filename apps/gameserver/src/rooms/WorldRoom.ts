@@ -16,6 +16,7 @@ import {
   createWorld,
   getChunk,
   rollWildEncounter,
+  tileAt,
   type World,
 } from "@wildloom/worldgen";
 
@@ -149,6 +150,7 @@ export class WorldRoom extends Room<WorldState> {
       cy: msg.cy,
       size: chunk.size,
       tiles: serializeTiles(chunk),
+      halo: serializeHalo(this.world, msg.cx, msg.cy, chunk.size),
     });
   }
 
@@ -195,6 +197,7 @@ export class WorldRoom extends Room<WorldState> {
           cy: chunk.cy,
           size: chunk.size,
           tiles: serializeTiles(chunk),
+          halo: serializeHalo(this.world, chunk.cx, chunk.cy, chunk.size),
         });
       }
     }
@@ -227,6 +230,28 @@ function serializeTiles(chunk: ReturnType<typeof getChunk>): SerializedTile[][] 
       blend: Math.round(t.blend * 100) / 100,
     })),
   );
+}
+
+/// A (size+2)×(size+2) grid of tiles starting one tile before the chunk's
+/// origin, so the client can blend seams across chunk borders with correct
+/// neighbor context.
+function serializeHalo(world: World, cx: number, cy: number, size: number): SerializedTile[][] {
+  const ox = cx * size - 1;
+  const oy = cy * size - 1;
+  const rows: SerializedTile[][] = [];
+  for (let ty = 0; ty < size + 2; ty++) {
+    const row: SerializedTile[] = [];
+    for (let tx = 0; tx < size + 2; tx++) {
+      const t = tileAt(world, ox + tx, oy + ty);
+      row.push({
+        primary: t.primary,
+        ...(t.secondary ? { secondary: t.secondary } : {}),
+        blend: Math.round(t.blend * 100) / 100,
+      });
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 function makeWildCreature(biomeId: string, seed: string): CreatureInstance {

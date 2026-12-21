@@ -158,7 +158,10 @@ export class BattleRoom extends Room<BattleState> {
       this.declarations.set("__wild__", `move:${pick}`);
     }
 
-    if (this.declarations.size >= (this.isWild ? 1 : 2)) {
+    // A wild battle still needs the human player's declaration: the wild AI's
+    // pre-set "__wild__" entry does NOT count toward the threshold, so we wait
+    // for the player instead of auto-resolving every turn inside onCreate().
+    if (this.declarations.size >= 2) {
       this.resolveTurn();
     }
   }
@@ -167,7 +170,7 @@ export class BattleRoom extends Room<BattleState> {
     if (this.state.phase !== "declaring") return;
     this.declarations.set(client.sessionId, action);
 
-    const needed = this.isWild ? 1 : 2;
+    const needed = 2;
     if (this.declarations.size >= needed) {
       this.resolveTurn();
     }

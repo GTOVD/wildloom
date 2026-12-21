@@ -12,9 +12,10 @@ import {
   type PlayerMoveMsg,
 } from "@wildloom/protocol";
 import type { CreatureInstance } from "@wildloom/types";
+import { createWorld, tileAt as worldTileAt } from "@wildloom/worldgen";
 
 import BattleHost from "@/components/BattleHost";
-import type { ChunkPayload } from "@/game/world/WorldScene";
+import type { ChunkPayload, SerializedTile } from "@/game/world/WorldScene";
 import type { WorldHandle } from "@/game/world/PhaserBoot";
 
 interface WorldHostProps {
@@ -86,22 +87,40 @@ export default function WorldHost({
       roomRef.current = room;
       setStatus("connected");
 
+      // Deterministic local world from the synced seed: the scene can render
+      // terrain instantly instead of waiting on server chunk streams.
+      const seed =
+        (room.state as unknown as { seed?: string }).seed ?? worldSeed ?? "local";
+      const localWorld = createWorld(seed);
+      const tileAtG = (x: number, y: number): SerializedTile | undefined => {
+        const t = worldTileAt(localWorld, x, y);
+        return {
+          primary: t.primary,
+          ...(t.secondary ? { secondary: t.secondary } : {}),
+          blend: t.blend,
+        };
+      };
+
       const { bootWorldScene } = await import("@/game/world/PhaserBoot");
       if (disposed || !containerRef.current) {
         room.leave().catch(() => {});
         return;
       }
 
-      handleRef.current = bootWorldScene(containerRef.current, {
-        onMove: (x, y, facing) => {
-          const msg: PlayerMoveMsg = { x, y, facing, ts: Date.now() };
-          room.send(CLIENT_MSG.PLAYER_MOVE, msg);
+      handleRef.current = bootWorldScene(
+        containerRef.current,
+        {
+          onMove: (x, y, facing) => {
+            const msg: PlayerMoveMsg = { x, y, facing, ts: Date.now() };
+            room.send(CLIENT_MSG.PLAYER_MOVE, msg);
+          },
+          onEnterTile: (x, y) => {
+            const msg: EnterEncounterTileMsg = { tile_x: x, tile_y: y };
+            room.send(CLIENT_MSG.ENTER_ENCOUNTER_TILE, msg);
+          },
         },
-        onEnterTile: (x, y) => {
-          const msg: EnterEncounterTileMsg = { tile_x: x, tile_y: y };
-          room.send(CLIENT_MSG.ENTER_ENCOUNTER_TILE, msg);
-        },
-      });
+        { tileAtG },
+      );
 
       room.onMessage(SERVER_MSG.CHUNK_DATA, (m: ChunkPayload) => {
         handleRef.current?.setChunk({ ...m, colors: BIOME_COLORS });
@@ -128,6 +147,13 @@ export default function WorldHost({
           rngSeed: m.rngSeed,
         });
       });
+
+      // The server streams the initial chunk neighborhood in onJoin, but that
+      // fires before this client has booted its scene and registered handlers,
+      // so those first chunks are dropped and the world renders empty until the
+      // player moves. Nudge the server to re-stream around the spawn position
+      // now that we are ready to render.
+      room.send(CLIENT_MSG.PLAYER_MOVE, { x: 0, y: 0, facing: 2, ts: Date.now() });
     })();
 
     return () => {
@@ -140,15 +166,26 @@ export default function WorldHost({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, displayName, worldSeed, partyCreature.instance_id]);
 
-  if (encounter) {
-    return (
-      <div className="space-y-3">
+  // Keep the world canvas mounted at all times (hidden during a battle) so the
+  // Phaser world scene and the Colyseus world connection stay alive. Unmounting
+  // it and re-mounting it left the scene pointing at a detached canvas, which is
+  // what crashed on the way back from battle.
+  return (
+    <div className="space-y-2">
+      {encounter && (
         <button
           onClick={() => setEncounter(null)}
           className="rounded-md border border-wild-parch/20 px-3 py-1.5 text-xs uppercase tracking-wide text-wild-parch/80 hover:border-wild-parch/40"
         >
           ← Back to world
         </button>
+      )}
+      <div
+        ref={containerRef}
+        className="w-full max-w-[800px] aspect-[10/7] rounded-xl overflow-hidden border border-wild-stem/40"
+        style={encounter ? { display: "none" } : undefined}
+      />
+      {encounter && (
         <BattleHost
           attackerCreature={encounter.attacker}
           defenderCreature={encounter.defender}
@@ -157,13 +194,7 @@ export default function WorldHost({
           isWildBattle
           onEnd={() => setEncounter(null)}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      <div ref={containerRef} className="w-full max-w-[800px] aspect-[10/7] rounded-xl overflow-hidden border border-wild-stem/40" />
+      )}
       <p className="text-xs text-wild-fern font-mono">
         {status} · WASD or arrows to walk · stepping into grass may trigger a wild encounter
       </p>

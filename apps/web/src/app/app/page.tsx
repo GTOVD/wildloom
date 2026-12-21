@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 
 export default async function LobbyPage() {
   const session = await auth();
-  const userId = (session!.user as { id?: string }).id;
+  const userId = (session?.user as { id?: string } | undefined)?.id;
 
   const creatures = userId
     ? await prisma.creature.findMany({
