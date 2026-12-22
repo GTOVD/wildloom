@@ -9,7 +9,7 @@
 //   {t:"attack", target?}   // target = player id -> PvP challenge
 // Server -> client:
 //   {t:"hello", seed}
-//   {t:"welcome", seed, self:{id,x,y,name,level,hp}, players:[...]}
+//   {t:"welcome", seed, self:{id,x,y,name,level,hp,xp,xpNeeded}, players:[...]}
 //   {t:"move", id, x, y, facing}
 //   {t:"players", players:[...]}
 //   {t:"encounter", enemy:{name,level,x,y,hp,maxHp}}
@@ -18,11 +18,18 @@
 //   {t:"battleEnd", win, line, xp?, level?}
 //   {t:"notice", line}
 //
+// Progression: each userId's name/level/xp is saved to data/progress.json next
+// to the server; saved values win over client claims on join, so trainers keep
+// their level across sessions. Anonymous connections (no userId) are not saved.
+//
 // Set IO_DEMO=1 to auto-trigger an encounter shortly after join (for shots).
 
 import { createServer, type Server as HttpServer } from "node:http";
 import { createHash } from "node:crypto";
 import type { Socket } from "node:net";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createWorld, tileAt } from "@wildloom/worldgen";
 
@@ -43,6 +50,7 @@ interface IoClient {
   socket: Socket;
   buffer: Buffer;
   id: string;
+  account: string; // userId this connection belongs to ("" = anonymous)
   name: string;
   level: number;
   xp: number;
@@ -56,8 +64,54 @@ interface IoClient {
 
 const PVP_RANGE_PX = 6 * 16; // challenge range: 6 tiles
 const xpThreshold = (level: number): number => level * 20;
+const MAX_LEVEL = 100;
+
+// --- XP/level persistence ---------------------------------------------------
+// Progression is keyed by the client-supplied userId. Saved values win over
+// client claims on join; every XP grant and name change is persisted.
+
+interface Progress {
+  name: string;
+  level: number;
+  xp: number;
+}
+
+const DATA_FILE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "data",
+  "progress.json",
+);
+
+const loadProgress = (): Record<string, Progress> => {
+  try {
+    const parsed = JSON.parse(readFileSync(DATA_FILE, "utf8")) as Record<string, Progress>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveProgress = (map: Record<string, Progress>): void => {
+  try {
+    mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+    writeFileSync(DATA_FILE, JSON.stringify(map, null, 2));
+  } catch {
+    /* never crash the game server over a save file */
+  }
+};
+
+const clampLevel = (n: number): number => {
+  const v = Number.isFinite(n) ? Math.round(n) : 5;
+  return Math.max(1, Math.min(MAX_LEVEL, v));
+};
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+// Set IO_DEBUG=1 to log connection lifecycle and every move to stdout.
+const dbg = (line: string): void => {
+  if (process.env.IO_DEBUG === "1") console.log(line);
+};
 
 function uint16(v: number): Buffer {
   const b = Buffer.alloc(2);
@@ -75,6 +129,14 @@ export function startIoServer(port: number): void {
   const world = createWorld("io-arena");
   const clients = new Map<string, IoClient>();
   let nextId = 1;
+  const progress = loadProgress();
+
+  // Persist one account's progression; anonymous connections are skipped.
+  const persist = (c: IoClient): void => {
+    if (!c.account) return;
+    progress[c.account] = { name: c.name, level: c.level, xp: c.xp };
+    saveProgress(progress);
+  };
 
   const send = (c: IoClient, msg: Record<string, unknown>): void => {
     const payload = Buffer.from(JSON.stringify(msg), "utf8");
@@ -122,25 +184,49 @@ export function startIoServer(port: number): void {
   };
 
   const handleJoin = (c: IoClient, msg: Record<string, unknown>): void => {
-    const newId = String(msg.userId ?? c.id);
+    const account = msg.userId == null ? "" : String(msg.userId);
+    const newId = account || c.id;
     if (newId !== c.id) {
       clients.delete(c.id);
+      const prev = clients.get(newId);
+      if (prev && prev !== c) {
+        // A previous connection for this account is still mapped: end its
+        // socket and drop it, so its late "close" cannot clobber this client
+        // (the close handler is guarded on clients.get(c.id) === c).
+        dbg(`io join ${newId}: replacing stale prev (temp id ${prev.id})`);
+        prev.socket.end();
+        clients.delete(newId);
+      }
       c.id = newId;
       clients.set(c.id, c);
-    } else {
-      c.name = String(msg.name ?? c.name);
     }
-    c.name = String(msg.name ?? c.name);
-    c.level = Number(msg.level ?? 5);
+    dbg(`io join account=${account || "(anon)"} id=${c.id} players=${playersList().length}`);
+    const saved = account ? progress[account] : undefined;
+    c.account = account;
+    const claimedName = msg.name == null ? "" : String(msg.name);
+    c.name = saved?.name || claimedName || c.name;
+    // Server-authoritative progression: saved level/xp wins over client claims.
+    c.level = clampLevel(saved ? saved.level : Number(msg.level ?? 5));
+    c.xp = saved ? Math.max(0, Math.floor(saved.xp)) : 0;
     c.maxHp = maxHpFor(c.level);
     c.hp = c.maxHp;
     const pos = spawnFor(c.level, c.id);
     c.x = pos.x;
     c.y = pos.y;
+    if (account) persist(c);
     send(c, {
       t: "welcome",
       seed: "io-arena",
-      self: { id: c.id, x: c.x, y: c.y, name: c.name, level: c.level, hp: c.hp, xp: c.xp },
+      self: {
+        id: c.id,
+        x: c.x,
+        y: c.y,
+        name: c.name,
+        level: c.level,
+        hp: c.hp,
+        xp: c.xp,
+        xpNeeded: xpThreshold(c.level),
+      },
       players: playersList(),
     });
     broadcast({ t: "players", players: playersList() });
@@ -154,6 +240,7 @@ export function startIoServer(port: number): void {
   const handleMove = (c: IoClient, msg: Record<string, unknown>): void => {
     c.x = Number(msg.x ?? c.x);
     c.y = Number(msg.y ?? c.y);
+    dbg(`io move ${c.id} -> ${Math.round(c.x)},${Math.round(c.y)} (in map: ${clients.get(c.id) === c})`);
     broadcast({ t: "move", id: c.id, x: c.x, y: c.y, facing: msg.facing ?? 2 });
     if (c.encounter || c.pvp) return;
     const terrain = tileAt(world, Math.floor(c.x / 16), Math.floor(c.y / 16)).primary;
@@ -166,11 +253,12 @@ export function startIoServer(port: number): void {
     let leveled = false;
     while (c.xp >= xpThreshold(c.level)) {
       c.xp -= xpThreshold(c.level);
-      c.level += 1;
+      c.level = clampLevel(c.level + 1);
       c.maxHp = maxHpFor(c.level);
       c.hp = c.maxHp;
       leveled = true;
     }
+    persist(c);
     if (leveled) {
       broadcast({ t: "players", players: playersList() });
     }
@@ -341,6 +429,7 @@ export function startIoServer(port: number): void {
       socket,
       buffer: Buffer.alloc(0),
       id,
+      account: "",
       name: "Trainer",
       level: 5,
       x: 0,
@@ -352,13 +441,17 @@ export function startIoServer(port: number): void {
       pvp: null,
     };
     clients.set(id, c);
+    dbg(`io connect ${id} (map size ${clients.size})`);
     send(c, { t: "hello", seed: "io-arena" });
     socket.on("data", (chunk: Buffer) => {
       c.buffer = Buffer.concat([c.buffer, chunk]);
       drain(c);
     });
     socket.on("close", () => {
-      clients.delete(c.id);
+      dbg(`io close ${c.id} (was current: ${clients.get(c.id) === c})`);
+      // Guard: if this client was re-keyed or replaced, a stale close must not
+      // delete the newer client that now owns the same id.
+      if (clients.get(c.id) === c) clients.delete(c.id);
       if (c.pvp) {
         const foe = clients.get(c.pvp.foeId);
         if (foe && foe.pvp && foe.pvp.foeId === c.id) {
@@ -370,7 +463,7 @@ export function startIoServer(port: number): void {
       broadcast({ t: "players", players: playersList() });
     });
     socket.on("error", () => {
-      clients.delete(c.id);
+      if (clients.get(c.id) === c) clients.delete(c.id);
     });
   };
 

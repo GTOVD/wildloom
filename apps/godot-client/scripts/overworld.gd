@@ -63,6 +63,9 @@ var battle_ui: CanvasLayer
 var battle_label: Label
 var in_battle := false
 var move_accum := 0.0
+# True only after the server's welcome has placed us, so the first broadcast
+# is never the pre-spawn (0,0) position.
+var positioned := false
 
 # PvP state
 var self_hp := 50
@@ -72,6 +75,12 @@ var pvp_foe_name := ""
 var you_bar: ProgressBar
 var foe_bar: ProgressBar
 var hud_layer: CanvasLayer
+
+# Own progression (server-authoritative; refreshed from welcome/battleEnd)
+var self_level := 5
+var self_xp := 0
+var self_xp_needed := 100
+var status_label: Label
 
 func _ready() -> void:
 	_build_tile_images()
@@ -109,7 +118,7 @@ func _process(delta: float) -> void:
 	cam.position = player.position
 	var pc := _chunk_of(player.position)
 	_ensure_chunks_around(pc)
-	if joined and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and move_accum > 0.1:
+	if joined and positioned and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and move_accum > 0.1:
 		move_accum = 0.0
 		ws.send_text(JSON.stringify({ "t": "move", "x": player.position.x, "y": player.position.y, "facing": 2 }))
 
@@ -119,6 +128,13 @@ func _setup_hud() -> void:
 	var box := VBoxContainer.new()
 	box.position = Vector2(12, 12)
 	hud_layer.add_child(box)
+	status_label = Label.new()
+	status_label.text = "Lv 5 — XP 0/100"
+	status_label.add_theme_font_size_override("font_size", 14)
+	status_label.add_theme_color_override("font_color", Color("#ffffff"))
+	status_label.add_theme_color_override("font_outline_color", Color("#000000"))
+	status_label.add_theme_constant_override("outline_size", 4)
+	box.add_child(status_label)
 	var btn := Button.new()
 	btn.text = "Challenge"
 	btn.tooltip_text = "Challenge the nearest trainer (within 6 tiles)"
@@ -348,6 +364,9 @@ func _make_player() -> Node2D:
 	s.texture = tex
 	s.z_index = 5
 	n.add_child(s)
+	var tag := _make_tag_label()
+	n.add_child(tag)
+	n.set_meta("tag", tag)
 	return n
 
 # ---------------------------------------------------------------------------
@@ -368,7 +387,7 @@ func _poll_net() -> void:
 		joined = true
 		ws.send_text(JSON.stringify({
 			"t": "join",
-			"userId": "godot-%d" % randi(),
+			"userId": _trainer_account(),
 			"name": "Trainer%d" % (randi() % 100),
 			"level": 5,
 		}))
@@ -388,7 +407,13 @@ func _handle_msg(msg: Variant) -> void:
 			self_id = String(selfd.get("id", ""))
 			self_hp = int(selfd.get("hp", 50))
 			self_max_hp = self_hp
+			self_level = int(selfd.get("level", 5))
+			self_xp = int(selfd.get("xp", 0))
+			self_xp_needed = maxi(int(selfd.get("xpNeeded", self_level * 20)), 1)
+			_refresh_status()
+			_set_tag(player, "%s (Lv%d)" % [String(selfd.get("name", "Trainer")), self_level])
 			player.position = Vector2(float(selfd.get("x", 0)), float(selfd.get("y", 0)))
+			positioned = true
 			for k in chunks.keys():
 				chunks[k].queue_free()
 			chunks.clear()
@@ -426,6 +451,10 @@ func _handle_msg(msg: Variant) -> void:
 				battle_label.text = String(msg.get("line", ""))
 			in_battle = false
 			pvp_mode = false
+			self_xp = int(msg.get("xp", self_xp))
+			self_level = int(msg.get("level", self_level))
+			self_xp_needed = maxi(self_level * 20, 1)
+			_refresh_status()
 			await get_tree().create_timer(1.6).timeout
 			if battle_ui != null:
 				battle_ui.queue_free()
@@ -438,10 +467,12 @@ func _apply_players(players: Array) -> void:
 		var id := String(p.get("id", ""))
 		if id == "" or id == self_id:
 			continue
+		var lvl := int(p.get("level", 5))
 		if not remote.has(id):
-			var n := _make_trainer(int(p.get("level", 5)))
+			var n := _make_trainer(lvl)
 			remote_layer.add_child(n)
 			remote[id] = n
+		_set_tag(remote[id], "%s (Lv%d)" % [String(p.get("name", "Trainer")), lvl])
 		remote[id].position = Vector2(float(p.get("x", 0)), float(p.get("y", 0)))
 
 func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
@@ -539,4 +570,47 @@ func _make_trainer(level: int) -> Node2D:
 	s.texture = ImageTexture.create_from_image(img)
 	s.z_index = 5
 	n.add_child(s)
+	var tag := _make_tag_label()
+	n.add_child(tag)
+	n.set_meta("tag", tag)
 	return n
+
+func _make_tag_label() -> Label:
+	var lbl := Label.new()
+	lbl.size = Vector2(180, 14)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(-90, -24)
+	lbl.z_index = 6
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", Color("#ffffff"))
+	lbl.add_theme_color_override("font_outline_color", Color("#000000"))
+	lbl.add_theme_constant_override("outline_size", 4)
+	return lbl
+
+func _set_tag(n: Node2D, text: String) -> void:
+	if n == null or not n.has_meta("tag"):
+		return
+	var lbl: Label = n.get_meta("tag")
+	if lbl.text != text:
+		lbl.text = text
+
+func _refresh_status() -> void:
+	if status_label != null:
+		status_label.text = "Lv %d — XP %d/%d" % [self_level, self_xp, self_xp_needed]
+
+func _trainer_account() -> String:
+	var env_id := OS.get_environment("WILDLOOM_USER")
+	if env_id != "":
+		return env_id
+	var f := FileAccess.open("user://wildloom-id.txt", FileAccess.READ)
+	if f != null:
+		var id := f.get_as_text().strip_edges()
+		f.close()
+		if id != "":
+			return id
+	var fresh := "godot-%d" % randi()
+	var w := FileAccess.open("user://wildloom-id.txt", FileAccess.WRITE)
+	if w != null:
+		w.store_string(fresh)
+		w.close()
+	return fresh
