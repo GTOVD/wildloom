@@ -64,6 +64,15 @@ var battle_label: Label
 var in_battle := false
 var move_accum := 0.0
 
+# PvP state
+var self_hp := 50
+var self_max_hp := 50
+var pvp_mode := false
+var pvp_foe_name := ""
+var you_bar: ProgressBar
+var foe_bar: ProgressBar
+var hud_layer: CanvasLayer
+
 func _ready() -> void:
 	_build_tile_images()
 	player = _make_player()
@@ -71,6 +80,7 @@ func _ready() -> void:
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.position = player.position
+	_setup_hud()
 	_setup_net()
 	_prime_chunks(Vector2i(0, 0))
 	print("overworld ready; shot flag=", OS.get_environment("WILDLOOM_SHOT"))
@@ -102,6 +112,18 @@ func _process(delta: float) -> void:
 	if joined and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and move_accum > 0.1:
 		move_accum = 0.0
 		ws.send_text(JSON.stringify({ "t": "move", "x": player.position.x, "y": player.position.y, "facing": 2 }))
+
+func _setup_hud() -> void:
+	hud_layer = CanvasLayer.new()
+	add_child(hud_layer)
+	var box := VBoxContainer.new()
+	box.position = Vector2(12, 12)
+	hud_layer.add_child(box)
+	var btn := Button.new()
+	btn.text = "Challenge"
+	btn.tooltip_text = "Challenge the nearest trainer (within 6 tiles)"
+	btn.pressed.connect(_on_challenge)
+	box.add_child(btn)
 
 func _chunk_of(p: Vector2) -> Vector2i:
 	return Vector2i(floori(p.x / float(CHUNK_PX)), floori(p.y / float(CHUNK_PX)))
@@ -364,6 +386,8 @@ func _handle_msg(msg: Variant) -> void:
 			seed_str = String(msg.get("seed", seed_str))
 			var selfd: Dictionary = msg.get("self", {})
 			self_id = String(selfd.get("id", ""))
+			self_hp = int(selfd.get("hp", 50))
+			self_max_hp = self_hp
 			player.position = Vector2(float(selfd.get("x", 0)), float(selfd.get("y", 0)))
 			for k in chunks.keys():
 				chunks[k].queue_free()
@@ -378,18 +402,36 @@ func _handle_msg(msg: Variant) -> void:
 			if remote.has(id):
 				remote[id].position = Vector2(float(msg.get("x", 0)), float(msg.get("y", 0)))
 		"encounter":
-			_open_battle(msg.get("enemy", {}))
+			_open_battle(msg.get("enemy", {}), false)
+		"pvpStart":
+			var foe: Dictionary = msg.get("foe", {})
+			pvp_foe_name = String(foe.get("name", "?"))
+			_open_battle(foe, true)
+		"notice":
+			if battle_label != null:
+				battle_label.text = String(msg.get("line", ""))
+			else:
+				print("[net] ", msg.get("line", ""))
 		"battle":
 			if battle_label != null:
 				battle_label.text = String(msg.get("line", ""))
+			self_hp = int(msg.get("youHp", self_hp))
+			if you_bar != null:
+				you_bar.value = float(self_hp)
+				you_bar.max_value = float(maxi(self_max_hp, 1))
+			if pvp_mode and foe_bar != null:
+				foe_bar.value = float(msg.get("enemyHp", 0))
 		"battleEnd":
 			if battle_label != null:
 				battle_label.text = String(msg.get("line", ""))
 			in_battle = false
-			await get_tree().create_timer(1.2).timeout
+			pvp_mode = false
+			await get_tree().create_timer(1.6).timeout
 			if battle_ui != null:
 				battle_ui.queue_free()
 				battle_ui = null
+				you_bar = null
+				foe_bar = null
 
 func _apply_players(players: Array) -> void:
 	for p in players:
@@ -402,18 +444,55 @@ func _apply_players(players: Array) -> void:
 			remote[id] = n
 		remote[id].position = Vector2(float(p.get("x", 0)), float(p.get("y", 0)))
 
-func _open_battle(enemy: Dictionary) -> void:
+func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	in_battle = true
+	pvp_mode = is_pvp
 	battle_ui = CanvasLayer.new()
 	add_child(battle_ui)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(250, 400)
+	panel.position = Vector2(250, 380)
 	battle_ui.add_child(panel)
 	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(320, 0)
 	panel.add_child(box)
-	battle_label = Label.new()
-	battle_label.text = "A wild %s (Lv%d) appears!" % [String(enemy.get("name", "?")), int(enemy.get("level", 5))]
+	var head := String(enemy.get("name", "?"))
+	if is_pvp:
+		battle_label = Label.new()
+		battle_label.text = "Trainer battle: %s (Lv%d) — HP %d/%d" % [head, int(enemy.get("level", 5)), int(enemy.get("hp", 0)), int(enemy.get("maxHp", 1))]
+	else:
+		battle_label = Label.new()
+		battle_label.text = "A wild %s (Lv%d) appears!" % [head, int(enemy.get("level", 5))]
 	box.add_child(battle_label)
+	# HP bars: you + foe
+	var bars := HBoxContainer.new()
+	bars.custom_minimum_size = Vector2(320, 0)
+	box.add_child(bars)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars.add_child(left)
+	var your_lbl := Label.new()
+	your_lbl.text = "You  %d/%d" % [self_hp, self_max_hp]
+	left.add_child(your_lbl)
+	you_bar = ProgressBar.new()
+	you_bar.min_value = 0
+	you_bar.max_value = float(maxi(self_max_hp, 1))
+	you_bar.value = float(self_hp)
+	you_bar.show_percentage = false
+	you_bar.custom_minimum_size = Vector2(0, 14)
+	left.add_child(you_bar)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars.add_child(right)
+	var foe_lbl := Label.new()
+	foe_lbl.text = "%s  %d/%d" % [head, int(enemy.get("hp", 0)), int(enemy.get("maxHp", 1))]
+	right.add_child(foe_lbl)
+	foe_bar = ProgressBar.new()
+	foe_bar.min_value = 0
+	foe_bar.max_value = float(maxi(int(enemy.get("maxHp", 1)), 1))
+	foe_bar.value = float(enemy.get("hp", 0))
+	foe_bar.show_percentage = false
+	foe_bar.custom_minimum_size = Vector2(0, 14)
+	right.add_child(foe_bar)
 	var attack_btn := Button.new()
 	attack_btn.text = "Attack"
 	attack_btn.pressed.connect(_on_attack)
@@ -422,6 +501,23 @@ func _open_battle(enemy: Dictionary) -> void:
 func _on_attack() -> void:
 	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws.send_text(JSON.stringify({ "t": "attack" }))
+
+func _on_challenge() -> void:
+	if in_battle or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	var best_id := ""
+	var best_d := 999999.0
+	for id in remote.keys():
+		var n: Node2D = remote[id]
+		var d := player.position.distance_to(n.position)
+		if d < best_d:
+			best_d = d
+			best_id = String(id)
+	if best_id == "" or best_d > 6.0 * float(TILE):
+		if battle_label == null:
+			print("[net] No trainer close enough to challenge.")
+		return
+	ws.send_text(JSON.stringify({ "t": "attack", "target": best_id }))
 
 func _make_trainer(level: int) -> Node2D:
 	var n := Node2D.new()

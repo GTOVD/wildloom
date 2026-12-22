@@ -6,15 +6,17 @@
 // Client -> server:
 //   {t:"join", userId, name, level}
 //   {t:"move", x, y, facing}
-//   {t:"attack"}
+//   {t:"attack", target?}   // target = player id -> PvP challenge
 // Server -> client:
 //   {t:"hello", seed}
 //   {t:"welcome", seed, self:{id,x,y,name,level,hp}, players:[...]}
 //   {t:"move", id, x, y, facing}
 //   {t:"players", players:[...]}
 //   {t:"encounter", enemy:{name,level,x,y,hp,maxHp}}
+//   {t:"pvpStart", foe:{id,name,level,hp,maxHp}}
 //   {t:"battle", youHp, enemyHp, line}
-//   {t:"battleEnd", win, line}
+//   {t:"battleEnd", win, line, xp?, level?}
+//   {t:"notice", line}
 //
 // Set IO_DEMO=1 to auto-trigger an encounter shortly after join (for shots).
 
@@ -33,18 +35,27 @@ interface Enemy {
   y: number;
 }
 
+interface Pvp {
+  foeId: string;
+}
+
 interface IoClient {
   socket: Socket;
   buffer: Buffer;
   id: string;
   name: string;
   level: number;
+  xp: number;
   x: number;
   y: number;
   hp: number;
   maxHp: number;
   encounter: Enemy | null;
+  pvp: Pvp | null;
 }
+
+const PVP_RANGE_PX = 6 * 16; // challenge range: 6 tiles
+const xpThreshold = (level: number): number => level * 20;
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -111,8 +122,15 @@ export function startIoServer(port: number): void {
   };
 
   const handleJoin = (c: IoClient, msg: Record<string, unknown>): void => {
-    c.id = String(msg.userId ?? c.id);
-    c.name = String(msg.name ?? "Trainer");
+    const newId = String(msg.userId ?? c.id);
+    if (newId !== c.id) {
+      clients.delete(c.id);
+      c.id = newId;
+      clients.set(c.id, c);
+    } else {
+      c.name = String(msg.name ?? c.name);
+    }
+    c.name = String(msg.name ?? c.name);
     c.level = Number(msg.level ?? 5);
     c.maxHp = maxHpFor(c.level);
     c.hp = c.maxHp;
@@ -122,7 +140,7 @@ export function startIoServer(port: number): void {
     send(c, {
       t: "welcome",
       seed: "io-arena",
-      self: { id: c.id, x: c.x, y: c.y, name: c.name, level: c.level, hp: c.hp },
+      self: { id: c.id, x: c.x, y: c.y, name: c.name, level: c.level, hp: c.hp, xp: c.xp },
       players: playersList(),
     });
     broadcast({ t: "players", players: playersList() });
@@ -137,13 +155,108 @@ export function startIoServer(port: number): void {
     c.x = Number(msg.x ?? c.x);
     c.y = Number(msg.y ?? c.y);
     broadcast({ t: "move", id: c.id, x: c.x, y: c.y, facing: msg.facing ?? 2 });
-    if (c.encounter) return;
+    if (c.encounter || c.pvp) return;
     const terrain = tileAt(world, Math.floor(c.x / 16), Math.floor(c.y / 16)).primary;
     const wild = terrain === "neutral_arena" || terrain === "ancient_rainforest";
     if (wild && Math.random() < 0.18) startEncounter(c);
   };
 
-  const handleAttack = (c: IoClient): void => {
+  const grantXp = (c: IoClient, amount: number): boolean => {
+    c.xp += amount;
+    let leveled = false;
+    while (c.xp >= xpThreshold(c.level)) {
+      c.xp -= xpThreshold(c.level);
+      c.level += 1;
+      c.maxHp = maxHpFor(c.level);
+      c.hp = c.maxHp;
+      leveled = true;
+    }
+    if (leveled) {
+      broadcast({ t: "players", players: playersList() });
+    }
+    return leveled;
+  };
+
+  const endPvp = (winner: IoClient, loser: IoClient, line: string): void => {
+    const gain = 10 + loser.level * 5;
+    const leveled = grantXp(winner, gain);
+    send(winner, {
+      t: "battleEnd",
+      win: true,
+      line: `${line} +${gain} XP${leveled ? ` — level up! Now level ${winner.level}.` : ""}`,
+      xp: winner.xp,
+      level: winner.level,
+    });
+    send(loser, { t: "battleEnd", win: false, line: `${line} You lost.`, xp: loser.xp, level: loser.level });
+    loser.hp = loser.maxHp;
+    winner.hp = Math.max(winner.hp, Math.ceil(winner.maxHp / 2));
+    winner.pvp = null;
+    loser.pvp = null;
+  };
+
+  const pvpStrike = (attacker: IoClient, defender: IoClient): void => {
+    const dmg = 4 + Math.floor(Math.random() * 6) + Math.floor(attacker.level / 2);
+    defender.hp = Math.max(0, defender.hp - dmg);
+    const line = `${attacker.name} hits ${defender.name} for ${dmg}.`;
+    const toAtt = { t: "battle", youHp: attacker.hp, enemyHp: defender.hp, line };
+    const toDef = { t: "battle", youHp: defender.hp, enemyHp: attacker.hp, line };
+    send(attacker, toAtt);
+    send(defender, toDef);
+    if (defender.hp <= 0) {
+      endPvp(attacker, defender, `${defender.name} fainted!`);
+      return;
+    }
+    // counterattack
+    const cdmg = 3 + Math.floor(Math.random() * 5) + Math.floor(defender.level / 2);
+    attacker.hp = Math.max(0, attacker.hp - cdmg);
+    const cline = `${defender.name} strikes back for ${cdmg}.`;
+    send(attacker, { t: "battle", youHp: attacker.hp, enemyHp: defender.hp, line: cline });
+    send(defender, { t: "battle", youHp: defender.hp, enemyHp: attacker.hp, line: cline });
+    if (attacker.hp <= 0) {
+      endPvp(defender, attacker, `${attacker.name} fainted!`);
+    }
+  };
+
+  const startPvp = (challenger: IoClient, foeId: string): void => {
+    const foe = clients.get(foeId);
+    if (!foe || foe === challenger) {
+      send(challenger, { t: "notice", line: "No such trainer to challenge." });
+      return;
+    }
+    const dist = Math.hypot(foe.x - challenger.x, foe.y - challenger.y);
+    if (dist > PVP_RANGE_PX) {
+      send(challenger, { t: "notice", line: `${foe.name} is too far away to challenge.` });
+      return;
+    }
+    if (challenger.encounter || challenger.pvp || foe.encounter || foe.pvp) {
+      send(challenger, { t: "notice", line: "Someone is busy with a battle." });
+      return;
+    }
+    challenger.pvp = { foeId: foe.id };
+    foe.pvp = { foeId: challenger.id };
+    send(challenger, {
+      t: "pvpStart",
+      foe: { id: foe.id, name: foe.name, level: foe.level, hp: foe.hp, maxHp: foe.maxHp },
+    });
+    send(foe, {
+      t: "pvpStart",
+      foe: { id: challenger.id, name: challenger.name, level: challenger.level, hp: challenger.hp, maxHp: challenger.maxHp },
+    });
+  };
+
+  const handleAttack = (c: IoClient, msg: Record<string, unknown>): void => {
+    const target = msg.target == null ? "" : String(msg.target);
+    if (c.pvp) {
+      // Mid-PvP: any attack message is this trainer's turn.
+      const foe = clients.get(c.pvp.foeId);
+      if (foe && foe.pvp && foe.pvp.foeId === c.id) pvpStrike(c, foe);
+      else c.pvp = null;
+      return;
+    }
+    if (target) {
+      startPvp(c, target);
+      return;
+    }
     const e = c.encounter;
     if (!e) return;
     const youHit = 5 + Math.floor(Math.random() * 6);
@@ -151,7 +264,14 @@ export function startIoServer(port: number): void {
     let line = `${c.name} hits ${e.name} for ${youHit}.`;
     if (e.hp <= 0) {
       send(c, { t: "battle", youHp: c.hp, enemyHp: e.hp, line });
-      send(c, { t: "battleEnd", win: true, line: `${e.name} fainted! You win.` });
+      const leveled = grantXp(c, 5 + e.level * 2);
+      send(c, {
+        t: "battleEnd",
+        win: true,
+        line: `${e.name} fainted! You win.${leveled ? ` Level up! Now level ${c.level}.` : ""}`,
+        xp: c.xp,
+        level: c.level,
+      });
       c.encounter = null;
       return;
     }
@@ -160,7 +280,7 @@ export function startIoServer(port: number): void {
     line += ` ${e.name} hits you for ${hit}.`;
     send(c, { t: "battle", youHp: c.hp, enemyHp: e.hp, line });
     if (c.hp <= 0) {
-      send(c, { t: "battleEnd", win: false, line: `${c.name} fainted...` });
+      send(c, { t: "battleEnd", win: false, line: `${c.name} fainted...`, xp: c.xp, level: c.level });
       c.encounter = null;
       c.hp = c.maxHp;
     }
@@ -169,7 +289,7 @@ export function startIoServer(port: number): void {
   const handleMessage = (c: IoClient, msg: Record<string, unknown>): void => {
     if (msg.t === "join") handleJoin(c, msg);
     else if (msg.t === "move") handleMove(c, msg);
-    else if (msg.t === "attack") handleAttack(c);
+    else if (msg.t === "attack") handleAttack(c, msg);
   };
 
   const drain = (c: IoClient): void => {
@@ -227,7 +347,9 @@ export function startIoServer(port: number): void {
       y: 0,
       hp: 50,
       maxHp: 50,
+      xp: 0,
       encounter: null,
+      pvp: null,
     };
     clients.set(id, c);
     send(c, { t: "hello", seed: "io-arena" });
@@ -236,11 +358,19 @@ export function startIoServer(port: number): void {
       drain(c);
     });
     socket.on("close", () => {
-      clients.delete(id);
+      clients.delete(c.id);
+      if (c.pvp) {
+        const foe = clients.get(c.pvp.foeId);
+        if (foe && foe.pvp && foe.pvp.foeId === c.id) {
+          foe.pvp = null;
+          send(foe, { t: "notice", line: `${c.name} left the battle.` });
+        }
+        c.pvp = null;
+      }
       broadcast({ t: "players", players: playersList() });
     });
     socket.on("error", () => {
-      clients.delete(id);
+      clients.delete(c.id);
     });
   };
 
