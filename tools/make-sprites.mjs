@@ -208,27 +208,28 @@ const TILE_PAL = {
   tall_grass: { base:"#3f8f4a", dark:"#2f7040", light:"#4ca259" },
   water:      { base:"#3f6fd8", dark:"#2f56b0", light:"#5f8fe0", foam:"#cfe6f8" },
   sand:       { base:"#e0cf9a", dark:"#c8b47e", light:"#eedeae" },
-  rock:       { base:"#8d99a6", dark:"#6b7681", light:"#aeb9c4", crack:"#5c6670" },
+  rock:       { base:"#9a7a4c", dark:"#7a5c34", light:"#b0905e", crack:"#6b4e2a" },
   snow:       { base:"#e8f0f6", dark:"#c8d4e2", light:"#f4f8fb", shadow:"#aebdd0" },
   volcanic:   { base:"#4a3a34", dark:"#3a2c26", light:"#5e4a42", crack:"#f2762f", crack2:"#d8541e", ember:"#ffb24a" },
   crystal:    { base:"#5e549e", dark:"#4a4280", light:"#7a6cc0", shard:"#b9aef2", shine:"#eae6fb" },
   storm:      { base:"#4a5a70", dark:"#3a4658", light:"#5e7088", rain:"#8aa2bc", flash:"#e8f4ff" },
   void:       { base:"#1a1430", dark:"#120e24", light:"#2a2048", star1:"#f4f2ff", star2:"#b8aef0", star3:"#7a6cc0" },
-  path:       { base:"#b0a084", dark:"#94866e", light:"#c4b698", stone:"#8a7c64" }
+  path:       { base:"#a8865a", dark:"#8a6a42", light:"#bc9a6c", stone:"#7a5c34" }
 };
 
-const DENSITY = { grass:.16, tall_grass:.2, water:.1, sand:.12, rock:.14, snow:.08, volcanic:.16, crystal:.12, storm:.12, void:.1, path:.14 };
+const DENSITY = { grass:.05, tall_grass:.07, water:.02, sand:.05, rock:.06, snow:.03, volcanic:.07, crystal:.05, storm:.05, void:.04, path:.05 };
 
 const DECALS = {
   grass(img, P, rng, v) {
-    // Scattered grass tufts: dark stems with light blade tips.
-    for (let i = 0; i < 3; i++) {
+    // Sparse grass tufts: dark stems with light blade tips.
+    for (let i = 0; i < 2; i++) {
+      if (rng() < 0.35) continue;
       const x = 2 + ((rng() * 12) | 0), y = 5 + ((rng() * 8) | 0);
       setPx(img, x, y, hex(P.dark)); setPx(img, x, y - 1, hex(P.dark));
       setPx(img, x - 1, y - 2, hex(P.light)); setPx(img, x, y - 2, hex(P.light)); setPx(img, x + 1, y - 2, hex(P.light));
     }
-    if (v === 1) { setPx(img, 11, 4, hex("#f5d76e")); setPx(img, 10, 4, hex("#e86a6a")); setPx(img, 12, 4, hex("#e86a6a")); setPx(img, 11, 3, hex("#f5d76e")); }
-    if (v === 2) { setPx(img, 4, 11, hex("#f5d76e")); setPx(img, 3, 11, hex("#e86a6a")); setPx(img, 5, 11, hex("#e86a6a")); }
+    if (v === 1) { setPx(img, 11, 4, hex("#e8a06a")); }
+    if (v === 2) { setPx(img, 4, 11, hex("#e8a06a")); }
   },
   tall_grass(img, P, rng, v) {
     // Dense blade field: dark stalks, light tips, staggered heights.
@@ -241,16 +242,17 @@ const DECALS = {
     }
   },
   water(img, P, rng, v) {
-    // Wave dashes with foam crests plus a deeper patch.
-    for (let i = 0; i < 3; i++) {
+    // Flat saturated water: one faint light wave dash, occasional subtle shade.
+    if (rng() < 0.5) {
       const x = 1 + ((rng() * 9) | 0), y = 2 + ((rng() * 11) | 0);
       const len = 3 + ((rng() * 2) | 0);
       for (let k = 0; k < len; k++) setPx(img, x + k, y, hex(P.light));
-      setPx(img, x + 1, y - 1, hex(P.foam)); setPx(img, x + 2, y - 1, hex(P.foam));
     }
-    const dx = 2 + ((rng() * 11) | 0), dy = 2 + ((rng() * 11) | 0);
-    fillEllipse(img, dx, dy, 2, 1.5, hex(P.dark));
-    if (v === 2) { setPx(img, 12, 12, hex(P.foam)); setPx(img, 13, 12, hex(P.foam)); }
+    if (rng() < 0.3) {
+      const dx = 2 + ((rng() * 11) | 0), dy = 2 + ((rng() * 11) | 0);
+      fillEllipse(img, dx, dy, 1.5, 1, hex(P.dark));
+    }
+    if (v === 2) { setPx(img, 12, 12, hex(P.foam)); }
   },
   sand(img, P, rng, v) {
     // Wind ripples: light crests over dark troughs, plus grit.
@@ -264,18 +266,16 @@ const DECALS = {
     if (v === 2) { setPx(img, 11, 10, hex("#f4efe2")); setPx(img, 12, 10, hex(P.dark)); setPx(img, 12, 11, hex(P.dark)); }
   },
   rock(img, P, rng, v) {
-    // Faceted cracks with lit edges, plus pits.
-    for (let c = 0; c < 2; c++) {
-      let x = 1 + ((rng() * 6) | 0), y = 2 + ((rng() * 10) | 0);
-      for (let s = 0; s < 7; s++) {
-        setPx(img, x, y, hex(P.crack));
-        if (y > 0) setPx(img, x, y - 1, hex(P.light));
-        x += 1 + ((rng() * 2) | 0); y += ((rng() * 3) | 0) - 1;
-        x = Math.max(0, Math.min(TILE - 1, x)); y = Math.max(0, Math.min(TILE - 1, y));
+    // Contour striations: near-continuous dark bands per variant, plus pits.
+    for (const y of [3, 8, 12]) {
+      const gap = 2 + ((hashSeed(v * 7 + y) * 9) | 0);
+      for (let x = 0; x < TILE; x++) {
+        if (Math.abs(x - gap) <= 1) continue;
+        setPx(img, x, y, hex(P.dark));
       }
     }
-    for (let i = 0; i < 5; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.dark));
-    if (v === 1) { setPx(img, 5, 12, hex(P.light)); setPx(img, 6, 12, hex(P.light)); setPx(img, 7, 12, hex(P.light)); }
+    for (let i = 0; i < 3; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.crack));
+    if (v === 1) { setPx(img, 4, 5, hex(P.light)); setPx(img, 5, 5, hex(P.light)); }
   },
   snow(img, P, rng, v) {
     // Drift bands with shadowed undersides, sparkles, soft dips.
@@ -385,8 +385,8 @@ function makeTile(terrain, v) {
   const P = TILE_PAL[terrain];
   const img = makeImg(TILE, TILE);
   const rng = mulberry32((hashSeed(terrain + "_" + v) ^ Math.imul(v + 1, 7919)) >>> 0);
-  // Per-variant base tint jitter so adjacent tiles never read as flat fill.
-  const j = Math.round((rng() * 2 - 1) * 5);
+  // Per-variant base tint jitter, very subtle — reference tiles are near-flat.
+  const j = Math.round((rng() * 2 - 1) * 3);
   const base = hex(P.base);
   fillRect(img, 0, 0, TILE, TILE, [
     Math.max(0, Math.min(255, base[0] + j)),
@@ -398,7 +398,7 @@ function makeTile(terrain, v) {
     for (let x = 0; x < TILE; x++) {
       // Clumped texture: speckle only inside low-frequency patches so terrain
       // reads as organic blotches instead of a uniform dot matrix.
-      if (vnoise((x + v * 6) / 5.5, (y + v * 3) / 5.5, 91) < 0.52) continue;
+      if (vnoise((x + v * 6) / 5.5, (y + v * 3) / 5.5, 91) < 0.62) continue;
       const r = rng();
       if (r < d * 0.45) setPx(img, x, y, hex(P.dark));
       else if (r < d) setPx(img, x, y, hex(P.light));
@@ -452,7 +452,7 @@ const PROP_DEFS = {
     ]
   },
   rockprop: {
-    pal: { r:"#8d99a6", R:"#aeb9c4", d:"#6b7681" },
+    pal: { r:"#9a7a4c", R:"#b0905e", d:"#6b4e2a" },
     rows: [
       "................",
       "................",
@@ -580,7 +580,7 @@ const PROP_DEFS = {
 };
 
 const PROP_OUTLINE = {
-  tree:"#22331f", pine:"#1d3320", rockprop:"#3f4750", bush:"#22331f",
+  tree:"#22331f", pine:"#1d3320", rockprop:"#4a3820", bush:"#22331f",
   flower:"#402a2a", shell:"#7a5560", crystalprop:"#4a4280", larock:"#241a16"
 };
 

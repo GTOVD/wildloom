@@ -2,12 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@wildloom/db";
-import type { CreatureInstance } from "@wildloom/types";
 
-import WorldHost from "@/components/WorldHost";
 import { auth } from "@/lib/auth";
 
-export default async function PlayPage() {
+export default async function PlayPage({
+  searchParams,
+}: {
+  searchParams: { shot?: string | string[] };
+}) {
   const session = await auth();
   if (!session?.user) redirect("/login");
   const user = session.user as { id: string; name?: string | null };
@@ -36,7 +38,18 @@ export default async function PlayPage() {
     );
   }
 
-  const partyCreature = party.payload as unknown as CreatureInstance;
+  // The Godot client talks to the io gateway mounted on the gameserver's
+  // HTTP port (same host as the Colyseus URL), at path /io.
+  const colyseusUrl = (
+    process.env.NEXT_PUBLIC_COLYSEUS_URL ?? "ws://localhost:2567"
+  ).replace(/\/$/, "");
+  const shot = Array.isArray(searchParams?.shot)
+    ? searchParams.shot[0]
+    : searchParams?.shot;
+  const shotSuffix = shot === "1" ? "&shot=1" : "";
+  const gameSrc = `/godot/index.html?ws=${encodeURIComponent(
+    `${colyseusUrl}/io`,
+  )}&user=${encodeURIComponent(user.id)}${shotSuffix}`;
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-6">
@@ -49,13 +62,17 @@ export default async function PlayPage() {
       <p className="text-sm text-wild-parch/70">
         Lead creature · L{party.level}
       </p>
-      <div className="mt-4">
-        <WorldHost
-          partyCreature={partyCreature}
-          userId={user.id}
-          displayName={user.name ?? "Wanderer"}
+      <div className="mt-4 aspect-[10/7] w-full max-w-[800px] overflow-hidden rounded-xl border border-wild-stem/40 bg-black">
+        <iframe
+          src={gameSrc}
+          title="Wildloom overworld"
+          className="h-full w-full border-0"
+          allow="autoplay; fullscreen; gamepad"
         />
       </div>
+      <p className="mt-2 text-xs text-wild-parch/50">
+        Click the game once to focus it, then move with WASD or the arrow keys.
+      </p>
     </div>
   );
 }

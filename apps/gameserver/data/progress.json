@@ -1,0 +1,72 @@
+{
+  "alice": {
+    "name": "alice",
+    "level": 5,
+    "xp": 35
+  },
+  "bob": {
+    "name": "bob",
+    "level": 5,
+    "xp": 0
+  },
+  "charlie-new": {
+    "name": "Charlie",
+    "level": 5,
+    "xp": 0
+  },
+  "demo-rival": {
+    "name": "RivalAsh",
+    "level": 9,
+    "xp": 0
+  },
+  "godot-1611758164": {
+    "name": "Trainer58",
+    "level": 5,
+    "xp": 0
+  },
+  "diag-probe": {
+    "name": "Diag",
+    "level": 5,
+    "xp": 0
+  },
+  "clean-A": {
+    "name": "T-clean-A",
+    "level": 5,
+    "xp": 0
+  },
+  "clean-B": {
+    "name": "T-clean-B",
+    "level": 5,
+    "xp": 0
+  },
+  "clean-C": {
+    "name": "T-clean-C",
+    "level": 5,
+    "xp": 0
+  },
+  "mcast-a": {
+    "name": "A",
+    "level": 3,
+    "xp": 0
+  },
+  "mcast-b": {
+    "name": "B",
+    "level": 3,
+    "xp": 0
+  },
+  "probe-browser-1": {
+    "name": "Probe",
+    "level": 3,
+    "xp": 0
+  },
+  "cmxv8epxs0000h6cwyv3axlrc": {
+    "name": "Trainer36",
+    "level": 5,
+    "xp": 60
+  },
+  "e2e-verify": {
+    "name": "E2E",
+    "level": 5,
+    "xp": 0
+  }
+}

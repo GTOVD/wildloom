@@ -11,6 +11,31 @@ const CHUNK := 16
 const CHUNK_PX := CHUNK * TILE
 const SPEED := 8.0 * TILE  # tiles/sec * px
 
+# Keyboard battle actions (edge-triggered): Space=Strike, Enter=Guard,
+# Z=Setup, X=Switch. Mirrors the 2x2 action buttons in the battle UI.
+const KEY_ACTION := { KEY_SPACE: "strike", KEY_ENTER: "guard",
+	KEY_Z: "setup", KEY_X: "switch" }
+
+# Sprite scale factors matched to the reference image: grid cell 32px, ~32 cells
+# visible across its 1024px frame. Measured from the reference: player ~26x36px
+# (~0.8x1.1 cells), tree canopies ~115px (~3.6 cells) — canopies ~4.4x the
+# player's width. With 16px tiles and CAM_ZOOM showing 32 cells across, these
+# world-space scales reproduce the reference framing: player visible width ~13px
+# (0.8 cells), height ~1.1 cells, canopy ~59px (3.7 cells). Shrubs stay at 2x so they read
+# ~1.25-2 cells, clearly smaller than tree masses.
+const PLAYER_SCALE := 1.1
+const TREE_SCALE := 4.2
+const PROP_SCALE := 2.0
+# Camera zoom, not just sprite scale, sets the perceived world scale: 400px
+# viewport / (32 tiles * 16px per tile) = 32 cells across, matching the
+# reference framing. Without this the view stays wide/zoomed-out and sprites
+# read small even when their scales are correct.
+const CAM_ZOOM := 0.78125
+# Extra tiles baked around each chunk so enlarged canopies that overhang a
+# chunk edge are drawn here too (neighbouring chunks draw their own share),
+# keeping forest masses seamless across chunk borders.
+const PROP_MARGIN := 4
+
 const TERRAIN_KEYS := ["grass", "tall_grass", "water", "sand", "rock", "snow",
 	"volcanic", "crystal", "storm", "void", "path"]
 
@@ -26,7 +51,7 @@ const PROP_DENSITY := {
 	"snow": 0.05, "volcanic": 0.08, "crystal": 0.09,
 }
 const PROP_LISTS := {
-	"grass": ["bush", "flower", "flower"],
+	"grass": ["bush", "bush", "bush", "flower"],
 	"tall_grass": ["bush"],
 	"sand": ["shell"],
 	"rock": ["rockprop", "larock"],
@@ -41,13 +66,13 @@ const BASE_COLORS := {
 	"tall_grass": Color("#3f8f4a"),
 	"water": Color("#3f6fd8"),
 	"sand": Color("#e0cf9a"),
-	"rock": Color("#8d99a6"),
+	"rock": Color("#9a7a4c"),
 	"snow": Color("#e8f0f6"),
 	"volcanic": Color("#4a3a34"),
 	"crystal": Color("#5e549e"),
 	"storm": Color("#4a5a70"),
 	"void": Color("#1a1430"),
-	"path": Color("#b0a084"),
+	"path": Color("#a8865a"),
 }
 
 var seed_str := "godot-demo"
@@ -72,6 +97,14 @@ var battle_ui: CanvasLayer
 var battle_label: Label
 var in_battle := false
 var move_accum := 0.0
+# Battle-action debounce: one in-flight action at a time until the server
+# answers with battleTurn/battleEnd (arcade protocol).
+var battle_lock := false
+# Arcade battle identity: which side we control (p1 challenger / p2 foe) and
+# the deterministic battle seed hash revealed at start and end.
+var my_side := "p1"
+var battle_seed_hash := ""
+var key_held := {}
 # True only after the server's welcome has placed us, so the first broadcast
 # is never the pre-spawn (0,0) position.
 var positioned := false
@@ -94,16 +127,28 @@ var self_xp_needed := 100
 var status_label: Label
 
 func _ready() -> void:
-	shot_mode = OS.get_environment("WILDLOOM_SHOT") == "1"
+	# WILDLOOM_SEED pins the world seed for screenshot runs without a server;
+	# the live welcome handler still overrides it with the server's seed.
+	var env_seed := OS.get_environment("WILDLOOM_SEED")
+	if env_seed != "":
+		seed_str = env_seed
+	shot_mode = (
+		OS.get_environment("WILDLOOM_SHOT") == "1"
+		or _query_param("shot") == "1"
+	)
 	_build_assets()
 	player = _make_player()
 	add_child(player)
 	cam = Camera2D.new()
 	add_child(cam)
+	cam.zoom = Vector2(CAM_ZOOM, CAM_ZOOM)
 	cam.position = player.position
 	_setup_hud()
 	_setup_net()
-	_prime_chunks(Vector2i(0, 0))
+	var sp := _shot_pos()
+	if sp != Vector2.INF:
+		player.position = sp
+	_prime_chunks(_chunk_of(player.position))
 	print("overworld ready; shot flag=", OS.get_environment("WILDLOOM_SHOT"))
 	if OS.get_environment("WILDLOOM_SHOT") == "1":
 		await get_tree().create_timer(4.5).timeout
@@ -122,6 +167,16 @@ func _process(delta: float) -> void:
 		dir.y += 1
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		dir.y -= 1
+	# Battle actions from the keyboard, edge-triggered so holding a key
+	# doesn't spam the server: Space=Strike, Enter=Guard, Z=Setup, X=Switch.
+	for k in KEY_ACTION:
+		var down := Input.is_physical_key_pressed(k)
+		if down and not bool(key_held.get(k, false)):
+			key_held[k] = true
+			if in_battle:
+				_on_action(String(KEY_ACTION[k]))
+		elif not down:
+			key_held[k] = false
 	ws.poll()
 	_poll_net()
 	move_accum += delta
@@ -187,16 +242,21 @@ func _ensure_chunks_around(center: Vector2i) -> void:
 
 func _load_image(path: String) -> Image:
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		push_error("overworld: cannot open %s" % path)
-		return Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
-	var data := f.get_buffer(f.get_length())
-	f.close()
-	var img := Image.new()
-	if img.load_png_from_buffer(data) != OK:
+	if f != null:
+		var data := f.get_buffer(f.get_length())
+		f.close()
+		var img := Image.new()
+		if img.load_png_from_buffer(data) == OK:
+			return img
 		push_error("overworld: bad PNG %s" % path)
 		return Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
-	return img
+	# Direct open failed (Godot web-export pck gap). Fall back to the imported
+	# texture via ResourceLoader, which reads the .ctex instead of the raw PNG.
+	var res := ResourceLoader.load(path)
+	if res is Texture2D:
+		return (res as Texture2D).get_image()
+	push_error("overworld: cannot load %s" % path)
+	return Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
 
 func _build_assets() -> void:
 	for terrain in TERRAIN_KEYS:
@@ -211,15 +271,55 @@ func _build_assets() -> void:
 	battle_bg_tex = ImageTexture.create_from_image(
 		_load_image("res://assets/battle_bg.png"))
 
-func _blit_prop(img: Image, prop: Image, ox: int, oy: int) -> void:
-	for y in TILE:
-		for x in TILE:
-			var c := prop.get_pixel(x, y)
+func _blit_prop_scaled(img: Image, prop: Image, ox: int, oy: int, scale: float) -> void:
+	# Blit a prop centred on the tile at an enlarged scale (nearest-neighbour),
+	# so tree canopies and props read chunkier than a single tile like the
+	# reference maps. Pixels falling outside the chunk image are clipped.
+	var pw := prop.get_width()
+	var ph := prop.get_height()
+	var dw := int(pw * scale)
+	var dh := int(ph * scale)
+	var cx := ox + TILE / 2 - dw / 2
+	var cy := oy + TILE / 2 - dh / 2
+	for y in dh:
+		for x in dw:
+			var c := prop.get_pixel(int(x / scale), int(y / scale))
 			if c.a < 0.01:
 				continue
-			img.set_pixel(ox + x, oy + y, c)
+			var px := cx + x
+			var py := cy + y
+			if px >= 0 and py >= 0 and px < img.get_width() and py < img.get_height():
+				img.set_pixel(px, py, c)
 
-func _maybe_prop(img: Image, ox: int, oy: int, gx: int, gy: int, terrain: String) -> void:
+func _forest_floor(img: Image, ox: int, oy: int, gx: int, gy: int) -> void:
+	# Solid forest floor so contiguous tree tiles merge into a dense mass like
+	# the reference maps' forest regions. Drawn in the ground pass so the
+	# enlarged canopies placed in the prop pass are never clipped by a later
+	# tile's floor fill.
+	if _is_forest(gx, gy):
+		for yy in TILE:
+			for xx in TILE:
+				img.set_pixel(ox + xx, oy + yy, Color("#2f7040"))
+
+func _place_prop(img: Image, ox: int, oy: int, gx: int, gy: int, terrain: String) -> void:
+	# Prop pass, run after all ground is laid so enlarged props overlap
+	# neighbours naturally instead of being overwritten.
+	if _is_forest(gx, gy):
+		# Vary the crowns (tree / pine / bare floor) so the mass reads
+		# organically rather than as a uniform grid.
+		var pick: float = WorldGen.hash2(gx, gy, 880)
+		if pick < 0.62:
+			_blit_prop_scaled(img, prop_imgs["tree"], ox, oy, TREE_SCALE)
+		elif pick < 0.85:
+			_blit_prop_scaled(img, prop_imgs["pine"], ox, oy, TREE_SCALE)
+		return
+	if terrain == "grass":
+		# Sparse landmark trees on open grass so open fields read like
+		# the reference: isolated large canopies instead of a uniform shrub grid.
+		if WorldGen.hash2(gx, gy, 776) < 0.02:
+			var tn := "pine" if WorldGen.hash2(gx, gy, 775) < 0.35 else "tree"
+			_blit_prop_scaled(img, prop_imgs[tn], ox, oy, TREE_SCALE)
+			return
 	var density: float = float(PROP_DENSITY.get(terrain, 0.0))
 	if density <= 0.0 or WorldGen.hash2(gx, gy, 777) >= density:
 		return
@@ -227,7 +327,16 @@ func _maybe_prop(img: Image, ox: int, oy: int, gx: int, gy: int, terrain: String
 	if list.is_empty():
 		return
 	var which := clampi(int(WorldGen.hash2(gx * 5 + 3, gy * 5 + 1, 778) * float(list.size())), 0, list.size() - 1)
-	_blit_prop(img, prop_imgs[String(list[which])], ox, oy)
+	_blit_prop_scaled(img, prop_imgs[String(list[which])], ox, oy, PROP_SCALE)
+
+func _is_forest(gx: int, gy: int) -> bool:
+	# Mirrors the forest test in _place_prop / _forest_floor exactly, so the
+	# rim pass below outlines the same tiles that received a forest floor.
+	var t: String = WorldGen.terrain_at(seed_str, gx, gy)
+	if t != "grass" and t != "tall_grass":
+		return false
+	var f: float = WorldGen.vnoise(float(gx) / 26.0, float(gy) / 26.0, 313)
+	return f > 0.42 and WorldGen.hash2(gx, gy, 779) < 0.95
 
 # ---------------------------------------------------------------------------
 # Chunk baking
@@ -238,6 +347,8 @@ func _bake_chunk(cx: int, cy: int) -> void:
 	if chunks.has(key):
 		return
 	var img := Image.create(CHUNK_PX, CHUNK_PX, false, Image.FORMAT_RGBA8)
+	# Ground pass: terrain tiles, macro shading, and forest floors for every
+	# tile first, so the enlarged prop pass below is never clipped.
 	for ty in CHUNK:
 		for tx in CHUNK:
 			var gx := cx * CHUNK + tx
@@ -247,38 +358,56 @@ func _bake_chunk(cx: int, cy: int) -> void:
 			var src: Image = tile_imgs["%s_%d" % [terrain, variant]]
 			img.blit_rect(src, Rect2i(0, 0, TILE, TILE), Vector2i(tx * TILE, ty * TILE))
 			_apply_macro(img, tx * TILE, ty * TILE, gx, gy)
-			_maybe_prop(img, tx * TILE, ty * TILE, gx, gy, terrain)
-	# Direction-aware dithered seams, baked into the same image.
+			_forest_floor(img, tx * TILE, ty * TILE, gx, gy)
+	# Prop pass on top of all ground. Iterate a margin beyond the chunk so
+	# enlarged canopies whose sprites overhang the chunk edge are baked into
+	# this chunk as well; the neighbouring chunk bakes its own share, so dense
+	# forest masses stay seamless across chunk borders instead of showing
+	# clipped canopy halves.
+	for ty in range(-PROP_MARGIN, CHUNK + PROP_MARGIN):
+		for tx in range(-PROP_MARGIN, CHUNK + PROP_MARGIN):
+			var gx := cx * CHUNK + tx
+			var gy := cy * CHUNK + ty
+			var terrain: String = WorldGen.terrain_at(seed_str, gx, gy)
+			_place_prop(img, tx * TILE, ty * TILE, gx, gy, terrain)
+	# Bold dark rims along every differing terrain boundary.
 	for ty in CHUNK:
 		for tx in CHUNK:
 			var gx := cx * CHUNK + tx
 			var gy := cy * CHUNK + ty
 			var own: String = WorldGen.terrain_at(seed_str, gx, gy)
-			var seed: int = gx * 31 + gy * 17
 			var right: String = WorldGen.terrain_at(seed_str, gx + 1, gy)
 			var left: String = WorldGen.terrain_at(seed_str, gx - 1, gy)
 			var down: String = WorldGen.terrain_at(seed_str, gx, gy + 1)
 			var up: String = WorldGen.terrain_at(seed_str, gx, gy - 1)
 			if right != own:
-				if (own == "water") != (right == "water"):
-					_draw_shore(img, tx * TILE, ty * TILE, 1, seed, own, own == "water")
-				else:
-					_draw_fringe(img, tx * TILE + TILE, ty * TILE, 1, own, right, seed)
+				_draw_rim(img, tx * TILE, ty * TILE, 1, own)
 			if left != own:
-				if (own == "water") != (left == "water"):
-					_draw_shore(img, tx * TILE, ty * TILE, 0, seed + 7, own, own == "water")
-				else:
-					_draw_fringe(img, tx * TILE, ty * TILE, 0, own, left, seed + 7)
+				_draw_rim(img, tx * TILE, ty * TILE, 0, own)
 			if down != own:
-				if (own == "water") != (down == "water"):
-					_draw_shore(img, tx * TILE, ty * TILE, 3, seed + 13, own, own == "water")
-				else:
-					_draw_fringe(img, tx * TILE, ty * TILE + TILE, 3, own, down, seed + 13)
+				_draw_rim(img, tx * TILE, ty * TILE, 3, own)
 			if up != own:
-				if (own == "water") != (up == "water"):
-					_draw_shore(img, tx * TILE, ty * TILE, 2, seed + 23, own, own == "water")
-				else:
-					_draw_fringe(img, tx * TILE, ty * TILE, 2, own, up, seed + 23)
+				_draw_rim(img, tx * TILE, ty * TILE, 2, own)
+	# Forest-mass outlines: forest is a prop overlay on grass, so the terrain
+	# rims above never fire at a forest edge. Outline each forest tile against a
+	# neighbouring non-forest grassland tile in a dark green, matching the bold
+	# outlined forest masses of the reference maps.
+	var forest_dark := Color("#2f7040")
+	var n_offsets := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
+	for ty in CHUNK:
+		for tx in CHUNK:
+			var gx := cx * CHUNK + tx
+			var gy := cy * CHUNK + ty
+			if not _is_forest(gx, gy):
+				continue
+			for d in 4:
+				var nb: Vector2i = n_offsets[d]
+				var nt: String = WorldGen.terrain_at(seed_str, gx + nb.x, gy + nb.y)
+				if nt != "grass" and nt != "tall_grass":
+					continue
+				if _is_forest(gx + nb.x, gy + nb.y):
+					continue
+				_draw_rim(img, tx * TILE, ty * TILE, d, "grass", forest_dark)
 	var tex := ImageTexture.create_from_image(img)
 	var s := Sprite2D.new()
 	s.texture = tex
@@ -299,7 +428,7 @@ func _apply_macro(img: Image, x: int, y: int, gx: int, gy: int) -> void:
 			var m2: float = WorldGen.vnoise(
 				float(gx * TILE + xx) / 96.0, float(gy * TILE + yy) / 96.0, 71) - 0.5
 			var macro: float = m1 * 0.5 + m2 * 0.5
-			var b := int(248.0 + macro * 96.0)
+			var b := int(251.0 + macro * 56.0)
 			var alpha := 0.0
 			var oc := overlay_dark
 			if b < 255:
@@ -315,71 +444,20 @@ func _apply_macro(img: Image, x: int, y: int, gx: int, gy: int) -> void:
 				lerpf(c.g, oc.g, alpha),
 				lerpf(c.b, oc.b, alpha), 1.0))
 
-func _draw_fringe(img: Image, x: int, y: int, dir: int, own: String, other: String, seed: int) -> void:
+func _draw_rim(img: Image, x: int, y: int, dir: int, own: String, tint: Color = Color(0, 0, 0, 0)) -> void:
+	# Bold dark rim on the tile's own edge facing a differing neighbour: each
+	# region is outlined in a darkened version of its own colour, matching the
+	# outlined-region look of the reference maps. Row 0 solid, row 1 dithered.
+	# A non-transparent tint overrides the base colour (used for forest rims).
 	var own_c: Color = BASE_COLORS.get(own, Color("#8a96a3"))
-	var other_c: Color = BASE_COLORS.get(other, Color("#8a96a3"))
-	var mix_c := Color(lerpf(own_c.r, other_c.r, 0.5), lerp(own_c.g, other_c.g, 0.5), lerp(own_c.b, other_c.b, 0.5))
-	for d in 5:
-		var keep := 0.55 if d == 0 else (0.4 if d == 1 else (0.28 if d == 2 else (0.18 if d == 3 else 0.1)))
+	if tint.a > 0.5:
+		own_c = tint
+	for d in 2:
+		var col := Color(own_c.r, own_c.g, own_c.b)
+		col = col.darkened(0.62 if d == 0 else 0.45)
+		var keep := 1.0 if d == 0 else 0.9
 		for i in TILE:
-			var h := float((i * 7 + d * 3 + seed) % 10) / 10.0
-			if h >= keep:
-				continue
-			var px := 0
-			var py := 0
-			if dir == 0:
-				px = x + d; py = y + i
-			elif dir == 1:
-				px = x + TILE - 1 - d; py = y + i
-			elif dir == 2:
-				px = x + i; py = y + d
-			else:
-				px = x + i; py = y + TILE - 1 - d
-			if px >= 0 and px < CHUNK_PX and py >= 0 and py < CHUNK_PX:
-				img.set_pixel(px, py, other_c)
-		if d == 0:
-			for i in TILE:
-				var h := float((i * 5 + seed) % 10) / 10.0
-				if h >= 0.35:
-					continue
-				var px := 0
-				var py := 0
-				if dir == 0:
-					px = x; py = y + i
-				elif dir == 1:
-					px = x + TILE - 1; py = y + i
-				elif dir == 2:
-					px = x + i; py = y
-				else:
-					px = x + i; py = y + TILE - 1
-				if px >= 0 and px < CHUNK_PX and py >= 0 and py < CHUNK_PX:
-					img.set_pixel(px, py, mix_c)
-
-func _draw_shore(img: Image, x: int, y: int, dir: int, seed: int, own: String, own_water: bool) -> void:
-	# Shoreline pass on the tile's own edge facing the neighbour: foam
-	# pixels hug the water side, a wet-sand rim darkens the land side.
-	var own_c: Color = BASE_COLORS.get(own, Color("#8a96a3"))
-	for d in 3:
-		var keep := 0.0
-		var col := Color(0.0, 0.0, 0.0)
-		if own_water:
-			if d == 0:
-				keep = 0.55
-				col = Color(242.0 / 255.0, 249.0 / 255.0, 253.0 / 255.0)
-			elif d == 1:
-				keep = 0.3
-				col = Color(207.0 / 255.0, 230.0 / 255.0, 248.0 / 255.0)
-			else:
-				continue
-		else:
-			if d == 0:
-				keep = 0.7
-				col = Color(own_c.r * 0.55, own_c.g * 0.55, own_c.b * 0.55)
-			else:
-				keep = 0.35
-				col = Color(own_c.r * 0.68, own_c.g * 0.68, own_c.b * 0.68)
-		for i in range(TILE):
-			var h := float((i * 7 + d * 3 + seed) % 10) / 10.0
+			var h := float((i * 7 + d * 3) % 10) / 10.0
 			if h >= keep:
 				continue
 			var px := 0
@@ -412,8 +490,9 @@ func _make_shadow() -> Sprite2D:
 				img.set_pixel(xx, yy, Color(0.06, 0.05, 0.1, a))
 	var s := Sprite2D.new()
 	s.texture = ImageTexture.create_from_image(img)
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	s.position = Vector2(0, 6)
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	s.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
+	s.position = Vector2(0, 6.0 * PLAYER_SCALE)
 	s.z_index = 4
 	return s
 
@@ -423,7 +502,8 @@ func _make_player() -> Node2D:
 	var anim := AnimatedSprite2D.new()
 	anim.sprite_frames = _make_trainer_frames(0)
 	anim.play("front")
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	anim.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
 	anim.z_index = 5
 	n.add_child(anim)
 	player_anim = anim
@@ -447,10 +527,33 @@ func _set_facing(dir: Vector2) -> void:
 # .io gateway networking
 # ---------------------------------------------------------------------------
 
+# Screenshot framing: WILDLOOM_SHOT_X/Y (tile coords) pin the camera to a chosen
+# scene instead of wherever the live server spawns us.
+func _shot_pos() -> Vector2:
+	if OS.get_environment("WILDLOOM_SHOT_X") == "":
+		return Vector2.INF
+	return Vector2(
+		float(OS.get_environment("WILDLOOM_SHOT_X")),
+		float(OS.get_environment("WILDLOOM_SHOT_Y"))) * float(TILE)
+
+# Read a URL query parameter. Only works in Web exports (desktop builds have
+# no JavaScriptBridge); returns "" when the parameter is absent or the bridge
+# is unavailable. URLSearchParams percent-decodes the value for us.
+func _query_param(name: String) -> String:
+	if not ClassDB.class_has_method("JavaScriptBridge", "eval"):
+		return ""
+	var js := "new URLSearchParams(window.location.search).get('%s')" % name
+	var val: Variant = JavaScriptBridge.eval(js)
+	if typeof(val) != TYPE_STRING:
+		return ""
+	return String(val)
+
 func _setup_net() -> void:
 	remote_layer = Node2D.new()
 	add_child(remote_layer)
 	var url := OS.get_environment("WILDLOOM_WS")
+	if url == "":
+		url = _query_param("ws")
 	if url == "":
 		url = "ws://localhost:2568"
 	ws.connect_to_url(url)
@@ -489,7 +592,8 @@ func _handle_msg(msg: Variant) -> void:
 			my_name = String(selfd.get("name", "Trainer"))
 			player_anim.sprite_frames = _make_trainer_frames(_colorway_for(my_name))
 			player_anim.play("front")
-			player.position = Vector2(roundf(float(selfd.get("x", 0))), roundf(float(selfd.get("y", 0))))
+			var sp := _shot_pos()
+			player.position = sp if sp != Vector2.INF else Vector2(roundf(float(selfd.get("x", 0))), roundf(float(selfd.get("y", 0))))
 			positioned = true
 			for k in chunks.keys():
 				chunks[k].queue_free()
@@ -509,6 +613,10 @@ func _handle_msg(msg: Variant) -> void:
 			var foe: Dictionary = msg.get("foe", {})
 			pvp_foe_name = String(foe.get("name", "?"))
 			_open_battle(foe, true)
+		"battleStart":
+			_on_battle_start(msg)
+		"battleTurn":
+			_on_battle_turn(msg)
 		"notice":
 			if battle_label != null:
 				battle_label.text = String(msg.get("line", ""))
@@ -526,10 +634,13 @@ func _handle_msg(msg: Variant) -> void:
 			if pvp_mode and foe_bar != null:
 				foe_bar.value = float(msg.get("enemyHp", 0))
 		"battleEnd":
-			if battle_label != null:
-				battle_label.text = String(msg.get("line", ""))
+			if battle_label != null and is_instance_valid(battle_label):
+				var line := String(msg.get("line", ""))
+				var sh := String(msg.get("seedHash", ""))
+				battle_label.text = line + ("  [seed %s]" % sh if sh != "" else "")
 			in_battle = false
 			pvp_mode = false
+			battle_lock = false
 			self_xp = int(msg.get("xp", self_xp))
 			self_level = int(msg.get("level", self_level))
 			self_xp_needed = maxi(self_level * 20, 1)
@@ -538,6 +649,7 @@ func _handle_msg(msg: Variant) -> void:
 			if battle_ui != null:
 				battle_ui.queue_free()
 				battle_ui = null
+			battle_label = null
 			you_bar = null
 			foe_bar = null
 			you_lbl = null
@@ -560,13 +672,14 @@ func _apply_players(players: Array) -> void:
 		_set_tag(remote[id], "%s (Lv%d)" % [pname, lvl])
 		remote[id].position = Vector2(roundf(float(p.get("x", 0))), roundf(float(p.get("y", 0))))
 
-func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
+func _open_battle(enemy: Dictionary, is_pvp: bool, my_prev: Array = []) -> void:
 	# Overworld screenshots must show the world, not a battle; set
 	# WILDLOOM_ALLOW_BATTLE=1 when the shot is meant to capture a battle.
 	if shot_mode and OS.get_environment("WILDLOOM_ALLOW_BATTLE") != "1":
 		return
 	in_battle = true
 	pvp_mode = is_pvp
+	battle_lock = false
 	battle_ui = CanvasLayer.new()
 	battle_ui.layer = 1
 	add_child(battle_ui)
@@ -587,7 +700,7 @@ func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	my_anim.animation = "back"
 	my_anim.play("back")
 	my_anim.scale = Vector2(3, 3)
-	my_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	my_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	my_anim.position = Vector2(96, 194)
 	battle_ui.add_child(my_anim)
 	# enemy info box (top-left)
@@ -610,9 +723,25 @@ func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	battle_ui.add_child(pbox)
 	you_lbl = pbox.get_child(0)
 	you_bar = pbox.get_child(1)
-	you_lbl.text = "YOU  Lv%d  %d/%d" % [self_level, self_hp, self_max_hp]
-	you_bar.max_value = float(maxi(self_max_hp, 1))
-	you_bar.value = float(self_hp)
+	# Arcade battles preview our team: show the active creature in the player
+	# box; fall back to the legacy trainer line for old-style flows.
+	var my_head: Dictionary = {}
+	for c in my_prev:
+		var cc: Dictionary = c
+		if bool(cc.get("active", false)):
+			my_head = cc
+			break
+	if my_head.is_empty() and not my_prev.is_empty():
+		my_head = my_prev[0]
+	if not my_head.is_empty():
+		you_lbl.text = "%s  %d/%d" % [String(my_head.get("name", "YOU")),
+			int(my_head.get("hp", self_hp)), int(my_head.get("maxHp", self_max_hp))]
+		you_bar.max_value = float(maxi(int(my_head.get("maxHp", self_max_hp)), 1))
+		you_bar.value = float(int(my_head.get("hp", self_hp)))
+	else:
+		you_lbl.text = "YOU  Lv%d  %d/%d" % [self_level, self_hp, self_max_hp]
+		you_bar.max_value = float(maxi(self_max_hp, 1))
+		you_bar.value = float(self_hp)
 	# message box across the bottom
 	var msg := Panel.new()
 	msg.position = Vector2(8, 212)
@@ -625,8 +754,8 @@ func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	msg.add_theme_stylebox_override("panel", style)
 	battle_ui.add_child(msg)
 	battle_label = Label.new()
-	battle_label.position = Vector2(10, 8)
-	battle_label.size = Vector2(250, 44)
+	battle_label.position = Vector2(10, 6)
+	battle_label.size = Vector2(246, 50)
 	battle_label.add_theme_font_size_override("font_size", 11)
 	battle_label.add_theme_color_override("font_color", Color("#ffffff"))
 	battle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -635,13 +764,22 @@ func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	else:
 		battle_label.text = "A wild %s (Lv%d) appears!" % [head, int(enemy.get("level", 5))]
 	msg.add_child(battle_label)
-	var attack_btn := Button.new()
-	attack_btn.text = "Attack"
-	attack_btn.position = Vector2(296, 14)
-	attack_btn.size = Vector2(78, 32)
-	attack_btn.add_theme_font_size_override("font_size", 11)
-	attack_btn.pressed.connect(_on_attack)
-	msg.add_child(attack_btn)
+	# 2x2 action grid: Strike / Guard / Setup / Switch (arcade mechanics).
+	var act_defs := [
+		["Strike", "strike", Vector2(262, 4)],
+		["Guard", "guard", Vector2(322, 4)],
+		["Setup", "setup", Vector2(262, 30)],
+		["Switch", "switch", Vector2(322, 30)],
+	]
+	for def in act_defs:
+		var d: Array = def
+		var btn := Button.new()
+		btn.text = String(d[0])
+		btn.position = d[2]
+		btn.size = Vector2(58, 24)
+		btn.add_theme_font_size_override("font_size", 10)
+		btn.pressed.connect(_on_action.bind(String(d[1])))
+		msg.add_child(btn)
 
 func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
 	var n := Node2D.new()
@@ -651,7 +789,7 @@ func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
 		anim.animation = "back"
 		anim.play("back")
 		anim.scale = Vector2(3, 3)
-		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		n.add_child(anim)
 	else:
 		var s := Sprite2D.new()
@@ -659,7 +797,7 @@ func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
 		if not creature_tex.has(slug):
 			slug = String(CREATURE_SLUGS[0])
 		s.texture = creature_tex[slug]
-		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		s.scale = Vector2(2, 2)
 		n.add_child(s)
 	return n
@@ -719,6 +857,80 @@ func _on_attack() -> void:
 	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws.send_text(JSON.stringify({ "t": "attack" }))
 
+
+# Send one battle action (Strike/Guard/Setup/Switch) via the arcade
+# protocol. Debounced until the server answers with battleTurn/battleEnd.
+func _on_action(act: String) -> void:
+	if not in_battle or battle_lock:
+		return
+	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	battle_lock = true
+	ws.send_text(JSON.stringify({ "t": "action", "act": act }))
+
+
+# Arcade battle start: build the overlay from the server's battleStart
+# payload (mode, seedHash, p1/p2 names + team preview). In PvP the
+# challenger is p1; match our own name to find our side.
+func _on_battle_start(msg: Dictionary) -> void:
+	battle_lock = false
+	var is_pvp := String(msg.get("mode", "wild")) == "pvp"
+	var p1n := String(msg.get("p1Name", "?"))
+	var p2n := String(msg.get("p2Name", "?"))
+	my_side = "p2" if is_pvp and p1n != my_name and p2n == my_name else "p1"
+	battle_seed_hash = String(msg.get("seedHash", ""))
+	var p1prev: Array = msg.get("p1Preview", [])
+	var p2prev: Array = msg.get("p2Preview", [])
+	var my_prev: Array = p1prev if my_side == "p1" else p2prev
+	var foe_prev: Array = p2prev if my_side == "p1" else p1prev
+	var foe_head: Dictionary = {}
+	if not foe_prev.is_empty():
+		foe_head = foe_prev[0]
+	var enemy := {
+		"name": p2n if my_side == "p1" else p1n,
+		"level": int(foe_head.get("level", self_level)),
+		"hp": int(foe_head.get("hp", 0)),
+		"maxHp": int(foe_head.get("maxHp", 1)),
+	}
+	if is_pvp:
+		pvp_foe_name = String(enemy["name"])
+	_open_battle(enemy, is_pvp, my_prev)
+	if battle_label != null and is_instance_valid(battle_label):
+		# Reveal the deterministic battle seed and the enemy team lineup.
+		var names := PackedStringArray()
+		for c in foe_prev:
+			names.append(String(c.get("name", "?")))
+		battle_label.text = "%s  [%s] seed %s" % [battle_label.text,
+			", ".join(names), battle_seed_hash]
+
+
+# One resolved turn: update the log and both HP boxes from the outcome.
+# Names/HP here refer to each side's ACTIVE creature.
+func _on_battle_turn(msg: Dictionary) -> void:
+	battle_lock = false
+	var outcome: Dictionary = msg.get("outcome", {})
+	var lines: Array = outcome.get("lines", [])
+	if battle_label != null and is_instance_valid(battle_label) and not lines.is_empty():
+		battle_label.text = " ".join(PackedStringArray(lines))
+	var foe_side := "p2" if my_side == "p1" else "p1"
+	var you_hp := int(outcome.get(my_side + "Hp", self_hp))
+	var you_max := maxi(int(outcome.get(my_side + "MaxHp", self_max_hp)), 1)
+	var you_name := String(outcome.get(my_side + "Name", "YOU"))
+	if you_bar != null and is_instance_valid(you_bar):
+		you_bar.max_value = float(you_max)
+		you_bar.value = float(you_hp)
+	if you_lbl != null and is_instance_valid(you_lbl):
+		you_lbl.text = "%s  %d/%d" % [you_name, you_hp, you_max]
+	self_hp = you_hp
+	self_max_hp = you_max
+	if foe_bar != null and is_instance_valid(foe_bar):
+		foe_bar.max_value = float(maxi(int(outcome.get(foe_side + "MaxHp", 1)), 1))
+		foe_bar.value = float(int(outcome.get(foe_side + "Hp", 0)))
+	if foe_lbl != null and is_instance_valid(foe_lbl):
+		foe_lbl.text = "%s  %d/%d" % [String(outcome.get(foe_side + "Name", "?")),
+			int(outcome.get(foe_side + "Hp", 0)), int(outcome.get(foe_side + "MaxHp", 0))]
+
+
 func _on_challenge() -> void:
 	if in_battle or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
@@ -742,7 +954,8 @@ func _make_trainer(level: int) -> Node2D:
 	var anim := AnimatedSprite2D.new()
 	anim.sprite_frames = _make_trainer_frames(0)
 	anim.play("front")
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	anim.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
 	anim.z_index = 5
 	n.add_child(anim)
 	n.set_meta("anim", anim)
@@ -755,7 +968,7 @@ func _make_tag_label() -> Label:
 	var lbl := Label.new()
 	lbl.size = Vector2(180, 14)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.position = Vector2(-90, -24)
+	lbl.position = Vector2(-90, -22)
 	lbl.z_index = 6
 	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", Color("#ffffff"))
@@ -778,6 +991,9 @@ func _trainer_account() -> String:
 	var env_id := OS.get_environment("WILDLOOM_USER")
 	if env_id != "":
 		return env_id
+	var web_id := _query_param("user")
+	if web_id != "":
+		return web_id
 	var f := FileAccess.open("user://wildloom-id.txt", FileAccess.READ)
 	if f != null:
 		var id := f.get_as_text().strip_edges()

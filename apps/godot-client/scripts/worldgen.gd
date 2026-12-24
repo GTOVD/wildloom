@@ -43,7 +43,9 @@ static func vnoise(x: float, y: float, seed: int) -> float:
 	var n11 := hash2(xi + 1, yi + 1, seed)
 	var a := n00 + (n10 - n00) * sx
 	var b := n01 + (n11 - n01) * sx
-	return a + (b - a) * sy
+	# Center to [-1, 1] like the TS simplex fields — the rule cascade's negative
+	# thresholds (ocean basins, cold tundra, dry desert) never fire on [0, 1].
+	return (a + (b - a) * sy) * 2.0 - 1.0
 
 static func fbm(x: float, y: float, seed: int, scale: float, oct: int, pers: float) -> float:
 	var total := 0.0

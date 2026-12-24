@@ -7,16 +7,23 @@
 //   {t:"join", userId, name, level}
 //   {t:"move", x, y, facing}
 //   {t:"attack", target?}   // target = player id -> PvP challenge
+//   {t:"action", act}       // act = strike|guard|setup|switch (arcade battle turn)
 // Server -> client:
 //   {t:"hello", seed}
 //   {t:"welcome", seed, self:{id,x,y,name,level,hp,xp,xpNeeded}, players:[...]}
 //   {t:"move", id, x, y, facing}
 //   {t:"players", players:[...]}
-//   {t:"encounter", enemy:{name,level,x,y,hp,maxHp}}
-//   {t:"pvpStart", foe:{id,name,level,hp,maxHp}}
-//   {t:"battle", youHp, enemyHp, line}
-//   {t:"battleEnd", win, line, xp?, level?}
+//   {t:"battleStart", mode, seedHash, p1Name, p2Name, p1Preview, p2Preview}
+//   {t:"battleTurn", yourSide, outcome:TurnOutcome}
+//   {t:"battleEnd", win, line, xp?, level?, seed?, seedHash?}
 //   {t:"notice", line}
+//
+// Battles run the arcade engine (arcadeBattle.ts): 3v3 teams, simultaneous
+// strike/guard/setup/switch turns, deterministic from a seed. Wild battles
+// resolve instantly against a deterministic AI; PvP battles use a 15s turn
+// window with a per-player time bank (starts 10s, unused time banks back,
+// cap 30s) — the uncommitted side defaults to Strike on timeout. The seed and
+// its hash are revealed at battle end so matches are replayable (§7).
 //
 // Progression: each userId's name/level/xp is saved to data/progress.json next
 // to the server; saved values win over client claims on join, so trainers keep
@@ -24,14 +31,27 @@
 //
 // Set IO_DEMO=1 to auto-trigger an encounter shortly after join (for shots).
 
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer, type IncomingMessage, type Server as HttpServer } from "node:http";
 import { createHash } from "node:crypto";
+import type { Duplex } from "node:stream";
 import type { Socket } from "node:net";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createWorld, tileAt } from "@wildloom/worldgen";
+import {
+  aiChooseAction,
+  buildTeam,
+  createBattle,
+  defaultAction,
+  parseAction,
+  previewOf,
+  resolveTurn,
+  subRng,
+  type Action,
+  type BattleState,
+} from "./arcadeBattle.js";
 
 interface Enemy {
   name: string;
@@ -60,11 +80,41 @@ interface IoClient {
   maxHp: number;
   encounter: Enemy | null;
   pvp: Pvp | null;
+  // Arcade battle state (§4/§7). Shared BattleState object for PvP.
+  battle: BattleState | null;
+  battleMode: "wild" | "pvp" | null;
+  battleSide: "p1" | "p2" | null; // which side this client controls in a PvP battle
+  pending: Action | null; // this client's committed action for the current PvP turn
+  turnDeadline: number; // ms timestamp when this client's turn window closes
+  turnTimer: ReturnType<typeof setTimeout> | null; // shared PvP turn timeout
 }
 
 const PVP_RANGE_PX = 6 * 16; // challenge range: 6 tiles
 const xpThreshold = (level: number): number => level * 20;
 const MAX_LEVEL = 100;
+
+// Arcade battle constants (§4.9 time bank, team sizes).
+const TURN_BASE_MS = 15000; // base PvP turn window
+const BANK_CAP = 30; // max seconds banked per player
+const TEAM_SIZE = 3; // creatures per team
+const PLAYER_NAME_POOL = ["Pyre", "Rill", "Bram", "Fen", "Gale", "Mote", "Thorn", "Ash", "Ember", "Tide"];
+const WILD_NAME_POOL = ["Rust Mite", "Bog Wisp", "Thorn Hound", "Ash Beetle", "Mire Lurker", "Gloom Moth", "Stone Craw"];
+
+// Deterministic, non-repeating name picks for a team (§7: same seed -> same team).
+const pickNames = (seed: number, tag: string, count: number, pool: string[]): string[] => {
+  const rng = subRng(seed, tag);
+  const out: string[] = [];
+  const used = new Set<number>();
+  while (out.length < count) {
+    const i = Math.floor(rng() * pool.length);
+    if (used.has(i)) continue;
+    used.add(i);
+    out.push(pool[i] ?? "Unit");
+  }
+  return out;
+};
+
+const makeBattleSeed = (): number => Math.floor(Math.random() * 1_000_000_000);
 
 // --- XP/level persistence ---------------------------------------------------
 // Progression is keyed by the client-supplied userId. Saved values win over
@@ -125,7 +175,14 @@ function uint32(v: number): Buffer {
   return b;
 }
 
-export function startIoServer(port: number): void {
+export interface IoGateway {
+  /** Completes a raw HTTP upgrade into this gateway (WebSocket handshake +
+   * client registration). Lets the same gateway instance be mounted onto
+   * another HTTP server — e.g. under /io on the Colyseus server. */
+  handleUpgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
+}
+
+export function startIoServer(port: number): IoGateway {
   const world = createWorld("io-arena");
   const clients = new Map<string, IoClient>();
   let nextId = 1;
@@ -169,18 +226,43 @@ export function startIoServer(port: number): void {
 
   const maxHpFor = (level: number): number => 30 + level * 4;
 
+  // Clear any battle state so a client can join a new one.
+  const clearBattle = (c: IoClient): void => {
+    if (c.turnTimer) clearTimeout(c.turnTimer);
+    c.turnTimer = null;
+    c.battle = null;
+    c.battleMode = null;
+    c.battleSide = null;
+    c.pending = null;
+    c.turnDeadline = 0;
+    c.encounter = null;
+    c.pvp = null;
+  };
+
+  // Wild battle: player team vs a wild team, resolved instantly against the
+  // deterministic AI (§4.4). Teams come from the battle seed so a replay
+  // reproduces them exactly (§7).
   const startEncounter = (c: IoClient): void => {
+    if (c.battle || c.pvp) return;
     const lvl = Math.max(1, c.level + (Math.random() < 0.5 ? -1 : 1));
-    const names = ["Rust Mite", "Bog Wisp", "Thorn Hound", "Ash Beetle", "Mire Lurker"];
-    c.encounter = {
-      name: names[Math.floor(Math.random() * names.length)] ?? "Wild Beast",
-      level: lvl,
-      hp: maxHpFor(lvl),
-      maxHp: maxHpFor(lvl),
-      x: c.x,
-      y: c.y,
-    };
-    send(c, { t: "encounter", enemy: { ...c.encounter } });
+    const seed = makeBattleSeed();
+    const p1Team = buildTeam(seed, `p1:${c.id}`, lvl, pickNames(seed, "p1names", TEAM_SIZE, PLAYER_NAME_POOL), TEAM_SIZE);
+    const p2Team = buildTeam(seed, "p2:wild", lvl, pickNames(seed, "p2names", TEAM_SIZE, WILD_NAME_POOL), TEAM_SIZE);
+    const battle = createBattle(seed, c.name, p1Team, "Wild Pack", p2Team);
+    c.battle = battle;
+    c.battleMode = "wild";
+    c.battleSide = "p1";
+    c.encounter = { name: "Wild Pack", level: lvl, hp: p2Team[0]?.hp ?? 0, maxHp: p2Team[0]?.maxHp ?? 0, x: c.x, y: c.y };
+    dbg(`io encounter ${c.id} lvl=${lvl} seedHash=${battle.seedHash}`);
+    send(c, {
+      t: "battleStart",
+      mode: "wild",
+      seedHash: battle.seedHash,
+      p1Name: battle.p1.name,
+      p2Name: battle.p2.name,
+      p1Preview: previewOf(battle.p1),
+      p2Preview: previewOf(battle.p2),
+    });
   };
 
   const handleJoin = (c: IoClient, msg: Record<string, unknown>): void => {
@@ -265,7 +347,40 @@ export function startIoServer(port: number): void {
     return leveled;
   };
 
-  const endPvp = (winner: IoClient, loser: IoClient, line: string): void => {
+  // --- Arcade battle wiring --------------------------------------------------
+  // Wild battles resolve instantly vs the AI; PvP battles commit both actions
+  // within a 15s (+ time bank) window, then resolve simultaneously (§4.4/§4.9).
+
+  const endWildBattle = (c: IoClient, battle: BattleState): void => {
+    const win = battle.result === "p1";
+    const enemyLevel = battle.p2.team[0]?.level ?? c.level;
+    if (win) {
+      const leveled = grantXp(c, 5 + enemyLevel * 2);
+      send(c, {
+        t: "battleEnd",
+        win: true,
+        line: `Wild pack routed!${leveled ? ` Level up! Now level ${c.level}.` : ""}`,
+        xp: c.xp,
+        level: c.level,
+        seed: battle.seed,
+        seedHash: battle.seedHash,
+      });
+    } else {
+      send(c, {
+        t: "battleEnd",
+        win: false,
+        line: "Your team was routed.",
+        xp: c.xp,
+        level: c.level,
+        seed: battle.seed,
+        seedHash: battle.seedHash,
+      });
+      c.hp = c.maxHp;
+    }
+    clearBattle(c);
+  };
+
+  const endPvp = (winner: IoClient, loser: IoClient, line: string, seed?: number, seedHash?: string): void => {
     const gain = 10 + loser.level * 5;
     const leveled = grantXp(winner, gain);
     send(winner, {
@@ -274,35 +389,67 @@ export function startIoServer(port: number): void {
       line: `${line} +${gain} XP${leveled ? ` — level up! Now level ${winner.level}.` : ""}`,
       xp: winner.xp,
       level: winner.level,
+      seed,
+      seedHash,
     });
-    send(loser, { t: "battleEnd", win: false, line: `${line} You lost.`, xp: loser.xp, level: loser.level });
+    send(loser, { t: "battleEnd", win: false, line: `${line} You lost.`, xp: loser.xp, level: loser.level, seed, seedHash });
     loser.hp = loser.maxHp;
     winner.hp = Math.max(winner.hp, Math.ceil(winner.maxHp / 2));
-    winner.pvp = null;
-    loser.pvp = null;
   };
 
-  const pvpStrike = (attacker: IoClient, defender: IoClient): void => {
-    const dmg = 4 + Math.floor(Math.random() * 6) + Math.floor(attacker.level / 2);
-    defender.hp = Math.max(0, defender.hp - dmg);
-    const line = `${attacker.name} hits ${defender.name} for ${dmg}.`;
-    const toAtt = { t: "battle", youHp: attacker.hp, enemyHp: defender.hp, line };
-    const toDef = { t: "battle", youHp: defender.hp, enemyHp: attacker.hp, line };
-    send(attacker, toAtt);
-    send(defender, toDef);
-    if (defender.hp <= 0) {
-      endPvp(attacker, defender, `${defender.name} fainted!`);
-      return;
+  const endPvpArcade = (c1: IoClient, c2: IoClient, battle: BattleState): void => {
+    if (battle.result === "draw") {
+      send(c1, { t: "battleEnd", win: true, line: "Draw!", xp: c1.xp, level: c1.level, seed: battle.seed, seedHash: battle.seedHash });
+      send(c2, { t: "battleEnd", win: true, line: "Draw!", xp: c2.xp, level: c2.level, seed: battle.seed, seedHash: battle.seedHash });
+    } else {
+      const winner = battle.result === "p1" ? c1 : c2;
+      const loser = battle.result === "p1" ? c2 : c1;
+      const fainted = loser.battleSide === "p1" ? battle.p1 : battle.p2;
+      endPvp(winner, loser, `${fainted.team[fainted.activeIndex]?.name ?? fainted.name} fainted!`, battle.seed, battle.seedHash);
     }
-    // counterattack
-    const cdmg = 3 + Math.floor(Math.random() * 5) + Math.floor(defender.level / 2);
-    attacker.hp = Math.max(0, attacker.hp - cdmg);
-    const cline = `${defender.name} strikes back for ${cdmg}.`;
-    send(attacker, { t: "battle", youHp: attacker.hp, enemyHp: defender.hp, line: cline });
-    send(defender, { t: "battle", youHp: defender.hp, enemyHp: attacker.hp, line: cline });
-    if (attacker.hp <= 0) {
-      endPvp(defender, attacker, `${attacker.name} fainted!`);
+    clearBattle(c1);
+    clearBattle(c2);
+  };
+
+  // Open the next PvP turn: reset pending actions, set each side's deadline from
+  // its time bank, and arm one shared timeout that defaults uncommitted sides to
+  // Strike (§4.9).
+  const startPvpTurn = (c1: IoClient, c2: IoClient): void => {
+    const battle = c1.battle;
+    if (!battle || battle.over) return;
+    c1.pending = null;
+    c2.pending = null;
+    const w1 = TURN_BASE_MS + battle.p1.timeBank * 1000;
+    const w2 = TURN_BASE_MS + battle.p2.timeBank * 1000;
+    const now = Date.now();
+    c1.turnDeadline = now + w1;
+    c2.turnDeadline = now + w2;
+    if (c1.turnTimer) clearTimeout(c1.turnTimer);
+    c1.turnTimer = setTimeout(() => {
+      if (!c1.pending) c1.pending = defaultAction();
+      if (!c2.pending) c2.pending = defaultAction();
+      resolvePvpTurn(c1, c2);
+    }, Math.max(w1, w2));
+  };
+
+  const tryResolvePvp = (c1: IoClient, c2: IoClient): void => {
+    if (c1.pending && c2.pending && c1.battle && c2.battle && c1.battle === c2.battle && !c1.battle.over) {
+      resolvePvpTurn(c1, c2);
     }
+  };
+
+  const resolvePvpTurn = (c1: IoClient, c2: IoClient): void => {
+    const battle = c1.battle;
+    if (!battle || battle.over) return;
+    if (c1.turnTimer) { clearTimeout(c1.turnTimer); c1.turnTimer = null; }
+    if (c2.turnTimer) { clearTimeout(c2.turnTimer); c2.turnTimer = null; }
+    const outcome = resolveTurn(battle, c1.pending ?? defaultAction(), c2.pending ?? defaultAction());
+    send(c1, { t: "battleTurn", yourSide: "p1", outcome });
+    send(c2, { t: "battleTurn", yourSide: "p2", outcome });
+    c1.pending = null;
+    c2.pending = null;
+    if (battle.over) endPvpArcade(c1, c2, battle);
+    else startPvpTurn(c1, c2);
   };
 
   const startPvp = (challenger: IoClient, foeId: string): void => {
@@ -316,68 +463,80 @@ export function startIoServer(port: number): void {
       send(challenger, { t: "notice", line: `${foe.name} is too far away to challenge.` });
       return;
     }
-    if (challenger.encounter || challenger.pvp || foe.encounter || foe.pvp) {
+    if (challenger.battle || challenger.pvp || foe.battle || foe.pvp) {
       send(challenger, { t: "notice", line: "Someone is busy with a battle." });
       return;
     }
+    const seed = makeBattleSeed();
+    const p1Team = buildTeam(seed, `p1:${challenger.id}`, challenger.level, pickNames(seed, "p1names", TEAM_SIZE, PLAYER_NAME_POOL), TEAM_SIZE);
+    const p2Team = buildTeam(seed, `p2:${foe.id}`, foe.level, pickNames(seed, "p2names", TEAM_SIZE, PLAYER_NAME_POOL), TEAM_SIZE);
+    const battle = createBattle(seed, challenger.name, p1Team, foe.name, p2Team);
+    challenger.battle = battle;
+    challenger.battleMode = "pvp";
+    challenger.battleSide = "p1";
+    foe.battle = battle;
+    foe.battleMode = "pvp";
+    foe.battleSide = "p2";
     challenger.pvp = { foeId: foe.id };
     foe.pvp = { foeId: challenger.id };
-    send(challenger, {
-      t: "pvpStart",
-      foe: { id: foe.id, name: foe.name, level: foe.level, hp: foe.hp, maxHp: foe.maxHp },
-    });
-    send(foe, {
-      t: "pvpStart",
-      foe: { id: challenger.id, name: challenger.name, level: challenger.level, hp: challenger.hp, maxHp: challenger.maxHp },
-    });
+    const preview = {
+      t: "battleStart",
+      mode: "pvp",
+      seedHash: battle.seedHash,
+      p1Name: battle.p1.name,
+      p2Name: battle.p2.name,
+      p1Preview: previewOf(battle.p1),
+      p2Preview: previewOf(battle.p2),
+    };
+    send(challenger, preview);
+    send(foe, preview);
+    startPvpTurn(challenger, foe);
+  };
+
+  // Commit this trainer's action for the current turn.
+  // Wild: resolve instantly against the AI. PvP: lock the pending action, credit
+  // unused time back to the bank (§4.9), and resolve once both sides are in.
+  const handleAction = (c: IoClient, msg: Record<string, unknown>): void => {
+    const act = parseAction(msg.act);
+    if (!act) {
+      send(c, { t: "notice", line: "Unknown action." });
+      return;
+    }
+    const battle = c.battle;
+    dbg(`io action ${c.id} act=${act} inBattle=${battle && !battle.over ? `turn${battle.turn} mode=${c.battleMode}` : "none"}`);
+    if (!battle || battle.over) return;
+    if (c.battleMode === "wild") {
+      const aiAct = aiChooseAction(battle, "p2");
+      const outcome = resolveTurn(battle, act, aiAct);
+      send(c, { t: "battleTurn", yourSide: "p1", outcome });
+      if (battle.over) endWildBattle(c, battle);
+      return;
+    }
+    const foe = c.pvp ? clients.get(c.pvp.foeId) : undefined;
+    if (!foe || !foe.battle || foe.battle !== battle) return;
+    if (c.pending) return; // already committed this turn
+    c.pending = act;
+    const sideState = c.battleSide === "p1" ? battle.p1 : battle.p2;
+    const unusedSec = Math.max(0, (c.turnDeadline - Date.now()) / 1000);
+    sideState.timeBank = Math.min(BANK_CAP, sideState.timeBank + unusedSec);
+    tryResolvePvp(c, foe);
   };
 
   const handleAttack = (c: IoClient, msg: Record<string, unknown>): void => {
     const target = msg.target == null ? "" : String(msg.target);
-    if (c.pvp) {
-      // Mid-PvP: any attack message is this trainer's turn.
-      const foe = clients.get(c.pvp.foeId);
-      if (foe && foe.pvp && foe.pvp.foeId === c.id) pvpStrike(c, foe);
-      else c.pvp = null;
-      return;
-    }
     if (target) {
       startPvp(c, target);
       return;
     }
-    const e = c.encounter;
-    if (!e) return;
-    const youHit = 5 + Math.floor(Math.random() * 6);
-    e.hp = Math.max(0, e.hp - youHit);
-    let line = `${c.name} hits ${e.name} for ${youHit}.`;
-    if (e.hp <= 0) {
-      send(c, { t: "battle", youHp: c.hp, enemyHp: e.hp, line });
-      const leveled = grantXp(c, 5 + e.level * 2);
-      send(c, {
-        t: "battleEnd",
-        win: true,
-        line: `${e.name} fainted! You win.${leveled ? ` Level up! Now level ${c.level}.` : ""}`,
-        xp: c.xp,
-        level: c.level,
-      });
-      c.encounter = null;
-      return;
-    }
-    const hit = 4 + Math.floor(Math.random() * 5);
-    c.hp = Math.max(0, c.hp - hit);
-    line += ` ${e.name} hits you for ${hit}.`;
-    send(c, { t: "battle", youHp: c.hp, enemyHp: e.hp, line });
-    if (c.hp <= 0) {
-      send(c, { t: "battleEnd", win: false, line: `${c.name} fainted...`, xp: c.xp, level: c.level });
-      c.encounter = null;
-      c.hp = c.maxHp;
-    }
+    // Legacy no-target attack: mid-battle it means Strike.
+    if (c.battle) handleAction(c, { t: "action", act: "strike" });
   };
 
   const handleMessage = (c: IoClient, msg: Record<string, unknown>): void => {
     if (msg.t === "join") handleJoin(c, msg);
     else if (msg.t === "move") handleMove(c, msg);
     else if (msg.t === "attack") handleAttack(c, msg);
+    else if (msg.t === "action") handleAction(c, msg);
   };
 
   const drain = (c: IoClient): void => {
@@ -439,6 +598,12 @@ export function startIoServer(port: number): void {
       xp: 0,
       encounter: null,
       pvp: null,
+      battle: null,
+      battleMode: null,
+      battleSide: null,
+      pending: null,
+      turnDeadline: 0,
+      turnTimer: null,
     };
     clients.set(id, c);
     dbg(`io connect ${id} (map size ${clients.size})`);
@@ -455,11 +620,27 @@ export function startIoServer(port: number): void {
       if (c.pvp) {
         const foe = clients.get(c.pvp.foeId);
         if (foe && foe.pvp && foe.pvp.foeId === c.id) {
-          foe.pvp = null;
-          send(foe, { t: "notice", line: `${c.name} left the battle.` });
+          if (foe.battle && foe.battleMode === "pvp") {
+            // Forfeit: the foe wins by default, seed revealed (§7).
+            if (foe.turnTimer) clearTimeout(foe.turnTimer);
+            foe.turnTimer = null;
+            send(foe, {
+              t: "battleEnd",
+              win: true,
+              line: `${c.name} left the battle.`,
+              xp: foe.xp,
+              level: foe.level,
+              seed: foe.battle.seed,
+              seedHash: foe.battle.seedHash,
+            });
+            clearBattle(foe);
+          } else {
+            foe.pvp = null;
+            send(foe, { t: "notice", line: `${c.name} left the battle.` });
+          }
         }
-        c.pvp = null;
       }
+      clearBattle(c);
       broadcast({ t: "players", players: playersList() });
     });
     socket.on("error", () => {
@@ -476,7 +657,7 @@ export function startIoServer(port: number): void {
     res.end("websocket required");
   });
 
-  server.on("upgrade", (req, socket, head) => {
+  const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     const key = req.headers["sec-websocket-key"];
     if (!key) {
       socket.end();
@@ -491,7 +672,9 @@ export function startIoServer(port: number): void {
     );
     if (head.length) socket.unshift(head);
     onSocket(socket as Socket);
-  });
+  };
+
+  server.on("upgrade", handleUpgrade);
 
   const tryListen = (attempt: number): void => {
     server.listen(port, () => {
@@ -508,4 +691,6 @@ export function startIoServer(port: number): void {
     });
   };
   tryListen(0);
+
+  return { handleUpgrade };
 }
