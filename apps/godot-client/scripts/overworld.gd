@@ -22,8 +22,8 @@ const TRAINER_DIRS := ["front", "back", "side", "right"]
 
 # Fraction of tiles that get a prop, and which props suit each terrain.
 const PROP_DENSITY := {
-	"grass": 0.07, "tall_grass": 0.04, "sand": 0.05, "rock": 0.09,
-	"snow": 0.03, "volcanic": 0.06, "crystal": 0.07,
+	"grass": 0.10, "tall_grass": 0.05, "sand": 0.06, "rock": 0.10,
+	"snow": 0.05, "volcanic": 0.08, "crystal": 0.09,
 }
 const PROP_LISTS := {
 	"grass": ["bush", "flower", "flower"],
@@ -35,21 +35,23 @@ const PROP_LISTS := {
 	"crystal": ["crystalprop"],
 }
 
+# Base colors kept in sync with the tile palettes in tools/make-sprites.mjs.
 const BASE_COLORS := {
-	"grass": Color("#4aa454"),
-	"tall_grass": Color("#2c7a3c"),
-	"water": Color("#2277cc"),
-	"sand": Color("#e6d29a"),
-	"rock": Color("#8a96a3"),
-	"snow": Color("#e8f1f7"),
-	"volcanic": Color("#5a3226"),
-	"crystal": Color("#7a6ec8"),
-	"storm": Color("#46536a"),
-	"void": Color("#241f33"),
-	"path": Color("#a08657"),
+	"grass": Color("#4ca259"),
+	"tall_grass": Color("#3f8f4a"),
+	"water": Color("#3f6fd8"),
+	"sand": Color("#e0cf9a"),
+	"rock": Color("#8d99a6"),
+	"snow": Color("#e8f0f6"),
+	"volcanic": Color("#4a3a34"),
+	"crystal": Color("#5e549e"),
+	"storm": Color("#4a5a70"),
+	"void": Color("#1a1430"),
+	"path": Color("#b0a084"),
 }
 
 var seed_str := "godot-demo"
+var shot_mode := false
 var tile_imgs := {}
 var prop_imgs := {}
 var creature_tex := {}
@@ -92,6 +94,7 @@ var self_xp_needed := 100
 var status_label: Label
 
 func _ready() -> void:
+	shot_mode = OS.get_environment("WILDLOOM_SHOT") == "1"
 	_build_assets()
 	player = _make_player()
 	add_child(player)
@@ -197,7 +200,7 @@ func _load_image(path: String) -> Image:
 
 func _build_assets() -> void:
 	for terrain in TERRAIN_KEYS:
-		for v in 3:
+		for v in 6:
 			tile_imgs["%s_%d" % [terrain, v]] = _load_image(
 				"res://assets/tile_%s_%d.png" % [terrain, v])
 	for pname in PROP_NAMES:
@@ -240,7 +243,7 @@ func _bake_chunk(cx: int, cy: int) -> void:
 			var gx := cx * CHUNK + tx
 			var gy := cy * CHUNK + ty
 			var terrain: String = WorldGen.terrain_at(seed_str, gx, gy)
-			var variant := clampi(int(WorldGen.vnoise(float(gx / 7.0), float(gy / 7.0), 99) * 4.0), 0, 2)
+			var variant := clampi(int(WorldGen.hash2(gx, gy, 4242) * 6.0), 0, 5)
 			var src: Image = tile_imgs["%s_%d" % [terrain, variant]]
 			img.blit_rect(src, Rect2i(0, 0, TILE, TILE), Vector2i(tx * TILE, ty * TILE))
 			_apply_macro(img, tx * TILE, ty * TILE, gx, gy)
@@ -257,13 +260,25 @@ func _bake_chunk(cx: int, cy: int) -> void:
 			var down: String = WorldGen.terrain_at(seed_str, gx, gy + 1)
 			var up: String = WorldGen.terrain_at(seed_str, gx, gy - 1)
 			if right != own:
-				_draw_fringe(img, tx * TILE + TILE, ty * TILE, 1, own, right, seed)
+				if (own == "water") != (right == "water"):
+					_draw_shore(img, tx * TILE, ty * TILE, 1, seed, own, own == "water")
+				else:
+					_draw_fringe(img, tx * TILE + TILE, ty * TILE, 1, own, right, seed)
 			if left != own:
-				_draw_fringe(img, tx * TILE, ty * TILE, 0, own, left, seed + 7)
+				if (own == "water") != (left == "water"):
+					_draw_shore(img, tx * TILE, ty * TILE, 0, seed + 7, own, own == "water")
+				else:
+					_draw_fringe(img, tx * TILE, ty * TILE, 0, own, left, seed + 7)
 			if down != own:
-				_draw_fringe(img, tx * TILE, ty * TILE + TILE, 3, own, down, seed + 13)
+				if (own == "water") != (down == "water"):
+					_draw_shore(img, tx * TILE, ty * TILE, 3, seed + 13, own, own == "water")
+				else:
+					_draw_fringe(img, tx * TILE, ty * TILE + TILE, 3, own, down, seed + 13)
 			if up != own:
-				_draw_fringe(img, tx * TILE, ty * TILE, 2, own, up, seed + 23)
+				if (own == "water") != (up == "water"):
+					_draw_shore(img, tx * TILE, ty * TILE, 2, seed + 23, own, own == "water")
+				else:
+					_draw_fringe(img, tx * TILE, ty * TILE, 2, own, up, seed + 23)
 	var tex := ImageTexture.create_from_image(img)
 	var s := Sprite2D.new()
 	s.texture = tex
@@ -273,24 +288,32 @@ func _bake_chunk(cx: int, cy: int) -> void:
 	chunks[key] = s
 
 func _apply_macro(img: Image, x: int, y: int, gx: int, gy: int) -> void:
-	var macro: float = WorldGen.vnoise(float(gx / 24.0), float(gy / 24.0), 55) - 0.5
-	var b := int(252.0 + macro * 22.0)
-	if b >= 255 and b <= 255:
-		return
-	var overlay := Color(12.0 / 255.0, 10.0 / 255.0, 20.0 / 255.0)
-	var alpha := 0.0
-	if b < 255:
-		alpha = float(255 - b) / 255.0 * 0.8
-	else:
-		overlay = Color(1.0, 252.0 / 255.0, 240.0 / 255.0)
-		alpha = float(b - 255) / 255.0 * 0.8
+	# Smooth per-pixel macro shading: gentle light/shade variation across
+	# large regions instead of a flat per-tile tint.
+	var overlay_dark := Color(12.0 / 255.0, 10.0 / 255.0, 20.0 / 255.0)
+	var overlay_light := Color(1.0, 252.0 / 255.0, 240.0 / 255.0)
 	for yy in range(TILE):
 		for xx in range(TILE):
+			var m1: float = WorldGen.vnoise(
+				float(gx * TILE + xx) / 384.0, float(gy * TILE + yy) / 384.0, 55) - 0.5
+			var m2: float = WorldGen.vnoise(
+				float(gx * TILE + xx) / 96.0, float(gy * TILE + yy) / 96.0, 71) - 0.5
+			var macro: float = m1 * 0.5 + m2 * 0.5
+			var b := int(248.0 + macro * 96.0)
+			var alpha := 0.0
+			var oc := overlay_dark
+			if b < 255:
+				alpha = float(255 - b) / 255.0 * 0.85
+			else:
+				oc = overlay_light
+				alpha = float(b - 255) / 255.0 * 0.85
+			if alpha <= 0.0:
+				continue
 			var c := img.get_pixel(x + xx, y + yy)
 			img.set_pixel(x + xx, y + yy, Color(
-				lerpf(c.r, overlay.r, alpha),
-				lerpf(c.g, overlay.g, alpha),
-				lerpf(c.b, overlay.b, alpha), 1.0))
+				lerpf(c.r, oc.r, alpha),
+				lerpf(c.g, oc.g, alpha),
+				lerpf(c.b, oc.b, alpha), 1.0))
 
 func _draw_fringe(img: Image, x: int, y: int, dir: int, own: String, other: String, seed: int) -> void:
 	var own_c: Color = BASE_COLORS.get(own, Color("#8a96a3"))
@@ -332,12 +355,71 @@ func _draw_fringe(img: Image, x: int, y: int, dir: int, own: String, other: Stri
 				if px >= 0 and px < CHUNK_PX and py >= 0 and py < CHUNK_PX:
 					img.set_pixel(px, py, mix_c)
 
+func _draw_shore(img: Image, x: int, y: int, dir: int, seed: int, own: String, own_water: bool) -> void:
+	# Shoreline pass on the tile's own edge facing the neighbour: foam
+	# pixels hug the water side, a wet-sand rim darkens the land side.
+	var own_c: Color = BASE_COLORS.get(own, Color("#8a96a3"))
+	for d in 3:
+		var keep := 0.0
+		var col := Color(0.0, 0.0, 0.0)
+		if own_water:
+			if d == 0:
+				keep = 0.55
+				col = Color(242.0 / 255.0, 249.0 / 255.0, 253.0 / 255.0)
+			elif d == 1:
+				keep = 0.3
+				col = Color(207.0 / 255.0, 230.0 / 255.0, 248.0 / 255.0)
+			else:
+				continue
+		else:
+			if d == 0:
+				keep = 0.7
+				col = Color(own_c.r * 0.55, own_c.g * 0.55, own_c.b * 0.55)
+			else:
+				keep = 0.35
+				col = Color(own_c.r * 0.68, own_c.g * 0.68, own_c.b * 0.68)
+		for i in range(TILE):
+			var h := float((i * 7 + d * 3 + seed) % 10) / 10.0
+			if h >= keep:
+				continue
+			var px := 0
+			var py := 0
+			if dir == 0:
+				px = x + d; py = y + i
+			elif dir == 1:
+				px = x + TILE - 1 - d; py = y + i
+			elif dir == 2:
+				px = x + i; py = y + d
+			else:
+				px = x + i; py = y + TILE - 1 - d
+			if px >= 0 and px < CHUNK_PX and py >= 0 and py < CHUNK_PX:
+				img.set_pixel(px, py, col)
+
 # ---------------------------------------------------------------------------
 # Player
 # ---------------------------------------------------------------------------
 
+func _make_shadow() -> Sprite2D:
+	# Soft dark ellipse drawn under trainers so they sit on the ground.
+	var img := Image.create(12, 5, false, Image.FORMAT_RGBA8)
+	for yy in range(5):
+		for xx in range(12):
+			var dx := float(xx) - 5.5
+			var dy := float(yy) - 2.0
+			var d2 := dx * dx / 30.0 + dy * dy / 5.0
+			if d2 <= 1.0:
+				var a := 0.42 * (1.0 - d2 * 0.6)
+				img.set_pixel(xx, yy, Color(0.06, 0.05, 0.1, a))
+	var s := Sprite2D.new()
+	s.texture = ImageTexture.create_from_image(img)
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.position = Vector2(0, 6)
+	s.z_index = 4
+	return s
+
 func _make_player() -> Node2D:
 	var n := Node2D.new()
+	n.add_child(_make_shadow())
 	var anim := AnimatedSprite2D.new()
 	anim.sprite_frames = _make_trainer_frames(0)
 	anim.play("front")
@@ -479,6 +561,10 @@ func _apply_players(players: Array) -> void:
 		remote[id].position = Vector2(roundf(float(p.get("x", 0))), roundf(float(p.get("y", 0))))
 
 func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
+	# Overworld screenshots must show the world, not a battle; set
+	# WILDLOOM_ALLOW_BATTLE=1 when the shot is meant to capture a battle.
+	if shot_mode and OS.get_environment("WILDLOOM_ALLOW_BATTLE") != "1":
+		return
 	in_battle = true
 	pvp_mode = is_pvp
 	battle_ui = CanvasLayer.new()
@@ -652,6 +738,7 @@ func _on_challenge() -> void:
 
 func _make_trainer(level: int) -> Node2D:
 	var n := Node2D.new()
+	n.add_child(_make_shadow())
 	var anim := AnimatedSprite2D.new()
 	anim.sprite_frames = _make_trainer_frames(0)
 	anim.play("front")

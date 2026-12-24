@@ -74,6 +74,14 @@ function getPx(img, x, y) {
 function fillRect(img, x, y, w, h, rgb) {
   for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) setPx(img, i, j, rgb);
 }
+// Alpha-composite rgb over whatever is already at (x, y).
+function blendPx(img, x, y, rgb, a) {
+  if (x < 0 || y < 0 || x >= img.w || y >= img.h) return;
+  const i = (y * img.w + x) * 4;
+  img.d[i] = Math.round(img.d[i] * (1 - a) + rgb[0] * a);
+  img.d[i + 1] = Math.round(img.d[i + 1] * (1 - a) + rgb[1] * a);
+  img.d[i + 2] = Math.round(img.d[i + 2] * (1 - a) + rgb[2] * a);
+}
 function fillEllipse(img, cx, cy, rx, ry, rgb) {
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
     for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
@@ -204,7 +212,7 @@ const TILE_PAL = {
   snow:       { base:"#e8f0f6", dark:"#c8d4e2", light:"#f4f8fb", shadow:"#aebdd0" },
   volcanic:   { base:"#4a3a34", dark:"#3a2c26", light:"#5e4a42", crack:"#f2762f", crack2:"#d8541e", ember:"#ffb24a" },
   crystal:    { base:"#5e549e", dark:"#4a4280", light:"#7a6cc0", shard:"#b9aef2", shine:"#eae6fb" },
-  storm:      { base:"#4a5a70", dark:"#3a4658", light:"#5e7088", rain:"#9ab4cc", flash:"#e8f4ff" },
+  storm:      { base:"#4a5a70", dark:"#3a4658", light:"#5e7088", rain:"#8aa2bc", flash:"#e8f4ff" },
   void:       { base:"#1a1430", dark:"#120e24", light:"#2a2048", star1:"#f4f2ff", star2:"#b8aef0", star3:"#7a6cc0" },
   path:       { base:"#b0a084", dark:"#94866e", light:"#c4b698", stone:"#8a7c64" }
 };
@@ -213,104 +221,184 @@ const DENSITY = { grass:.16, tall_grass:.2, water:.1, sand:.12, rock:.14, snow:.
 
 const DECALS = {
   grass(img, P, rng, v) {
-    for (let i = 0; i < 5; i++) {
-      const x = 1 + ((rng() * 13) | 0), y = 3 + ((rng() * 11) | 0);
-      setPx(img, x, y, hex(P.dark)); setPx(img, x, y - 1, hex(P.dark)); setPx(img, x + 1, y - 1, hex(P.dark));
+    // Scattered grass tufts: dark stems with light blade tips.
+    for (let i = 0; i < 3; i++) {
+      const x = 2 + ((rng() * 12) | 0), y = 5 + ((rng() * 8) | 0);
+      setPx(img, x, y, hex(P.dark)); setPx(img, x, y - 1, hex(P.dark));
+      setPx(img, x - 1, y - 2, hex(P.light)); setPx(img, x, y - 2, hex(P.light)); setPx(img, x + 1, y - 2, hex(P.light));
     }
-    if (v === 1) { setPx(img, 11, 6, hex("#f5d76e")); setPx(img, 10, 6, hex("#e86a6a")); setPx(img, 12, 6, hex("#e86a6a")); setPx(img, 11, 7, hex("#f5d76e")); }
-    if (v === 2) { setPx(img, 4, 11, hex("#f5d76e")); setPx(img, 5, 11, hex("#e86a6a")); }
+    if (v === 1) { setPx(img, 11, 4, hex("#f5d76e")); setPx(img, 10, 4, hex("#e86a6a")); setPx(img, 12, 4, hex("#e86a6a")); setPx(img, 11, 3, hex("#f5d76e")); }
+    if (v === 2) { setPx(img, 4, 11, hex("#f5d76e")); setPx(img, 3, 11, hex("#e86a6a")); setPx(img, 5, 11, hex("#e86a6a")); }
   },
   tall_grass(img, P, rng, v) {
-    for (let i = 0; i < 16; i++) {
-      const x = (rng() * 16) | 0, y = 3 + ((rng() * 11) | 0);
-      setPx(img, x, y, hex(P.dark)); setPx(img, x, y - 1, hex(P.light)); setPx(img, x, y - 2, hex(P.light));
+    // Dense blade field: dark stalks, light tips, staggered heights.
+    for (let x = 0; x < TILE; x++) {
+      const h = 4 + ((rng() * 3) | 0);
+      for (let y = TILE - 1; y > TILE - 1 - h; y--) setPx(img, x, y, hex(P.dark));
+      setPx(img, x, TILE - 1 - h, hex(P.light));
+      if (rng() < 0.45) setPx(img, x, TILE - 2 - h, hex(P.light));
+      if (rng() < 0.3) setPx(img, x + (rng() < 0.5 ? -1 : 1), TILE - 3 - h, hex(P.dark));
     }
-    for (let x = 0; x < TILE; x++) setPx(img, x, TILE - 1, hex(P.dark));
   },
   water(img, P, rng, v) {
+    // Wave dashes with foam crests plus a deeper patch.
     for (let i = 0; i < 3; i++) {
-      const x = 2 + ((rng() * 9) | 0), y = 3 + ((rng() * 10) | 0);
-      setPx(img, x, y, hex(P.light)); setPx(img, x + 1, y, hex(P.light)); setPx(img, x + 2, y, hex(P.light));
-      setPx(img, x + 1, y - 1, hex(P.foam));
+      const x = 1 + ((rng() * 9) | 0), y = 2 + ((rng() * 11) | 0);
+      const len = 3 + ((rng() * 2) | 0);
+      for (let k = 0; k < len; k++) setPx(img, x + k, y, hex(P.light));
+      setPx(img, x + 1, y - 1, hex(P.foam)); setPx(img, x + 2, y - 1, hex(P.foam));
     }
-    setPx(img, (rng() * 15) | 0, (rng() * 15) | 0, hex(P.foam));
+    const dx = 2 + ((rng() * 11) | 0), dy = 2 + ((rng() * 11) | 0);
+    fillEllipse(img, dx, dy, 2, 1.5, hex(P.dark));
+    if (v === 2) { setPx(img, 12, 12, hex(P.foam)); setPx(img, 13, 12, hex(P.foam)); }
   },
   sand(img, P, rng, v) {
-    for (let i = 0; i < 4; i++) {
-      const x = 1 + ((rng() * 11) | 0), y = 2 + ((rng() * 12) | 0);
-      setPx(img, x, y, hex(P.dark)); setPx(img, x + 1, y, hex(P.dark));
+    // Wind ripples: light crests over dark troughs, plus grit.
+    for (let i = 0; i < 2; i++) {
+      const x0 = 2 + ((rng() * 7) | 0), y0 = 4 + ((rng() * 8) | 0);
+      setPx(img, x0, y0, hex(P.light)); setPx(img, x0 + 1, y0 - 1, hex(P.light));
+      setPx(img, x0 + 2, y0 - 1, hex(P.light)); setPx(img, x0 + 3, y0, hex(P.light));
+      setPx(img, x0 + 1, y0 + 1, hex(P.dark)); setPx(img, x0 + 2, y0 + 1, hex(P.dark));
     }
-    if (v === 2) { setPx(img, 11, 9, hex(P.dark)); setPx(img, 11, 10, hex(P.dark)); setPx(img, 12, 10, hex(P.dark)); }
+    for (let i = 0; i < 5; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.dark));
+    if (v === 2) { setPx(img, 11, 10, hex("#f4efe2")); setPx(img, 12, 10, hex(P.dark)); setPx(img, 12, 11, hex(P.dark)); }
   },
   rock(img, P, rng, v) {
-    let x = 2 + ((rng() * 5) | 0), y = 2 + ((rng() * 11) | 0);
-    for (let s = 0; s < 6; s++) {
-      setPx(img, x, y, hex(P.crack));
-      x += 1 + ((rng() * 2) | 0); y += ((rng() * 3) | 0) - 1;
-      x = Math.max(0, Math.min(TILE - 1, x)); y = Math.max(0, Math.min(TILE - 1, y));
+    // Faceted cracks with lit edges, plus pits.
+    for (let c = 0; c < 2; c++) {
+      let x = 1 + ((rng() * 6) | 0), y = 2 + ((rng() * 10) | 0);
+      for (let s = 0; s < 7; s++) {
+        setPx(img, x, y, hex(P.crack));
+        if (y > 0) setPx(img, x, y - 1, hex(P.light));
+        x += 1 + ((rng() * 2) | 0); y += ((rng() * 3) | 0) - 1;
+        x = Math.max(0, Math.min(TILE - 1, x)); y = Math.max(0, Math.min(TILE - 1, y));
+      }
     }
-    setPx(img, 3, 3, hex(P.light)); setPx(img, 4, 3, hex(P.light)); setPx(img, 4, 4, hex(P.light));
+    for (let i = 0; i < 5; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.dark));
+    if (v === 1) { setPx(img, 5, 12, hex(P.light)); setPx(img, 6, 12, hex(P.light)); setPx(img, 7, 12, hex(P.light)); }
   },
   snow(img, P, rng, v) {
-    const y0 = 4 + ((rng() * 8) | 0);
-    for (let x = 0; x < TILE; x++) {
-      const y = y0 + Math.round(Math.sin((x + v * 5) * 0.8) * 2);
-      setPx(img, x, y, hex(P.shadow)); if (y > 0) setPx(img, x, y - 1, hex(P.light));
+    // Drift bands with shadowed undersides, sparkles, soft dips.
+    for (let band = 0; band < 2; band++) {
+      const y0 = 2 + ((rng() * 9) | 0) + band * 5;
+      const ph = rng() * 6;
+      for (let x = 0; x < TILE; x++) {
+        const y = ((y0 + Math.round(Math.sin((x + ph) * 0.7) * 2)) % TILE + TILE) % TILE;
+        setPx(img, x, y, hex(P.shadow));
+        if (y > 0) setPx(img, x, y - 1, hex(P.light));
+      }
     }
-    setPx(img, 1 + ((rng() * 14) | 0), 1 + ((rng() * 14) | 0), hex("#ffffff"));
+    for (let i = 0; i < 3; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex("#ffffff"));
+    const cx = 3 + ((rng() * 9) | 0), cy = 3 + ((rng() * 9) | 0);
+    fillEllipse(img, cx, cy, 2, 1.5, hex(P.dark));
   },
   volcanic(img, P, rng, v) {
-    let x = 2 + ((rng() * 4) | 0), y = 3 + ((rng() * 9) | 0);
-    for (let s = 0; s < 8; s++) {
+    // Glowing lava crack with ember sparks, plus basalt pits.
+    let x = 2 + ((rng() * 4) | 0), y = 3 + ((rng() * 8) | 0);
+    for (let s = 0; s < 9; s++) {
       setPx(img, x, y, hex(P.crack));
-      if (s % 2 === 0) setPx(img, x, y + 1, hex(P.crack2));
+      setPx(img, x, y + 1, hex(P.crack2));
+      if (rng() < 0.6) setPx(img, Math.min(TILE - 1, x + 1), y, hex(P.ember));
       x += 1 + ((rng() * 2) | 0); y += ((rng() * 3) | 0) - 1;
       x = Math.max(0, Math.min(TILE - 1, x)); y = Math.max(0, Math.min(TILE - 1, y));
     }
-    setPx(img, 1 + ((rng() * 14) | 0), 1 + ((rng() * 14) | 0), hex(P.ember));
+    for (let i = 0; i < 5; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.dark));
   },
   crystal(img, P, rng, v) {
-    const cx = 4 + ((rng() * 7) | 0), cy = 5 + ((rng() * 7) | 0);
-    setPx(img, cx, cy, hex(P.shard)); setPx(img, cx, cy - 1, hex(P.shard)); setPx(img, cx + 1, cy - 1, hex(P.shard));
-    setPx(img, cx - 1, cy, hex(P.light)); setPx(img, cx + 1, cy, hex(P.dark)); setPx(img, cx, cy - 2, hex(P.shine));
+    // Shard clusters on only some tiles, low-contrast faceted bumps.
+    const clusters = v === 2 ? 2 : 1;
+    for (let c = 0; c < clusters; c++) {
+      if (rng() > 0.45) continue;
+      const cx = 3 + ((rng() * 9) | 0), cy = 4 + ((rng() * 8) | 0);
+      setPx(img, cx, cy - 2, hex(P.shine));
+      setPx(img, cx - 1, cy - 1, hex(P.light)); setPx(img, cx, cy - 1, hex(P.light)); setPx(img, cx + 1, cy - 1, hex(P.light));
+      setPx(img, cx - 1, cy, hex(P.light)); setPx(img, cx, cy, hex(P.light)); setPx(img, cx + 1, cy, hex(P.dark));
+      setPx(img, cx, cy + 1, hex(P.dark));
+    }
+    for (let i = 0; i < 4; i++) blendPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.dark), 0.5);
   },
   storm(img, P, rng, v) {
-    for (let i = 0; i < 6; i++) {
-      const x = 1 + ((rng() * 14) | 0), y = (rng() * 12) | 0;
-      setPx(img, x, y, hex(P.rain)); setPx(img, x, y + 1, hex(P.rain)); setPx(img, Math.max(0, x - 1), y + 2, hex(P.rain));
+    // Rolling cloud shadows (only on some tiles) with lit tops, sparse rain.
+    if (rng() < 0.5) {
+      const cx = 3 + ((rng() * 9) | 0), cy = 3 + ((rng() * 9) | 0);
+      fillEllipse(img, cx, cy, 3, 2, hex(P.dark));
+      fillEllipse(img, cx, cy - 1, 2, 1.5, hex(P.light));
+    }
+    if (rng() < 0.55) {
+      const drops = 1 + ((rng() * 2) | 0);
+      for (let i = 0; i < drops; i++) {
+        const x = 1 + ((rng() * 13) | 0), y = 1 + ((rng() * 10) | 0);
+        setPx(img, x, y, hex(P.rain)); setPx(img, x + 1, y + 2, hex(P.rain));
+      }
     }
     if (v === 2) {
-      const x = 3 + ((rng() * 9) | 0), y = 2 + ((rng() * 5) | 0);
+      const x = 3 + ((rng() * 9) | 0), y = 2 + ((rng() * 4) | 0);
       setPx(img, x, y, hex(P.flash)); setPx(img, x + 1, y + 1, hex(P.flash)); setPx(img, x, y + 2, hex(P.flash));
     }
   },
   void(img, P, rng, v) {
-    for (let i = 0; i < 5; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.star1));
+    // Nebula wisp plus starfield.
+    const cx = 4 + ((rng() * 8) | 0), cy = 4 + ((rng() * 8) | 0);
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -4; dx <= 4; dx++) {
+        const q = (dx * dx) / 16 + (dy * dy) / 4;
+        if (q <= 1 && rng() < 0.5) blendPx(img, cx + dx, cy + dy, hex(P.star3), 0.35);
+      }
+    for (let i = 0; i < 6; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.star1));
     for (let i = 0; i < 4; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.star2));
-    for (let i = 0; i < 3; i++) setPx(img, (rng() * 16) | 0, (rng() * 16) | 0, hex(P.star3));
     if (v === 1) {
-      const cx = 4 + ((rng() * 8) | 0), cy = 4 + ((rng() * 8) | 0);
+      const sx = 4 + ((rng() * 8) | 0), sy = 4 + ((rng() * 8) | 0);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
-        if (rng() < 0.6) setPx(img, cx + dx, cy + dy, hex(P.star3));
+        if (rng() < 0.6) setPx(img, sx + dx, sy + dy, hex(P.star3));
     }
   },
   path(img, P, rng, v) {
-    for (let i = 0; i < 4; i++) {
-      const x = 1 + ((rng() * 13) | 0), y = 1 + ((rng() * 12) | 0);
-      setPx(img, x, y, hex(P.stone)); setPx(img, x + 1, y, hex(P.stone)); setPx(img, x, y + 1, hex(P.dark));
+    // Cobblestones: rounded light stones bedded in dark gaps.
+    const spots = [[2, 3], [9, 4], [4, 9], [11, 10], [7, 13]];
+    for (const [sx, sy] of spots) {
+      fillEllipse(img, sx, sy, 2, 1.5, hex(P.light));
+      setPx(img, sx - 2, sy, hex(P.stone)); setPx(img, sx + 2, sy, hex(P.stone));
+      setPx(img, sx - 1, sy + 1, hex(P.dark)); setPx(img, sx, sy + 1, hex(P.dark)); setPx(img, sx + 1, sy + 1, hex(P.dark));
+      setPx(img, sx, sy - 1, hex(P.dark));
     }
-    for (let x = 0; x < TILE; x++) if (rng() < 0.4) setPx(img, x, 0, hex(P.dark));
+    for (let x = 0; x < TILE; x++) if (rng() < 0.35) setPx(img, x, 0, hex(P.dark));
+    for (let y = 0; y < TILE; y++) if (rng() < 0.2) setPx(img, 0, y, hex(P.dark));
   }
 };
+
+function nhash(x, y, s) {
+  let h = (x * 374761393 + y * 668265263 + s * 2246822519) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+function vnoise(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const sx = xf * xf * (3 - 2 * xf), sy = yf * yf * (3 - 2 * yf);
+  const a = nhash(xi, yi, s), b = nhash(xi + 1, yi, s), c = nhash(xi, yi + 1, s), d2 = nhash(xi + 1, yi + 1, s);
+  const t = a + (b - a) * sx, u = c + (d2 - c) * sx;
+  return t + (u - t) * sy;
+}
 
 function makeTile(terrain, v) {
   const P = TILE_PAL[terrain];
   const img = makeImg(TILE, TILE);
-  fillRect(img, 0, 0, TILE, TILE, hex(P.base));
   const rng = mulberry32((hashSeed(terrain + "_" + v) ^ Math.imul(v + 1, 7919)) >>> 0);
+  // Per-variant base tint jitter so adjacent tiles never read as flat fill.
+  const j = Math.round((rng() * 2 - 1) * 5);
+  const base = hex(P.base);
+  fillRect(img, 0, 0, TILE, TILE, [
+    Math.max(0, Math.min(255, base[0] + j)),
+    Math.max(0, Math.min(255, base[1] + j)),
+    Math.max(0, Math.min(255, base[2] + j))
+  ]);
   const d = DENSITY[terrain];
   for (let y = 0; y < TILE; y++)
     for (let x = 0; x < TILE; x++) {
+      // Clumped texture: speckle only inside low-frequency patches so terrain
+      // reads as organic blotches instead of a uniform dot matrix.
+      if (vnoise((x + v * 6) / 5.5, (y + v * 3) / 5.5, 91) < 0.52) continue;
       const r = rng();
       if (r < d * 0.45) setPx(img, x, y, hex(P.dark));
       else if (r < d) setPx(img, x, y, hex(P.light));
@@ -496,6 +584,9 @@ const PROP_OUTLINE = {
   flower:"#402a2a", shell:"#7a5560", crystalprop:"#4a4280", larock:"#241a16"
 };
 
+// Ground-shadow radius per prop (ellipse under the sprite, transparent pixels only).
+const PROP_SHADOW = { tree:5, pine:4, rockprop:4, bush:4, flower:2, shell:2, crystalprop:3, larock:4 };
+
 function makeProp(name) {
   const def = PROP_DEFS[name];
   const pal = {};
@@ -503,6 +594,15 @@ function makeProp(name) {
   const img = makeImg(TILE, TILE);
   renderGridAt(img, def.rows, pal, 0, 0, name);
   outline(img, hex(PROP_OUTLINE[name]));
+  // Soft ground shadow beneath the prop; only painted where nothing is drawn yet.
+  const rx = PROP_SHADOW[name] || 4;
+  const cx = 8, cy = 13;
+  for (let y = cy - 2; y <= cy + 2; y++)
+    for (let x = cx - rx; x <= cx + rx; x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / 2;
+      if (dx * dx + dy * dy > 1) continue;
+      if (getPx(img, x, y)[3] === 0) setPx(img, x, y, [16, 12, 26], 88);
+    }
   return img;
 }
 
@@ -838,9 +938,9 @@ function main() {
   mkdirSync(ASSETS, { recursive: true });
   let count = 0;
 
-  // terrain tiles: 3 variants each
+  // terrain tiles: 6 variants each (client picks per-tile to break grid repeat)
   for (const t of TERRAIN_KEYS)
-    for (let v = 0; v < 3; v++) {
+    for (let v = 0; v < 6; v++) {
       savePNG(join(ASSETS, `tile_${t}_${v}.png`), makeTile(t, v));
       count++;
     }
