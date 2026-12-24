@@ -1,7 +1,7 @@
-# Wildloom overworld (Godot 4) — baked-chunk renderer ported from the Phaser
-# version: each 16x16 chunk is painted once into a single Image (terrain tiles,
-# macro luminance drift, direction-aware dithered seams) and shown as one
-# Sprite2D, so per-frame cost stays tiny. WASD/arrows to walk.
+# Wildloom overworld (Godot 4) — baked-chunk renderer: each 16x16 chunk is
+# baked once from generated pixel-art PNG tiles (tools/make-sprites.mjs) into a
+# single Image, with terrain props and dithered seams, shown as one Sprite2D.
+# Trainers are AnimatedSprite2D built from 16x16 trainer sheets. WASD/arrows.
 extends Node2D
 
 const WorldGen = preload("res://scripts/worldgen.gd")
@@ -14,18 +14,25 @@ const SPEED := 8.0 * TILE  # tiles/sec * px
 const TERRAIN_KEYS := ["grass", "tall_grass", "water", "sand", "rock", "snow",
 	"volcanic", "crystal", "storm", "void", "path"]
 
-const PALETTES := {
-	"grass": ["#4aa454", "#449b4e", "#50ae5b", "#3f9149"],
-	"tall_grass": ["#2c7a3c", "#277136", "#338544", "#226a30"],
-	"water": ["#2f86d6", "#2a7cc9", "#358fdd", "#2573b8"],
-	"sand": ["#e6d29a", "#dfca8f", "#eedaa7", "#d6c186"],
-	"rock": ["#8a96a3", "#828e9b", "#929ea9", "#7a8693"],
-	"snow": ["#e8f1f7", "#e2ecf4", "#eef5fa", "#d9e7f1"],
-	"volcanic": ["#5a3226", "#522d22", "#63382a", "#4a281e"],
-	"crystal": ["#7a6ec8", "#7266bf", "#8478d2", "#6a5eb4"],
-	"storm": ["#46536a", "#414d63", "#4b5871", "#3c4759"],
-	"void": ["#241f33", "#211c2f", "#272237", "#1e1a2b"],
-	"path": ["#a08657", "#977d4f", "#ab9060", "#8d7448"],
+const PROP_NAMES := ["tree", "pine", "rockprop", "bush", "flower", "shell",
+	"crystalprop", "larock"]
+const CREATURE_SLUGS := ["rust_mite", "bog_wisp", "thorn_hound", "ash_beetle",
+	"mire_lurker"]
+const TRAINER_DIRS := ["front", "back", "side", "right"]
+
+# Fraction of tiles that get a prop, and which props suit each terrain.
+const PROP_DENSITY := {
+	"grass": 0.07, "tall_grass": 0.04, "sand": 0.05, "rock": 0.09,
+	"snow": 0.03, "volcanic": 0.06, "crystal": 0.07,
+}
+const PROP_LISTS := {
+	"grass": ["bush", "flower", "flower"],
+	"tall_grass": ["bush"],
+	"sand": ["shell"],
+	"rock": ["rockprop", "larock"],
+	"snow": ["rockprop"],
+	"volcanic": ["larock"],
+	"crystal": ["crystalprop"],
 }
 
 const BASE_COLORS := {
@@ -42,15 +49,15 @@ const BASE_COLORS := {
 	"path": Color("#a08657"),
 }
 
-const ART_SEEDS := {
-	"grass": 3, "tall_grass": 5, "water": 7, "sand": 11, "rock": 13, "snow": 17,
-	"volcanic": 19, "crystal": 23, "storm": 29, "void": 31, "path": 37,
-}
-
 var seed_str := "godot-demo"
 var tile_imgs := {}
+var prop_imgs := {}
+var creature_tex := {}
+var battle_bg_tex: ImageTexture
 var chunks := {}
 var player: Node2D
+var player_anim: AnimatedSprite2D
+var my_name := "Trainer"
 var cam: Camera2D
 
 # .io gateway networking (JSON over WebSocket)
@@ -74,6 +81,8 @@ var pvp_mode := false
 var pvp_foe_name := ""
 var you_bar: ProgressBar
 var foe_bar: ProgressBar
+var you_lbl: Label
+var foe_lbl: Label
 var hud_layer: CanvasLayer
 
 # Own progression (server-authoritative; refreshed from welcome/battleEnd)
@@ -83,7 +92,7 @@ var self_xp_needed := 100
 var status_label: Label
 
 func _ready() -> void:
-	_build_tile_images()
+	_build_assets()
 	player = _make_player()
 	add_child(player)
 	cam = Camera2D.new()
@@ -115,6 +124,8 @@ func _process(delta: float) -> void:
 	move_accum += delta
 	if dir != Vector2.ZERO and not in_battle:
 		player.position += dir.normalized() * SPEED * delta
+		player.position = Vector2(roundf(player.position.x), roundf(player.position.y))
+		_set_facing(dir)
 	cam.position = player.position
 	var pc := _chunk_of(player.position)
 	_ensure_chunks_around(pc)
@@ -125,19 +136,28 @@ func _process(delta: float) -> void:
 func _setup_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
+	var panel := Panel.new()
+	panel.position = Vector2(8, 8)
+	panel.custom_minimum_size = Vector2(150, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.08, 0.13, 0.85)
+	sb.set_border_width_all(2)
+	sb.border_color = Color("#e8e4d8")
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(6)
+	panel.add_theme_stylebox_override("panel", sb)
+	hud_layer.add_child(panel)
 	var box := VBoxContainer.new()
-	box.position = Vector2(12, 12)
-	hud_layer.add_child(box)
+	panel.add_child(box)
 	status_label = Label.new()
 	status_label.text = "Lv 5 — XP 0/100"
-	status_label.add_theme_font_size_override("font_size", 14)
+	status_label.add_theme_font_size_override("font_size", 12)
 	status_label.add_theme_color_override("font_color", Color("#ffffff"))
-	status_label.add_theme_color_override("font_outline_color", Color("#000000"))
-	status_label.add_theme_constant_override("outline_size", 4)
 	box.add_child(status_label)
 	var btn := Button.new()
 	btn.text = "Challenge"
 	btn.tooltip_text = "Challenge the nearest trainer (within 6 tiles)"
+	btn.add_theme_font_size_override("font_size", 12)
 	btn.pressed.connect(_on_challenge)
 	box.add_child(btn)
 
@@ -162,77 +182,49 @@ func _ensure_chunks_around(center: Vector2i) -> void:
 # Tile textures
 # ---------------------------------------------------------------------------
 
-func _build_tile_images() -> void:
-	for terrain in TERRAIN_KEYS:
-		for v in 3:
-			tile_imgs["%s_%d" % [terrain, v]] = _paint_tile(terrain, v)
-
-func _paint_tile(terrain: String, v: int) -> Image:
-	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
-	var pal: Array = PALETTES[terrain]
-	var seed: int = int(ART_SEEDS[terrain]) + v * 101
-	for y in TILE:
-		for x in TILE:
-			var r: float = WorldGen.vnoise(float(x / 2.0), float(y / 2.0), seed) * 0.7 \
-				+ WorldGen.vnoise(float(x), float(y), seed) * 0.3
-			var idx := clampi(int(r * float(pal.size())), 0, pal.size() - 1)
-			img.set_pixel(x, y, Color.html(String(pal[idx])))
-	_accents(img, terrain, seed)
+func _load_image(path: String) -> Image:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("overworld: cannot open %s" % path)
+		return Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	var data := f.get_buffer(f.get_length())
+	f.close()
+	var img := Image.new()
+	if img.load_png_from_buffer(data) != OK:
+		push_error("overworld: bad PNG %s" % path)
+		return Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
 	return img
 
-func _accents(img: Image, terrain: String, seed: int) -> void:
-	match terrain:
-		"grass":
-			for i in 5:
-				var x := 1 + int(WorldGen.hash2(i, 7, seed) * 13.0)
-				var y := 2 + int(WorldGen.hash2(i, 13, seed) * 12.0)
-				img.set_pixel(x, y, Color("#2f7a42"))
-				img.set_pixel(x, y - 1, Color("#2f7a42"))
-				img.set_pixel(x, y - 2, Color("#66c173"))
-		"tall_grass":
-			for x in range(1, TILE, 3):
-				var h := 6 + int(WorldGen.hash2(x, 5, seed) * 6.0)
-				for dy in range(TILE - h, TILE):
-					img.set_pixel(x, dy, Color("#1d5c2a" if dy < TILE - h + 2 else "#277136"))
-		"water":
-			for y in [3, 7]:
-				for x in range(1, TILE, 5):
-					img.set_pixel(x, y + (1 if WorldGen.hash2(x, y, seed) > 0.5 else 0), Color("#6fb3ec"))
-		"sand":
-			for i in 8:
-				var x := int(WorldGen.hash2(i, 1, seed) * 15.0)
-				var y := int(WorldGen.hash2(i, 2, seed) * 15.0)
-				img.set_pixel(x, y, Color("#c9b276" if i % 2 == 1 else "#f4e6bd"))
-		"snow":
-			for i in 5:
-				var x := int(WorldGen.hash2(i, 4, seed) * 15.0)
-				var y := int(WorldGen.hash2(i, 5, seed) * 15.0)
-				img.set_pixel(x, y, Color("#ffffff"))
-			var dx := 1 + int(WorldGen.hash2(3, 9, seed) * 4.0)
-			var dy := 4 + int(WorldGen.hash2(4, 10, seed) * 6.0)
-			for i in 10:
-				img.set_pixel(dx, dy, Color("#f8fbfe"))
-				img.set_pixel(dx, dy + 1, Color("#c2d9e8"))
-				dx += 1
-				dy = clampi(dy + (1 if WorldGen.hash2(i, 11, seed) > 0.6 else (-1 if WorldGen.hash2(i, 12, seed) > 0.6 else 0)), 2, 13)
-				if dx >= 14:
-					break
-		"void":
-			for i in 10:
-				var x := int(WorldGen.hash2(i, 7, seed) * 16.0)
-				var y := int(WorldGen.hash2(i, 8, seed) * 16.0)
-				img.set_pixel(clampi(x, 0, 15), clampi(y, 0, 15), Color("#cfd8dc" if i % 3 == 0 else "#8f86c8"))
-		"volcanic":
-			var lx := 1
-			var ly := 4 + int(WorldGen.hash2(1, 1, seed) * 6.0)
-			for i in 12:
-				img.set_pixel(lx, clampi(ly, 1, 14), Color("#f2a03c" if WorldGen.hash2(i, 2, seed) > 0.7 else "#e8541e"))
-				lx += 1
-				ly = clampi(ly + (1 if WorldGen.hash2(i, 3, seed) > 0.5 else (-1 if WorldGen.hash2(i, 4, seed) > 0.6 else 0)), 1, 14)
-				if lx >= 15:
-					break
-		_:
-			pass
+func _build_assets() -> void:
+	for terrain in TERRAIN_KEYS:
+		for v in 3:
+			tile_imgs["%s_%d" % [terrain, v]] = _load_image(
+				"res://assets/tile_%s_%d.png" % [terrain, v])
+	for pname in PROP_NAMES:
+		prop_imgs[pname] = _load_image("res://assets/prop_%s.png" % pname)
+	for slug in CREATURE_SLUGS:
+		creature_tex[slug] = ImageTexture.create_from_image(
+			_load_image("res://assets/%s.png" % slug))
+	battle_bg_tex = ImageTexture.create_from_image(
+		_load_image("res://assets/battle_bg.png"))
+
+func _blit_prop(img: Image, prop: Image, ox: int, oy: int) -> void:
+	for y in TILE:
+		for x in TILE:
+			var c := prop.get_pixel(x, y)
+			if c.a < 0.01:
+				continue
+			img.set_pixel(ox + x, oy + y, c)
+
+func _maybe_prop(img: Image, ox: int, oy: int, gx: int, gy: int, terrain: String) -> void:
+	var density: float = float(PROP_DENSITY.get(terrain, 0.0))
+	if density <= 0.0 or WorldGen.hash2(gx, gy, 777) >= density:
+		return
+	var list: Array = PROP_LISTS.get(terrain, [])
+	if list.is_empty():
+		return
+	var which := clampi(int(WorldGen.hash2(gx * 5 + 3, gy * 5 + 1, 778) * float(list.size())), 0, list.size() - 1)
+	_blit_prop(img, prop_imgs[String(list[which])], ox, oy)
 
 # ---------------------------------------------------------------------------
 # Chunk baking
@@ -252,6 +244,7 @@ func _bake_chunk(cx: int, cy: int) -> void:
 			var src: Image = tile_imgs["%s_%d" % [terrain, variant]]
 			img.blit_rect(src, Rect2i(0, 0, TILE, TILE), Vector2i(tx * TILE, ty * TILE))
 			_apply_macro(img, tx * TILE, ty * TILE, gx, gy)
+			_maybe_prop(img, tx * TILE, ty * TILE, gx, gy, terrain)
 	# Direction-aware dithered seams, baked into the same image.
 	for ty in CHUNK:
 		for tx in CHUNK:
@@ -345,29 +338,28 @@ func _draw_fringe(img: Image, x: int, y: int, dir: int, own: String, other: Stri
 
 func _make_player() -> Node2D:
 	var n := Node2D.new()
-	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
-	# tiny pixel trainer: cap, face, shirt, pants
-	for y in range(2, 5):
-		for x in range(5, 11):
-			img.set_pixel(x, y, Color("#d23b3b"))
-	for y in range(5, 7):
-		for x in range(6, 10):
-			img.set_pixel(x, y, Color("#e8b48a"))
-	for y in range(7, 12):
-		for x in range(5, 11):
-			img.set_pixel(x, y, Color("#c23a3a"))
-	for y in range(12, 16):
-		for x in range(6, 10):
-			img.set_pixel(x, y, Color("#2b3550"))
-	var tex := ImageTexture.create_from_image(img)
-	var s := Sprite2D.new()
-	s.texture = tex
-	s.z_index = 5
-	n.add_child(s)
+	var anim := AnimatedSprite2D.new()
+	anim.sprite_frames = _make_trainer_frames(0)
+	anim.play("front")
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.z_index = 5
+	n.add_child(anim)
+	player_anim = anim
 	var tag := _make_tag_label()
 	n.add_child(tag)
 	n.set_meta("tag", tag)
 	return n
+
+func _set_facing(dir: Vector2) -> void:
+	if player_anim == null:
+		return
+	var anim := "front"
+	if dir.x != 0:
+		anim = "side" if dir.x < 0 else "right"
+	elif dir.y < 0:
+		anim = "back"
+	if player_anim.animation != anim:
+		player_anim.play(anim)
 
 # ---------------------------------------------------------------------------
 # .io gateway networking
@@ -412,7 +404,10 @@ func _handle_msg(msg: Variant) -> void:
 			self_xp_needed = maxi(int(selfd.get("xpNeeded", self_level * 20)), 1)
 			_refresh_status()
 			_set_tag(player, "%s (Lv%d)" % [String(selfd.get("name", "Trainer")), self_level])
-			player.position = Vector2(float(selfd.get("x", 0)), float(selfd.get("y", 0)))
+			my_name = String(selfd.get("name", "Trainer"))
+			player_anim.sprite_frames = _make_trainer_frames(_colorway_for(my_name))
+			player_anim.play("front")
+			player.position = Vector2(roundf(float(selfd.get("x", 0))), roundf(float(selfd.get("y", 0))))
 			positioned = true
 			for k in chunks.keys():
 				chunks[k].queue_free()
@@ -425,7 +420,7 @@ func _handle_msg(msg: Variant) -> void:
 		"move":
 			var id := String(msg.get("id", ""))
 			if remote.has(id):
-				remote[id].position = Vector2(float(msg.get("x", 0)), float(msg.get("y", 0)))
+				remote[id].position = Vector2(roundf(float(msg.get("x", 0))), roundf(float(msg.get("y", 0))))
 		"encounter":
 			_open_battle(msg.get("enemy", {}), false)
 		"pvpStart":
@@ -444,6 +439,8 @@ func _handle_msg(msg: Variant) -> void:
 			if you_bar != null:
 				you_bar.value = float(self_hp)
 				you_bar.max_value = float(maxi(self_max_hp, 1))
+			if you_lbl != null:
+				you_lbl.text = "YOU  Lv%d  %d/%d" % [self_level, self_hp, self_max_hp]
 			if pvp_mode and foe_bar != null:
 				foe_bar.value = float(msg.get("enemyHp", 0))
 		"battleEnd":
@@ -459,8 +456,10 @@ func _handle_msg(msg: Variant) -> void:
 			if battle_ui != null:
 				battle_ui.queue_free()
 				battle_ui = null
-				you_bar = null
-				foe_bar = null
+			you_bar = null
+			foe_bar = null
+			you_lbl = null
+			foe_lbl = null
 
 func _apply_players(players: Array) -> void:
 	for p in players:
@@ -468,66 +467,167 @@ func _apply_players(players: Array) -> void:
 		if id == "" or id == self_id:
 			continue
 		var lvl := int(p.get("level", 5))
+		var pname := String(p.get("name", "Trainer"))
 		if not remote.has(id):
 			var n := _make_trainer(lvl)
+			var anim: AnimatedSprite2D = n.get_meta("anim")
+			anim.sprite_frames = _make_trainer_frames(_colorway_for(pname))
+			anim.play("front")
 			remote_layer.add_child(n)
 			remote[id] = n
-		_set_tag(remote[id], "%s (Lv%d)" % [String(p.get("name", "Trainer")), lvl])
-		remote[id].position = Vector2(float(p.get("x", 0)), float(p.get("y", 0)))
+		_set_tag(remote[id], "%s (Lv%d)" % [pname, lvl])
+		remote[id].position = Vector2(roundf(float(p.get("x", 0))), roundf(float(p.get("y", 0))))
 
 func _open_battle(enemy: Dictionary, is_pvp: bool) -> void:
 	in_battle = true
 	pvp_mode = is_pvp
 	battle_ui = CanvasLayer.new()
+	battle_ui.layer = 1
 	add_child(battle_ui)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(250, 380)
-	battle_ui.add_child(panel)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(320, 0)
-	panel.add_child(box)
 	var head := String(enemy.get("name", "?"))
+	# full-screen Gen-1 style battle scene
+	var bg := TextureRect.new()
+	bg.texture = battle_bg_tex
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.position = Vector2.ZERO
+	bg.size = Vector2(400, 280)
+	battle_ui.add_child(bg)
+	# enemy stands on the far platform; your trainer back on the near platform
+	var foe_node := _make_battle_enemy(head, is_pvp)
+	foe_node.position = Vector2(288, 105)
+	battle_ui.add_child(foe_node)
+	var my_anim := AnimatedSprite2D.new()
+	my_anim.sprite_frames = _make_trainer_frames(_colorway_for(my_name))
+	my_anim.animation = "back"
+	my_anim.play("back")
+	my_anim.scale = Vector2(3, 3)
+	my_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	my_anim.position = Vector2(96, 194)
+	battle_ui.add_child(my_anim)
+	# enemy info box (top-left)
+	var ebox := _make_info_box()
+	ebox.position = Vector2(12, 24)
+	ebox.size = Vector2(152, 44)
+	battle_ui.add_child(ebox)
+	var e_name: Label = ebox.get_child(0)
+	var e_bar: ProgressBar = ebox.get_child(1)
+	e_name.text = "%s  Lv%d" % [head, int(enemy.get("level", 5))]
+	e_bar.max_value = float(maxi(int(enemy.get("maxHp", 1)), 1))
+	e_bar.value = float(int(enemy.get("hp", 0)))
 	if is_pvp:
-		battle_label = Label.new()
-		battle_label.text = "Trainer battle: %s (Lv%d) — HP %d/%d" % [head, int(enemy.get("level", 5)), int(enemy.get("hp", 0)), int(enemy.get("maxHp", 1))]
-	else:
-		battle_label = Label.new()
-		battle_label.text = "A wild %s (Lv%d) appears!" % [head, int(enemy.get("level", 5))]
-	box.add_child(battle_label)
-	# HP bars: you + foe
-	var bars := HBoxContainer.new()
-	bars.custom_minimum_size = Vector2(320, 0)
-	box.add_child(bars)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bars.add_child(left)
-	var your_lbl := Label.new()
-	your_lbl.text = "You  %d/%d" % [self_hp, self_max_hp]
-	left.add_child(your_lbl)
-	you_bar = ProgressBar.new()
-	you_bar.min_value = 0
+		foe_lbl = e_name
+		foe_bar = e_bar
+	# your info box (bottom-right, with numbers like Gen 1)
+	var pbox := _make_info_box()
+	pbox.position = Vector2(236, 148)
+	pbox.size = Vector2(152, 44)
+	battle_ui.add_child(pbox)
+	you_lbl = pbox.get_child(0)
+	you_bar = pbox.get_child(1)
+	you_lbl.text = "YOU  Lv%d  %d/%d" % [self_level, self_hp, self_max_hp]
 	you_bar.max_value = float(maxi(self_max_hp, 1))
 	you_bar.value = float(self_hp)
-	you_bar.show_percentage = false
-	you_bar.custom_minimum_size = Vector2(0, 14)
-	left.add_child(you_bar)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bars.add_child(right)
-	var foe_lbl := Label.new()
-	foe_lbl.text = "%s  %d/%d" % [head, int(enemy.get("hp", 0)), int(enemy.get("maxHp", 1))]
-	right.add_child(foe_lbl)
-	foe_bar = ProgressBar.new()
-	foe_bar.min_value = 0
-	foe_bar.max_value = float(maxi(int(enemy.get("maxHp", 1)), 1))
-	foe_bar.value = float(enemy.get("hp", 0))
-	foe_bar.show_percentage = false
-	foe_bar.custom_minimum_size = Vector2(0, 14)
-	right.add_child(foe_bar)
+	# message box across the bottom
+	var msg := Panel.new()
+	msg.position = Vector2(8, 212)
+	msg.size = Vector2(384, 60)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.09, 0.08, 0.13, 0.92)
+	style.border_color = Color("#e8e4d8")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	msg.add_theme_stylebox_override("panel", style)
+	battle_ui.add_child(msg)
+	battle_label = Label.new()
+	battle_label.position = Vector2(10, 8)
+	battle_label.size = Vector2(250, 44)
+	battle_label.add_theme_font_size_override("font_size", 11)
+	battle_label.add_theme_color_override("font_color", Color("#ffffff"))
+	battle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_pvp:
+		battle_label.text = "%s (Lv%d) wants to battle!" % [head, int(enemy.get("level", 5))]
+	else:
+		battle_label.text = "A wild %s (Lv%d) appears!" % [head, int(enemy.get("level", 5))]
+	msg.add_child(battle_label)
 	var attack_btn := Button.new()
 	attack_btn.text = "Attack"
+	attack_btn.position = Vector2(296, 14)
+	attack_btn.size = Vector2(78, 32)
+	attack_btn.add_theme_font_size_override("font_size", 11)
 	attack_btn.pressed.connect(_on_attack)
-	box.add_child(attack_btn)
+	msg.add_child(attack_btn)
+
+func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
+	var n := Node2D.new()
+	if is_pvp:
+		var anim := AnimatedSprite2D.new()
+		anim.sprite_frames = _make_trainer_frames(_colorway_for(head))
+		anim.animation = "back"
+		anim.play("back")
+		anim.scale = Vector2(3, 3)
+		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		n.add_child(anim)
+	else:
+		var s := Sprite2D.new()
+		var slug := head.to_lower().replace(" ", "_")
+		if not creature_tex.has(slug):
+			slug = String(CREATURE_SLUGS[0])
+		s.texture = creature_tex[slug]
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		s.scale = Vector2(2, 2)
+		n.add_child(s)
+	return n
+
+func _make_info_box() -> Panel:
+	var panel := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#f8f4e8")
+	style.border_color = Color("#3a3654")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", style)
+	var name_lbl := Label.new()
+	name_lbl.position = Vector2(6, 5)
+	name_lbl.size = Vector2(140, 16)
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_color_override("font_color", Color("#26213a"))
+	panel.add_child(name_lbl)
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = 1
+	bar.value = 1
+	bar.show_percentage = false
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#5a5570")
+	bar.add_theme_stylebox_override("background", track)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#54c05a")
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.position = Vector2(6, 27)
+	bar.size = Vector2(140, 8)
+	panel.add_child(bar)
+	return panel
+
+func _make_trainer_frames(cw: int) -> SpriteFrames:
+	var frames := SpriteFrames.new()
+	for dir in TRAINER_DIRS:
+		frames.add_animation(dir)
+		frames.set_animation_speed(dir, 3.0)
+		frames.set_animation_loop(dir, true)
+		var tex := ImageTexture.create_from_image(
+			_load_image("res://assets/trainer_%s_%d.png" % [dir, cw]))
+		for f in 2:
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(f * TILE, 0, TILE, TILE)
+			frames.add_frame(dir, at)
+	return frames
+
+func _colorway_for(nm: String) -> int:
+	var h := 5381
+	for i in nm.length():
+		h = (h * 33 + int(nm[i].unicode_at(0))) & 0x7FFFFFFF
+	return h % 8
 
 func _on_attack() -> void:
 	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -552,24 +652,13 @@ func _on_challenge() -> void:
 
 func _make_trainer(level: int) -> Node2D:
 	var n := Node2D.new()
-	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
-	var shirt := Color.from_hsv(float((level * 7) % 360) / 360.0, 0.55, 0.75)
-	for y in range(2, 5):
-		for x in range(5, 11):
-			img.set_pixel(x, y, Color("#3a3a3a"))
-	for y in range(5, 7):
-		for x in range(6, 10):
-			img.set_pixel(x, y, Color("#e8b48a"))
-	for y in range(7, 12):
-		for x in range(5, 11):
-			img.set_pixel(x, y, shirt)
-	for y in range(12, 16):
-		for x in range(6, 10):
-			img.set_pixel(x, y, Color("#26262e"))
-	var s := Sprite2D.new()
-	s.texture = ImageTexture.create_from_image(img)
-	s.z_index = 5
-	n.add_child(s)
+	var anim := AnimatedSprite2D.new()
+	anim.sprite_frames = _make_trainer_frames(0)
+	anim.play("front")
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.z_index = 5
+	n.add_child(anim)
+	n.set_meta("anim", anim)
 	var tag := _make_tag_label()
 	n.add_child(tag)
 	n.set_meta("tag", tag)
