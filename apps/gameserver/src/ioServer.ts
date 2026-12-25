@@ -87,6 +87,12 @@ interface IoClient {
   pending: Action | null; // this client's committed action for the current PvP turn
   turnDeadline: number; // ms timestamp when this client's turn window closes
   turnTimer: ReturnType<typeof setTimeout> | null; // shared PvP turn timeout
+  // Step-driven encounter tracking. steps counts tiles actually traversed; an
+  // encounter triggers once steps >= nextEncounterAt while on wild tiles.
+  lastTileX: number;
+  lastTileY: number;
+  steps: number;
+  nextEncounterAt: number;
 }
 
 const PVP_RANGE_PX = 6 * 16; // challenge range: 6 tiles
@@ -295,6 +301,11 @@ export function startIoServer(port: number): IoGateway {
     const pos = spawnFor(c.level, c.id);
     c.x = pos.x;
     c.y = pos.y;
+    // Seed the step-driven encounter tracker from the spawn tile.
+    c.lastTileX = Math.floor(c.x / 16);
+    c.lastTileY = Math.floor(c.y / 16);
+    c.steps = 0;
+    c.nextEncounterAt = 6 + Math.floor(Math.random() * 10);
     if (account) persist(c);
     send(c, {
       t: "welcome",
@@ -324,10 +335,29 @@ export function startIoServer(port: number): IoGateway {
     c.y = Number(msg.y ?? c.y);
     dbg(`io move ${c.id} -> ${Math.round(c.x)},${Math.round(c.y)} (in map: ${clients.get(c.id) === c})`);
     broadcast({ t: "move", id: c.id, x: c.x, y: c.y, facing: msg.facing ?? 2 });
+    // Encounters are driven by actual steps taken, not raw move messages. The
+    // client pings its position every ~0.1s even while standing still, so a
+    // per-message roll fires encounters while idle. Count only real tile
+    // changes and trigger after a randomised step budget on wild tiles.
+    const tileX = Math.floor(c.x / 16);
+    const tileY = Math.floor(c.y / 16);
+    if (tileX !== c.lastTileX || tileY !== c.lastTileY) {
+      c.steps += Math.abs(tileX - c.lastTileX) + Math.abs(tileY - c.lastTileY);
+      c.lastTileX = tileX;
+      c.lastTileY = tileY;
+    }
     if (c.encounter || c.pvp) return;
-    const terrain = tileAt(world, Math.floor(c.x / 16), Math.floor(c.y / 16)).primary;
+    const terrain = tileAt(world, tileX, tileY).primary;
     const wild = terrain === "neutral_arena" || terrain === "ancient_rainforest";
-    if (wild && Math.random() < 0.18) startEncounter(c);
+    if (!wild) {
+      c.steps = 0;
+      return;
+    }
+    if (c.steps >= c.nextEncounterAt) {
+      startEncounter(c);
+      c.steps = 0;
+      c.nextEncounterAt = 6 + Math.floor(Math.random() * 10);
+    }
   };
 
   const grantXp = (c: IoClient, amount: number): boolean => {
@@ -604,6 +634,10 @@ export function startIoServer(port: number): IoGateway {
       pending: null,
       turnDeadline: 0,
       turnTimer: null,
+      lastTileX: 0,
+      lastTileY: 0,
+      steps: 0,
+      nextEncounterAt: 8,
     };
     clients.set(id, c);
     dbg(`io connect ${id} (map size ${clients.size})`);
