@@ -217,17 +217,44 @@ export function startIoServer(port: number): IoGateway {
   const playersList = (): Array<Record<string, unknown>> =>
     [...clients.values()].map((c) => ({ id: c.id, name: c.name, level: c.level, x: c.x, y: c.y }));
 
+  // Biomes the client renders as walkable grassland. Spawn nudges to the
+  // nearest one so nobody lands stranded in open ocean.
+  const GRASS_BIOMES = new Set(["neutral_arena", "ancient_rainforest"]);
+  const nearestLandTile = (tx: number, ty: number): { x: number; y: number } => {
+    if (GRASS_BIOMES.has(tileAt(world, tx, ty).primary)) return { x: tx, y: ty };
+    // Spiral outward by Chebyshev rings; prefer grass, else any non-ocean land.
+    for (let r = 1; r <= 90; r++) {
+      let anyLand: { x: number; y: number } | null = null;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = tx + dx, ny = ty + dy;
+          const p = tileAt(world, nx, ny).primary;
+          if (GRASS_BIOMES.has(p)) return { x: nx, y: ny };
+          if (!anyLand && p !== "deep_ocean_trench" && p !== "near_vacuum_expanse") {
+            anyLand = { x: nx, y: ny };
+          }
+        }
+      }
+      if (anyLand) return anyLand;
+    }
+    return { x: tx, y: ty };
+  };
+
   // .io-style clustering: players land near their level band around origin,
-  // with a small per-user jitter so two trainers never stack exactly.
+  // with a small per-user jitter so two trainers never stack exactly. The ring
+  // point is then nudged to the nearest grassland tile so spawns are never open
+  // ocean. Returns tile-center pixels (client positions are pixels, TILE=16).
   const spawnFor = (level: number, userId: string): { x: number; y: number } => {
     let h = 0;
     for (let i = 0; i < userId.length; i++) h = (h * 31 + userId.charCodeAt(i)) & 0x7fffffff;
     const angle = ((level * 137.5 + (h % 50)) * Math.PI) / 180;
     const radiusTiles = 24 + level * 6 + (h % 5);
-    return {
-      x: Math.round(Math.cos(angle) * radiusTiles * 16),
-      y: Math.round(Math.sin(angle) * radiusTiles * 16),
-    };
+    const land = nearestLandTile(
+      Math.round(Math.cos(angle) * radiusTiles),
+      Math.round(Math.sin(angle) * radiusTiles)
+    );
+    return { x: land.x * 16 + 8, y: land.y * 16 + 8 };
   };
 
   const maxHpFor = (level: number): number => 30 + level * 4;

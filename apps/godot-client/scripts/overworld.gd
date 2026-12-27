@@ -16,25 +16,23 @@ const SPEED := 8.0 * TILE  # tiles/sec * px
 const KEY_ACTION := { KEY_SPACE: "strike", KEY_ENTER: "guard",
 	KEY_Z: "setup", KEY_X: "switch" }
 
-# Sprite scale factors matched to the reference image: grid cell 32px, ~32 cells
-# visible across its 1024px frame. Measured from the reference: player ~26x36px
-# (~0.8x1.1 cells), tree canopies ~115px (~3.6 cells) — canopies ~4.4x the
-# player's width. With 16px tiles and CAM_ZOOM showing 32 cells across, these
-# world-space scales reproduce the reference framing: player visible width ~13px
-# (0.8 cells), height ~1.1 cells, canopy ~59px (3.7 cells). Shrubs stay at 2x so they read
-# ~1.25-2 cells, clearly smaller than tree masses.
-const PLAYER_SCALE := 1.1
-const TREE_SCALE := 4.2
-const PROP_SCALE := 2.0
-# Camera zoom, not just sprite scale, sets the perceived world scale: 400px
-# viewport / (32 tiles * 16px per tile) = 32 cells across, matching the
-# reference framing. Without this the view stays wide/zoomed-out and sprites
-# read small even when their scales are correct.
-const CAM_ZOOM := 0.78125
+# Sprite scales tuned for an A Link to the Past framing on 16px tiles: the
+# camera shows 16 tiles across (like ALttP's 256px-wide screen), the player
+# reads one tile wide, trees two tiles so forest tiles cluster into dense
+# overlapping canopy masses, and shrubs one tile — clearly smaller than trees.
+const PLAYER_SCALE := 1.0
+const TREE_SCALE := 2.0
+const PROP_SCALE := 1.0
+# Camera zoom sets the perceived world scale: 400px viewport / (16 tiles *
+# 16px per tile) = 1.5625, so the view spans 16 tiles across like ALttP.
+const CAM_ZOOM := 1.5625
 # Extra tiles baked around each chunk so enlarged canopies that overhang a
 # chunk edge are drawn here too (neighbouring chunks draw their own share),
 # keeping forest masses seamless across chunk borders.
 const PROP_MARGIN := 4
+# Local trainer always wears the green "Link" colorway (COLORWAYS index 2 in
+# tools/make-sprites.mjs); remote trainers keep their hashed colorway.
+const LINK_CW := 2
 
 const TERRAIN_KEYS := ["grass", "tall_grass", "water", "sand", "rock", "snow",
 	"volcanic", "crystal", "storm", "void", "path"]
@@ -153,8 +151,23 @@ func _ready() -> void:
 	if OS.get_environment("WILDLOOM_SHOT") == "1":
 		await get_tree().create_timer(4.5).timeout
 		print("saving shot")
-		var img := get_viewport().get_texture().get_image()
-		img.save_png("res://shot.png")
+		var tex := get_viewport().get_texture()
+		if tex != null:
+			var img := tex.get_image()
+			img.save_png("res://shot.png")
+		else:
+			push_warning("overworld: null viewport texture, shot not saved")
+		get_tree().quit()
+	if OS.get_environment("WILDLOOM_MOVETEST") == "1":
+		await get_tree().create_timer(1.0).timeout
+		var p0 := player.position
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KEY_D
+		ev.keycode = KEY_D
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		await get_tree().create_timer(1.0).timeout
+		print("MOVETEST moved=", player.position.distance_to(p0))
 		get_tree().quit()
 
 func _process(delta: float) -> void:
@@ -297,9 +310,12 @@ func _forest_floor(img: Image, ox: int, oy: int, gx: int, gy: int) -> void:
 	# enlarged canopies placed in the prop pass are never clipped by a later
 	# tile's floor fill.
 	if _is_forest(gx, gy):
+		# Two-tone floor so the mass isn't one flat slab of green; subtle
+		# per-tile variation reads like ALttP forest undergrowth.
+		var shade := Color("#2a6439") if WorldGen.hash2(gx, gy, 881) < 0.35 else Color("#2f7040")
 		for yy in TILE:
 			for xx in TILE:
-				img.set_pixel(ox + xx, oy + yy, Color("#2f7040"))
+				img.set_pixel(ox + xx, oy + yy, shade)
 
 func _place_prop(img: Image, ox: int, oy: int, gx: int, gy: int, terrain: String) -> void:
 	# Prop pass, run after all ground is laid so enlarged props overlap
@@ -490,7 +506,7 @@ func _make_shadow() -> Sprite2D:
 				img.set_pixel(xx, yy, Color(0.06, 0.05, 0.1, a))
 	var s := Sprite2D.new()
 	s.texture = ImageTexture.create_from_image(img)
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
 	s.position = Vector2(0, 6.0 * PLAYER_SCALE)
 	s.z_index = 4
@@ -500,9 +516,9 @@ func _make_player() -> Node2D:
 	var n := Node2D.new()
 	n.add_child(_make_shadow())
 	var anim := AnimatedSprite2D.new()
-	anim.sprite_frames = _make_trainer_frames(0)
+	anim.sprite_frames = _make_trainer_frames(LINK_CW)
 	anim.play("front")
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	anim.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
 	anim.z_index = 5
 	n.add_child(anim)
@@ -535,6 +551,38 @@ func _shot_pos() -> Vector2:
 	return Vector2(
 		float(OS.get_environment("WILDLOOM_SHOT_X")),
 		float(OS.get_environment("WILDLOOM_SHOT_Y"))) * float(TILE)
+
+# Nudge a tile to the nearest walkable land tile on this client's own worldgen
+# (the server's TS simplex worldgen disagrees with this GD value-noise port, so
+# its "land" spawn can render as open ocean here). Prefers grass/tall grass,
+# falls back to any non-ocean, non-void tile, else keeps the original tile.
+func _nearest_land_tile(tx: int, ty: int) -> Vector2i:
+	var t := WorldGen.terrain_at(seed_str, tx, ty)
+	if t == "grass" or t == "tall_grass":
+		return Vector2i(tx, ty)
+	# Pass 1: nearest grass / tall-grass tile — the preferred inland spawn.
+	for r in range(1, 90):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var nx := tx + dx
+				var ny := ty + dy
+				var tt := WorldGen.terrain_at(seed_str, nx, ny)
+				if tt == "grass" or tt == "tall_grass":
+					return Vector2i(nx, ny)
+	# Pass 2: nearest any non-ocean, non-void tile (beach, snow, etc.).
+	for r in range(1, 90):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var nx := tx + dx
+				var ny := ty + dy
+				var tt := WorldGen.terrain_at(seed_str, nx, ny)
+				if tt != "water" and tt != "void":
+					return Vector2i(nx, ny)
+	return Vector2i(tx, ty)
 
 # Read a URL query parameter. Only works in Web exports (desktop builds have
 # no JavaScriptBridge); returns "" when the parameter is absent or the bridge
@@ -590,10 +638,19 @@ func _handle_msg(msg: Variant) -> void:
 			_refresh_status()
 			_set_tag(player, "%s (Lv%d)" % [String(selfd.get("name", "Trainer")), self_level])
 			my_name = String(selfd.get("name", "Trainer"))
-			player_anim.sprite_frames = _make_trainer_frames(_colorway_for(my_name))
+			player_anim.sprite_frames = _make_trainer_frames(LINK_CW)
 			player_anim.play("front")
 			var sp := _shot_pos()
-			player.position = sp if sp != Vector2.INF else Vector2(roundf(float(selfd.get("x", 0))), roundf(float(selfd.get("y", 0))))
+			if sp != Vector2.INF:
+				player.position = sp
+			else:
+				# Nudge to land on this client's own worldgen: the server's TS
+				# simplex worldgen disagrees with this GD value-noise port, so its
+				# "land" spawn can render as open ocean here.
+				var stx := int(roundf(float(selfd.get("x", 0)) / float(TILE)))
+				var sty := int(roundf(float(selfd.get("y", 0)) / float(TILE)))
+				var land := _nearest_land_tile(stx, sty)
+				player.position = Vector2(land.x * TILE + 8, land.y * TILE + 8)
 			positioned = true
 			for k in chunks.keys():
 				chunks[k].queue_free()
@@ -696,11 +753,11 @@ func _open_battle(enemy: Dictionary, is_pvp: bool, my_prev: Array = []) -> void:
 	foe_node.position = Vector2(288, 105)
 	battle_ui.add_child(foe_node)
 	var my_anim := AnimatedSprite2D.new()
-	my_anim.sprite_frames = _make_trainer_frames(_colorway_for(my_name))
+	my_anim.sprite_frames = _make_trainer_frames(LINK_CW)
 	my_anim.animation = "back"
 	my_anim.play("back")
 	my_anim.scale = Vector2(3, 3)
-	my_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	my_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	my_anim.position = Vector2(96, 194)
 	battle_ui.add_child(my_anim)
 	# enemy info box (top-left)
@@ -789,7 +846,7 @@ func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
 		anim.animation = "back"
 		anim.play("back")
 		anim.scale = Vector2(3, 3)
-		anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		n.add_child(anim)
 	else:
 		var s := Sprite2D.new()
@@ -797,7 +854,7 @@ func _make_battle_enemy(head: String, is_pvp: bool) -> Node2D:
 		if not creature_tex.has(slug):
 			slug = String(CREATURE_SLUGS[0])
 		s.texture = creature_tex[slug]
-		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		s.scale = Vector2(2, 2)
 		n.add_child(s)
 	return n
@@ -954,7 +1011,7 @@ func _make_trainer(level: int) -> Node2D:
 	var anim := AnimatedSprite2D.new()
 	anim.sprite_frames = _make_trainer_frames(0)
 	anim.play("front")
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	anim.scale = Vector2(PLAYER_SCALE, PLAYER_SCALE)
 	anim.z_index = 5
 	n.add_child(anim)

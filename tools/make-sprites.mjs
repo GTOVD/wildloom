@@ -219,39 +219,56 @@ const TILE_PAL = {
 
 const DENSITY = { grass:.05, tall_grass:.07, water:.02, sand:.05, rock:.06, snow:.03, volcanic:.07, crystal:.05, storm:.05, void:.04, path:.05 };
 
+// Random speckle texture only on rough terrain. Grass, tall grass, water, sand
+// and paths get near-flat bases plus structured decals — the clean hand-tiled
+// look of ALttP — instead of noise static.
+const NOISE = { grass:false, tall_grass:false, water:false, sand:false, rock:true, snow:true, volcanic:true, crystal:true, storm:true, void:true, path:false };
+
 const DECALS = {
   grass(img, P, rng, v) {
-    // Sparse grass tufts: dark stems with light blade tips.
-    for (let i = 0; i < 2; i++) {
-      if (rng() < 0.35) continue;
-      const x = 2 + ((rng() * 12) | 0), y = 5 + ((rng() * 8) | 0);
-      setPx(img, x, y, hex(P.dark)); setPx(img, x, y - 1, hex(P.dark));
-      setPx(img, x - 1, y - 2, hex(P.light)); setPx(img, x, y - 2, hex(P.light)); setPx(img, x + 1, y - 2, hex(P.light));
+    // Structured tufts at fixed spots per variant — hand-placed grass detail
+    // instead of random speckle. Each tuft: dark blades with a light tip.
+    const spots = [
+      [[3, 7], [10, 12]],
+      [[7, 4], [12, 9]],
+      [[4, 11], [11, 6]],
+      [[9, 8], [2, 5]],
+      [[6, 12], [13, 7]],
+      [[12, 4], [5, 9]]
+    ];
+    for (const [tx, ty] of spots[v]) {
+      setPx(img, tx - 1, ty, hex(P.dark));
+      setPx(img, tx, ty, hex(P.dark));
+      setPx(img, tx + 1, ty, hex(P.dark));
+      setPx(img, tx - 1, ty - 1, hex(P.dark));
+      setPx(img, tx, ty - 1, hex(P.light));
+      setPx(img, tx + 1, ty - 1, hex(P.light));
     }
     if (v === 1) { setPx(img, 11, 4, hex("#e8a06a")); }
     if (v === 2) { setPx(img, 4, 11, hex("#e8a06a")); }
   },
   tall_grass(img, P, rng, v) {
-    // Dense blade field: dark stalks, light tips, staggered heights.
+    // Dense staggered blade field at fixed heights per variant — reads as
+    // ALttP's cuttable tall grass instead of noise.
     for (let x = 0; x < TILE; x++) {
-      const h = 4 + ((rng() * 3) | 0);
-      for (let y = TILE - 1; y > TILE - 1 - h; y--) setPx(img, x, y, hex(P.dark));
-      setPx(img, x, TILE - 1 - h, hex(P.light));
-      if (rng() < 0.45) setPx(img, x, TILE - 2 - h, hex(P.light));
-      if (rng() < 0.3) setPx(img, x + (rng() < 0.5 ? -1 : 1), TILE - 3 - h, hex(P.dark));
+      const h = 5 + ((x + v * 3) % 3);
+      const top = TILE - 1 - h;
+      for (let y = TILE - 1; y >= top; y--) setPx(img, x, y, hex(P.dark));
+      setPx(img, x, top, hex(P.light));
+      if ((x + v) % 4 === 0) setPx(img, x, top - 1, hex(P.light));
     }
   },
   water(img, P, rng, v) {
-    // Flat saturated water: one faint light wave dash, occasional subtle shade.
-    if (rng() < 0.5) {
-      const x = 1 + ((rng() * 9) | 0), y = 2 + ((rng() * 11) | 0);
-      const len = 3 + ((rng() * 2) | 0);
-      for (let k = 0; k < len; k++) setPx(img, x + k, y, hex(P.light));
-    }
-    if (rng() < 0.3) {
-      const dx = 2 + ((rng() * 11) | 0), dy = 2 + ((rng() * 11) | 0);
-      fillEllipse(img, dx, dy, 1.5, 1, hex(P.dark));
-    }
+    // Structured wave set per variant: a light crest arc over a dark trough,
+    // fixed positions, no speckle — ALttP's clean water tiles.
+    const spots = [[4, 5], [9, 9], [6, 12], [11, 4], [3, 10], [8, 7]];
+    const [wx, wy] = spots[v];
+    setPx(img, wx, wy, hex(P.light));
+    setPx(img, wx + 1, wy - 1, hex(P.light));
+    setPx(img, wx + 2, wy - 1, hex(P.light));
+    setPx(img, wx + 3, wy, hex(P.light));
+    setPx(img, wx + 1, wy + 1, hex(P.dark));
+    setPx(img, wx + 2, wy + 1, hex(P.dark));
     if (v === 2) { setPx(img, 12, 12, hex(P.foam)); }
   },
   sand(img, P, rng, v) {
@@ -353,16 +370,16 @@ const DECALS = {
     }
   },
   path(img, P, rng, v) {
-    // Cobblestones: rounded light stones bedded in dark gaps.
-    const spots = [[2, 3], [9, 4], [4, 9], [11, 10], [7, 13]];
-    for (const [sx, sy] of spots) {
-      fillEllipse(img, sx, sy, 2, 1.5, hex(P.light));
-      setPx(img, sx - 2, sy, hex(P.stone)); setPx(img, sx + 2, sy, hex(P.stone));
-      setPx(img, sx - 1, sy + 1, hex(P.dark)); setPx(img, sx, sy + 1, hex(P.dark)); setPx(img, sx + 1, sy + 1, hex(P.dark));
-      setPx(img, sx, sy - 1, hex(P.dark));
+    // Smooth packed dirt: a few fixed grit specks and faint worn streaks.
+    // ALttP paths are clean dirt roads, not cobblestone.
+    const grit = [[3, 4], [9, 6], [5, 11], [12, 9], [7, 13], [13, 3]];
+    for (let i = 0; i < 3; i++) {
+      const [gx, gy] = grit[(i * 2 + v) % grit.length];
+      setPx(img, gx, gy, hex(P.dark));
     }
-    for (let x = 0; x < TILE; x++) if (rng() < 0.35) setPx(img, x, 0, hex(P.dark));
-    for (let y = 0; y < TILE; y++) if (rng() < 0.2) setPx(img, 0, y, hex(P.dark));
+    const sx = 2 + ((v * 3) % 8);
+    setPx(img, sx, 3 + (v % 9), hex(P.light));
+    setPx(img, sx + 1, 4 + (v % 9), hex(P.light));
   }
 };
 
@@ -394,15 +411,17 @@ function makeTile(terrain, v) {
     Math.max(0, Math.min(255, base[2] + j))
   ]);
   const d = DENSITY[terrain];
-  for (let y = 0; y < TILE; y++)
-    for (let x = 0; x < TILE; x++) {
-      // Clumped texture: speckle only inside low-frequency patches so terrain
-      // reads as organic blotches instead of a uniform dot matrix.
-      if (vnoise((x + v * 6) / 5.5, (y + v * 3) / 5.5, 91) < 0.62) continue;
-      const r = rng();
-      if (r < d * 0.45) setPx(img, x, y, hex(P.dark));
-      else if (r < d) setPx(img, x, y, hex(P.light));
-    }
+  if (NOISE[terrain]) {
+    for (let y = 0; y < TILE; y++)
+      for (let x = 0; x < TILE; x++) {
+        // Clumped texture: speckle only inside low-frequency patches so terrain
+        // reads as organic blotches instead of a uniform dot matrix.
+        if (vnoise((x + v * 6) / 5.5, (y + v * 3) / 5.5, 91) < 0.62) continue;
+        const r = rng();
+        if (r < d * 0.45) setPx(img, x, y, hex(P.dark));
+        else if (r < d) setPx(img, x, y, hex(P.light));
+      }
+  }
   DECALS[terrain](img, P, rng, v);
   return img;
 }
@@ -410,22 +429,22 @@ function makeTile(terrain, v) {
 // ---------- props (16x16, transparent) ----------
 const PROP_DEFS = {
   tree: {
-    pal: { L:"#6fc47a", g:"#3f9149", G:"#2f7040", l:"#5cb568", t:"#7a5230", T:"#5e3d22" },
+    pal: { L:"#7ac87f", g:"#3f9149", G:"#2f7040", l:"#5cb568", t:"#7a5230", T:"#5e3d22" },
     rows: [
       "................",
-      ".....LLLLLL.....",
-      "....LGgggGGL....",
-      "...LGgggggGGL...",
-      "..LGglgggggGGL..",
-      "..LgglLggggGGL..",
-      "..LgggglLggGGL..",
-      "...LgglLggGGL...",
-      "....LGgggGGL....",
-      ".....LLLLLL.....",
+      ".....lLgLg......",
+      "....LLgggGG.....",
+      "...LLgggggGG....",
+      "..LLLgggggGGG...",
+      "..LLggggggGGG...",
+      "..LgggggggGGG...",
+      "..LgggggggGGG...",
+      "...LgggggGGG....",
+      "....LgggGGG.....",
+      ".......tT.......",
+      ".......tT.......",
+      ".......tT.......",
       "................",
-      ".......tT.......",
-      ".......tT.......",
-      ".......tT.......",
       "................",
       "................"
     ]
@@ -435,20 +454,20 @@ const PROP_DEFS = {
     rows: [
       "................",
       ".......LL.......",
-      "......LgGL......",
-      "......LgGl......",
-      ".....LggGGL.....",
-      ".....LgglG......",
-      "....LgggGGL.....",
-      "....LgglgG......",
-      "...LgggGgGL.....",
-      "...LgglLggG.....",
-      "..LgggGgggGL....",
-      "..LgglLgggGG....",
-      ".LgggGgggggGL...",
-      ".LgglLgggggGL...",
+      "......LgG.......",
+      "......LgG.......",
+      ".....LLgGG......",
+      ".....LggGG......",
+      "....LLggGG......",
+      "....LgggGG......",
+      "...LLgggGGG.....",
+      "...LggggGGG.....",
+      "..LLggggGGGG....",
+      "..LLggggGGGG....",
+      ".LLgggggGGGGG...",
       ".......tT.......",
-      ".......tT......."
+      ".......tT.......",
+      "................"
     ]
   },
   rockprop: {
@@ -479,14 +498,14 @@ const PROP_DEFS = {
       "................",
       "................",
       "................",
-      ".....gGgGg......",
-      "....GlglgGg.....",
-      "...GgBgggGgG....",
-      "...GlglgGggG....",
-      "...GgGggBggG....",
-      "..GGglgGgggGG...",
-      "..GGGGGGGGGGG...",
-      "...GGGGGGGGG....",
+      ".....llll.......",
+      "....llgggG......",
+      "...llggBggG.....",
+      "...lggggggG.....",
+      "...lgBggggG.....",
+      "...lgggggGG.....",
+      "....lGGGGG......",
+      ".....GGGG.......",
       "................",
       "................",
       "................",
@@ -608,7 +627,7 @@ function makeProp(name) {
 
 // ---------- trainers (16x16 frames, 2-frame 32x16 sheets) ----------
 const FRONT = [
-  "................",
+  "......hhh.......",
   ".....hhhhh......",
   "....hhhhhhh.....",
   "....hhhhhhh.....",
@@ -627,7 +646,7 @@ const FRONT = [
 ];
 
 const BACK = [
-  "................",
+  "......hhh.......",
   ".....hhhhh......",
   "....hhhhhhh.....",
   "....hhhhhhh.....",
@@ -646,7 +665,7 @@ const BACK = [
 ];
 
 const SIDE_BODY = [
-  "................",
+  "......hhh.......",
   ".....hhhhh......",
   "....hhhhhh......",
   "....hhhhhh......",
@@ -680,7 +699,7 @@ const SIDE_LEGS_B = [
 const COLORWAYS = [
   { h:"#5e3d22", c:"#c23a3a", p:"#2b3550" },
   { h:"#26213a", c:"#3a6ec2", p:"#26262e" },
-  { h:"#f0c060", c:"#3f9149", p:"#5e4a3a" },
+  { h:"#3f9149", c:"#3f9149", p:"#5e4a3a" },
   { h:"#8a3f22", c:"#d88a3a", p:"#3a3a44" },
   { h:"#26213a", c:"#8f5ec2", p:"#2b3550" },
   { h:"#e8e4d8", c:"#c25a6e", p:"#3a4658" },
