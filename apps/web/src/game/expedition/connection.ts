@@ -77,14 +77,23 @@ export function useExpedition() {
       return;
     }
     socket.current = ws;
+    let failure = "";
+    const fail = (message: string) => { failure = message; setError(message); };
     const timeout = window.setTimeout(() => ws.close(4000, "Host took too long to respond."), 8000);
     ws.onopen = () => ws.send(JSON.stringify({ t: "enter", key }));
     ws.onclose = event => {
       window.clearTimeout(timeout);
+      if (failure) return setError(failure);
+      if (event.code === 4002) {
+        return setError("This host is running an older game server. Restart it, then connect again.");
+      }
       setError(event.reason || "Could not reach this world. Check the address and try again.");
     };
     ws.onmessage = e => {
-      if (typeof e.data !== "string") return ws.close(4000, "This host needs the Expedition update.");
+      if (typeof e.data !== "string") {
+        fail("This host is running an older game server. Restart it, then connect again.");
+        return ws.close(4000, "This host needs the Expedition update.");
+      }
       let msg: ExpeditionEvent;
       try { msg = JSON.parse(e.data); } catch { return; }
       if (!msg) return;
