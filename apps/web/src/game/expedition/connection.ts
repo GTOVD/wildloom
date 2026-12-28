@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Duel, ExpeditionEvent, Experiment, Explorer, Intent, Journal, Sighting } from "@wildloom/protocol";
+import { HEARTBEAT_MS, RESUME_GRACE_MS, type Duel, type ExpeditionEvent, type Experiment, type Explorer, type Intent, type Journal, type Sighting } from "@wildloom/protocol";
+import { decodeReady, type Ready } from "./ready";
 
 export function endpoint(raw: string) {
   const defaultUrl = process.env.NEXT_PUBLIC_EXPEDITION_URL ||
@@ -22,7 +23,6 @@ function guestKey(url: string) {
   return key;
 }
 
-type Ready = Extract<ExpeditionEvent, { t: "ready" }>;
 type Frame = Extract<ExpeditionEvent, { t: "frame" }>;
 type Invite = Extract<ExpeditionEvent, { t: "invite" }>;
 export type Scene = { players: Explorer[]; wilds: Sighting[] };
@@ -67,57 +67,131 @@ export function useExpedition() {
     setInvite(undefined);
     setError("");
     scene.current = { players: [], wilds: [] };
-    let ws: WebSocket;
+    let ws: WebSocket | undefined;
     let key: string;
     try {
       key = guestKey(url);
-      ws = new WebSocket(url);
     } catch {
       setError("Check the server address and allow local storage.");
       return;
     }
-    socket.current = ws;
     let failure = "";
-    const fail = (message: string) => { failure = message; setError(message); };
-    const timeout = window.setTimeout(() => ws.close(4000, "Host took too long to respond."), 8000);
-    ws.onopen = () => ws.send(JSON.stringify({ t: "enter", key }));
-    ws.onclose = event => {
+    let joined = false;
+    let beat = 0;
+    let timeout = 0;
+    let retry = 0;
+    let droppedAt = 0;
+    let disposed = false;
+    const clearTimers = () => {
       window.clearTimeout(timeout);
-      if (failure) return setError(failure);
-      if (event.code === 4002) {
-        return setError("This host is running an older game server. Restart it, then connect again.");
-      }
-      setError(event.reason || "Could not reach this world. Check the address and try again.");
+      window.clearInterval(beat);
+      window.clearTimeout(retry);
     };
-    ws.onmessage = e => {
-      if (typeof e.data !== "string") {
-        fail("This host is running an older game server. Restart it, then connect again.");
-        return ws.close(4000, "This host needs the Expedition update.");
-      }
-      let msg: ExpeditionEvent;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      if (!msg) return;
-      switch (msg.t) {
-        case "ready":
-          window.clearTimeout(timeout);
-          localStorage.setItem("wildloom.host", url);
-          setReady(msg);
-          setJournal(msg.journal);
-          break;
-        case "journal": setJournal(msg.journal); break;
-        case "study": setExample(msg.example); break;
-        case "frame":
-          scene.current.players = msg.players;
-          if (msg.wilds) scene.current.wilds = msg.wilds;
-          setFrame(msg);
-          break;
-        case "duel": setInvite(undefined); setDuel(msg.duel); break;
-        case "invite": setInvite(msg); break;
-        case "notice": setNotice(msg.line); break;
-      }
+    const fail = (message: string) => {
+      if (failure) return;
+      failure = message;
+      clearTimers();
+      setError(message);
     };
+    const open = () => {
+      if (disposed) return;
+      if (ws) {
+        ws.onclose = ws.onmessage = ws.onopen = null;
+      }
+      let peer: WebSocket;
+      try { peer = ws = new WebSocket(url); }
+      catch {
+        setError("Check the server address and allow local storage.");
+        return;
+      }
+      socket.current = peer;
+      timeout = window.setTimeout(() => {
+        fail("Host took too long to respond.");
+        peer.close(4000, "Host took too long to respond.");
+      }, 8000);
+      peer.onopen = () => {
+        peer.send(JSON.stringify({ t: "enter", key }));
+        beat = window.setInterval(() => {
+          if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ t: "heartbeat" }));
+        }, HEARTBEAT_MS);
+      };
+      peer.onclose = event => {
+        window.clearTimeout(timeout);
+        window.clearInterval(beat);
+        if (disposed) return;
+        if (failure) return setError(failure);
+        if (event.code === 4002) {
+          return setError("This host is running an older game server. Restart it, then connect again.");
+        }
+        if (joined) {
+          if (!droppedAt) droppedAt = Date.now();
+          if (Date.now() - droppedAt < RESUME_GRACE_MS) {
+            retry = window.setTimeout(open, 400);
+            return;
+          }
+        }
+        if (event.code === 4001) {
+          return setError(event.reason || "This guest is already playing in another tab.");
+        }
+        if (event.code === 4003) {
+          return setError(event.reason || "Connection timed out. Connect again.");
+        }
+        setError(event.reason || "Could not reach this world. Check the address and try again.");
+      };
+      peer.onmessage = e => {
+        if (typeof e.data !== "string") {
+          fail("This host is running an older game server. Restart it, then connect again.");
+          return peer.close(4000, "This host needs the Expedition update.");
+        }
+        let parsed: unknown;
+        try { parsed = JSON.parse(e.data); } catch {
+          if (!joined) {
+            fail("This host sent an unreadable reply. Check the address and try again.");
+            peer.close(4000, "Malformed join reply.");
+          }
+          return;
+        }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          if (!joined) {
+            fail("This host sent an unreadable reply. Check the address and try again.");
+            peer.close(4000, "Malformed join reply.");
+          }
+          return;
+        }
+        const msg = parsed as ExpeditionEvent;
+        switch (msg.t) {
+          case "ready": {
+            const ready = decodeReady(parsed);
+            if (!ready) {
+              fail("This host sent an incomplete join reply. Restart it, then connect again.");
+              return peer.close(4000, "Incomplete join reply.");
+            }
+            joined = true;
+            droppedAt = 0;
+            window.clearTimeout(timeout);
+            localStorage.setItem("wildloom.host", url);
+            setReady(ready);
+            setJournal(ready.journal);
+            break;
+          }
+          case "journal": setJournal(msg.journal); break;
+          case "study": setExample(msg.example); break;
+          case "frame":
+            scene.current.players = msg.players;
+            if (msg.wilds) scene.current.wilds = msg.wilds;
+            setFrame(msg);
+            break;
+          case "duel": setInvite(undefined); setDuel(msg.duel); break;
+          case "invite": setInvite(msg); break;
+          case "notice": setNotice(msg.line); break;
+        }
+      };
+    };
+    open();
     return () => {
-      window.clearTimeout(timeout);
+      disposed = true;
+      clearTimers();
+      if (!ws) return;
       ws.onclose = ws.onmessage = ws.onopen = null;
       ws.close();
     };

@@ -1,32 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  COLLECTION_SIZE, PARTY_SIZE, REACH, WATER, species,
+  COLLECTION_SIZE, PARTY_SIZE, PRESENCE_TIMEOUT_MS, REACH, RESUME_GRACE_MS, WATER, species,
   type Companion, type Duel, type ExpeditionEvent, type Explorer, type Intent,
-  type Journal, type Kind, type Move, type Point,
+  type Journal, type Move, type Point,
 } from "@wildloom/protocol";
 import {
-  aiChooseAction, createBattle, parseAction, previewOf, resolveTurn, type BattleState,
+  aiChooseAction, createBattle, parseAction, previewOf, previewResponses, resolveTurn,
+  sanitizeSide, type BattleState,
 } from "./arcadeBattle.js";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
 } from "./ecology.js";
+import { load, serialize, type Save } from "./save.js";
 
-type Save = {
-  name: string; level: number; xp: number; team: Identity[]; visited: string[]; seen: Kind[];
-};
-function load(file: string): Save {
-  if (!existsSync(file)) return { name: "", level: 5, xp: 0, team: [], visited: [], seen: [] };
-  const s: Save = JSON.parse(readFileSync(file, "utf8"));
-  if (!s || !Number.isInteger(s.level) || s.level < 1 || s.level > 100 ||
-      !Number.isInteger(s.xp) || s.xp < 0 || typeof s.name !== "string" ||
-      !Array.isArray(s.team) || !s.team.length || s.team.length > COLLECTION_SIZE ||
-      !s.team.every(i => Number.isInteger(i.seed) && Object.hasOwn(species, i.element)) ||
-      !Array.isArray(s.visited) || !Array.isArray(s.seen)) throw new Error("Invalid expedition save");
-  return s;
-}
 type Match = {
   id: string; state: BattleState; first: Guest; second?: Guest; wild?: Wild;
   deadline: number; lines: string[];
@@ -34,8 +23,9 @@ type Match = {
 type Guest = Point & {
   id: string; file: string; save: Save; choices: Identity[]; send: (event: ExpeditionEvent) => void;
   direction: Point; walkUntil: number; swimming: boolean; shore: boolean; cell: string;
-  wilds: Wild[]; rested: Map<string, number>; dirty: boolean;
+  wilds: Wild[]; rested: Map<string, number>; dirty: boolean; lastHeard: number; drop: () => void;
   match?: Match; pending?: Move; invite?: { from: string; until: number };
+  link?: object; goneUntil: number;
 };
 type Peer = {
   send: (text: string) => void;
@@ -50,12 +40,12 @@ const needed = (level: number) => 20 * level;
 const turnMs = (wild: boolean) => wild ? 120_000 : 25_000;
 const notice = (g: Guest, line: string) => g.send({ t: "notice", line });
 const journal = (g: Guest): Journal => {
-  const { team, ...info } = g.save;
-  return { ...info, needed: needed(info.level), roster: team.map(i => inspect(i, info.level)) };
+  const { name, level, xp, visited, seen, team } = g.save;
+  return { name, level, xp, visited, seen, needed: needed(level), roster: team.map(i => inspect(i, level)) };
 };
 const persist = (g: Guest) => {
   try {
-    writeFileSync(`${g.file}.tmp`, JSON.stringify(g.save));
+    writeFileSync(`${g.file}.tmp`, serialize(g.save));
     renameSync(`${g.file}.tmp`, g.file);
   } catch {
     notice(g, "Host could not save. Keep this tab open and check the save directory.");
@@ -63,7 +53,7 @@ const persist = (g: Guest) => {
   g.send({ t: "journal", journal: journal(g) });
 };
 
-function describe(g: Guest, match: Match, result?: string) {
+function describe(g: Guest, match: Match, result?: string, previewMove: Move = "strike") {
   const { state, second, first, lines, id, deadline, wild } = match;
   const left = g === first;
   const me = left ? state.p1 : state.p2, them = left ? state.p2 : state.p1;
@@ -74,6 +64,14 @@ function describe(g: Guest, match: Match, result?: string) {
     seconds: Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
     last: me.lastAction && them.lastAction ? [me.lastAction, them.lastAction] : [],
   };
+  // Forecast from public combat snapshots only. Guest.pending is never copied.
+  if (!result && !state.over) {
+    duel.previewMove = previewMove;
+    duel.preview = previewResponses(sanitizeSide(me), sanitizeSide(them), previewMove, {
+      statuses: state.rules.statuses !== false,
+      turn: state.turn,
+    });
+  }
   g.send({ t: "duel", duel });
 }
 
@@ -98,6 +96,7 @@ function begin(first: Guest, opponent: Guest | Wild, seed: number) {
 
 function finish(match: Match, cancellation?: string) {
   const { first, second, state, wild } = match;
+  if (first.match !== match && second?.match !== match) return;
   for (const g of [first, second]) {
     if (!g) continue;
     g.match = undefined;
@@ -172,7 +171,13 @@ export function createExpedition({
     }
     const m = g.match;
     if (m) {
+      if (msg.t === "heartbeat") return;
       if (msg.t === "flee" && m.wild && msg.id === m.id) return finish(m, "You slipped away.");
+      if (msg.t === "preview" && msg.id === m.id && msg.turn === m.state.turn && !m.state.over) {
+        if (Date.now() >= m.deadline) return resolve(m);
+        describe(g, m, undefined, parseAction(msg.move) ?? "strike");
+        return;
+      }
       if (msg.t !== "act" || msg.id !== m.id || msg.turn !== m.state.turn || g.pending) return;
       if (Date.now() >= m.deadline) return resolve(m);
       const move = parseAction(msg.move);
@@ -193,6 +198,8 @@ export function createExpedition({
           elemental: pulseResponse(defender, false, 1).damping,
         } });
       }
+      case "heartbeat":
+        return;
       case "walk": {
         if (typeof msg.x !== "number" || typeof msg.y !== "number") return;
         const length = Math.hypot(msg.x, msg.y);
@@ -228,7 +235,7 @@ export function createExpedition({
       case "challenge":
       case "accept": {
         const other = guests.get(msg.id);
-        if (!other || !other.save.team.length || other === g || other.match || distance(g, other) > 96)
+        if (!other || !other.link || !other.save.team.length || other === g || other.match || distance(g, other) > 96)
           return notice(g, "Trainer is busy or too far away.");
         if (msg.t === "challenge") {
           other.invite = { from: g.id, until: Date.now() + 15_000 };
@@ -270,8 +277,16 @@ export function createExpedition({
   let changed = false;
   const clock = setInterval(() => {
     const now = Date.now();
-    const active = [...guests.values()].filter(g => g.save.team.length);
-    const surveyed = new Set(active.filter(g => advance(g, now)));
+    for (const g of [...guests.values()]) {
+      if (!g.link) {
+        if (g.goneUntil && now >= g.goneUntil) expire(g);
+        continue;
+      }
+      if (now - g.lastHeard >= PRESENCE_TIMEOUT_MS) g.drop();
+    }
+    const seated = [...guests.values()].filter(g => g.save.team.length);
+    const surveyed = new Set(seated.filter(g => advance(g, now)));
+    const active = seated.filter(g => g.link);
     if (!changed && !active.some(g => g.dirty)) return;
     changed = false;
     const players: Explorer[] = active.map(g => ({
@@ -290,6 +305,36 @@ export function createExpedition({
   }, 50);
   clock.unref();
 
+  function park(g: Guest) {
+    g.link = undefined;
+    g.goneUntil = Date.now() + RESUME_GRACE_MS;
+    g.walkUntil = 0;
+    g.direction = { x: 0, y: 0 };
+    g.send = () => {};
+    g.drop = () => {};
+    changed = true;
+  }
+
+  function expire(g: Guest) {
+    if (!guests.has(g.id)) return;
+    if (g.match) finish(g.match, "Trainer disconnected. No points awarded.");
+    if (g.save.team.length && g.dirty) persist(g);
+    guests.delete(g.id);
+    changed = true;
+  }
+
+  function attach(g: Guest, socket: Peer, send: Guest["send"], drop: () => void) {
+    g.link = socket;
+    g.goneUntil = 0;
+    g.send = send;
+    g.drop = drop;
+    g.lastHeard = Date.now();
+    g.walkUntil = 0;
+    g.dirty = true;
+    send({ t: "ready", seed, host, id: g.id, journal: journal(g), options: g.choices.map(i => inspect(i, g.save.level)) });
+    if (g.match) describe(g, g.match);
+  }
+
   function connect(socket: Peer) {
     let guest: Guest | undefined;
     const send = (event: ExpeditionEvent) => {
@@ -298,11 +343,13 @@ export function createExpedition({
       socket.send(JSON.stringify(event));
     };
     const leave = () => {
-      if (!guest) return;
-      guests.delete(guest.id);
-      if (guest.match) finish(guest.match, "Trainer disconnected. No points awarded.");
+      if (!guest || guest.link !== socket) return;
+      park(guest);
       guest = undefined;
-      changed = true;
+    };
+    const drop = () => {
+      if (socket.readyState === 1) socket.close(4003, "Connection timed out.");
+      leave();
     };
     socket.on("error", leave);
     socket.on("close", leave);
@@ -317,13 +364,24 @@ export function createExpedition({
       try { msg = JSON.parse(data.toString()); } catch { return; }
       if (!msg || typeof msg !== "object") return;
       if (guest) {
+        if (guest.link !== socket) return;
+        guest.lastHeard = now;
         receive(guest, msg);
-        if (msg.t !== "walk" && msg.t !== "study") changed = true;
+        if (msg.t !== "walk" && msg.t !== "study" && msg.t !== "heartbeat" && msg.t !== "preview") changed = true;
         return;
       }
       if (msg.t !== "enter" || typeof msg.key !== "string" || !/^[0-9a-f]{64}$/.test(msg.key)) return;
       const file = join(directory, createHash("sha256").update(msg.key).digest("hex") + ".json");
-      if ([...guests.values()].some(g => g.file === file)) return socket.close(4001, "This guest is already playing in another tab.");
+      const existing = [...guests.values()].find(g => g.file === file);
+      if (existing?.link) return socket.close(4001, "This guest is already playing in another tab.");
+      if (existing) {
+        if (existing.goneUntil && Date.now() >= existing.goneUntil) expire(existing);
+        else {
+          guest = existing;
+          attach(existing, socket, send, drop);
+          return;
+        }
+      }
       try {
         mkdirSync(directory, { recursive: true });
         const save = load(file);
@@ -339,7 +397,8 @@ export function createExpedition({
         }
         guest = { id, file, save, send, ...spawn, direction: { x: 0, y: 0 },
           choices: save.team.length ? [] : starters(), walkUntil: 0, swimming: false, shore: false,
-          cell: "", wilds: [], rested: new Map(), dirty: true };
+          cell: "", wilds: [], rested: new Map(), dirty: true, lastHeard: Date.now(), drop,
+          link: socket, goneUntil: 0 };
         guests.set(id, guest);
         send({ t: "ready", seed, host, id, journal: journal(guest), options: guest.choices.map(i => inspect(i, save.level)) });
       } catch {

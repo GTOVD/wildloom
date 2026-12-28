@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test test-battle.mts test-expedition.mts test-wire.mts",
+    "test": "tsx --test test-battle.mts test-expedition.mts test-wire.mts test-moves.mts",
     "balance": "tsx balance.mts",
     "typecheck": "tsc --noEmit"
   },

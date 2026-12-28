@@ -56,6 +56,25 @@ test("real /expedition upgrade: guest pair → invitation → secret actions →
     assert.deepEqual((await take("journal")).journal.roster, [options[1]]);
     return { ws, id, take, send };
   }
+  async function resume(key: string) {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/expedition`);
+    clients.push(ws);
+    const events: ExpeditionEvent[] = [];
+    ws.addEventListener("message", evt => events.push(JSON.parse(evt.data)));
+    async function take<T extends ExpeditionEvent["t"]>(tag: T, condition: (e: Extract<ExpeditionEvent, { t: T }>) => boolean = () => true) {
+      type Requested = Extract<ExpeditionEvent, { t: T }>;
+      for (;;) {
+        const index = events.findIndex(e => e.t === tag && condition(e as Requested));
+        if (index >= 0) return events.splice(0, index + 1).at(-1) as Requested;
+        await once(ws, "message", { signal: AbortSignal.timeout(4000) });
+      }
+    }
+    const send = (intent: Intent) => ws.send(JSON.stringify(intent));
+    await once(ws, "open", { signal: AbortSignal.timeout(4000) });
+    send({ t: "enter", key: key.repeat(64) });
+    const ready = await take("ready");
+    return { ws, id: ready.id, take, send, journal: ready.journal };
+  }
   const a = await guest("a"), b = await guest("b");
   await a.take("frame", f => f.players.length === 2);
   a.send({ t: "challenge", id: b.id });
@@ -72,7 +91,12 @@ test("real /expedition upgrade: guest pair → invitation → secret actions →
   assert.deepEqual(second.theirs, first.mine);
   assert.deepEqual(second.lines, first.lines);
   b.ws.close();
-  assert.match((await a.take("duel")).duel.result!, /disconnected/);
-  const remaining = await a.take("frame", f => f.players.length === 1 && !f.players[0]?.busy);
-  assert.equal(remaining.players[0]!.id, a.id);
+  const hidden = await a.take("frame", f => f.players.length === 1 && !!f.players[0]?.busy);
+  assert.equal(hidden.players[0]!.id, a.id);
+  const resumed = await resume("b");
+  assert.equal(resumed.id, b.id);
+  assert.equal(resumed.journal.roster.length, 1);
+  assert.equal((await resumed.take("duel")).duel.id, id);
+  const together = await a.take("frame", f => f.players.length === 2);
+  assert.equal(together.players.some(p => p.id === b.id), true);
 });

@@ -6,6 +6,7 @@ export * from "./effective_stats";
 export * from "./layer1_m1";
 export * from "./layer2_rules";
 export * from "./layer3_accumulators";
+export * from "./wetness";
 export * from "./stages";
 export * from "./resolver";
 export * from "./composer/assembleName";

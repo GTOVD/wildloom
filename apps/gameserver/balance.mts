@@ -4,6 +4,8 @@ import {
   ELEMENTS, OVERTIME_TURN, STATUS_FAMILY, aiChooseAction, buildTeam, createBattle,
   resolveTurn, subRng, typeMultiplier, type Action, type BattleState, type Element,
 } from "./src/arcadeBattle.js";
+import { runMatchupReport } from "./balance-matchups.js";
+import { formatUncertaintyLines, runUncertaintyReport } from "./balance-uncertainty.js";
 
 const pct = (x: number) => `${(100 * x).toFixed(2)}%`;
 const quantile = (sorted: number[], p: number) => sorted[Math.floor((sorted.length - 1) * p)]!;
@@ -82,6 +84,61 @@ for (const policy of ["strike", "ai"] as const) {
     ELEMENTS.map(el => `${el} ${pct(scores.get(el)! / perElement)}`).join(", "));
 }
 
+// B01: same seeds, teams and recorded actions; statuses on vs explicit off.
+// Statuses-on omits the rules option so this stays the production default.
+const focus: Element[] = ["Stone", "Bloom", "Volt"];
+const emptyScores = () => new Map<Element, number>(ELEMENTS.map(el => [el, 0]));
+const addPairScore = (scores: Map<Element, number>, a: Element, d: Element, result: BattleState["result"]) => {
+  const score = result === "draw" ? 0.5 : result === "p1" ? 1 : 0;
+  scores.set(a, scores.get(a)! + score);
+  scores.set(d, scores.get(d)! + 1 - score);
+};
+const scoreText = (scores: Map<Element, number>, perElement: number) =>
+  ELEMENTS.map(el => `${el} ${pct(scores.get(el)! / perElement)}`).join(", ");
+const deltaText = (on: Map<Element, number>, off: Map<Element, number>, perElement: number) =>
+  ELEMENTS.map(el => {
+    const delta = (off.get(el)! - on.get(el)!) / perElement;
+    const sign = delta > 0 ? "+" : "";
+    return `${el} ${sign}${(100 * delta).toFixed(2)}pp`;
+  }).join(", ");
+
+console.log(`B01 L5 1v1 statuses on vs off, ${repeats} seeds per ordered pair. Same teams; statuses-off replays statuses-on actions.`);
+for (const policy of ["strike", "ai"] as const) {
+  const onScores = emptyScores();
+  const offScores = emptyScores();
+  let onDraws = 0;
+  let offDraws = 0;
+  let longerOff = 0;
+  let shorterOff = 0;
+  const pairCount = repeats * ELEMENTS.length ** 2;
+  const perElement = 2 * repeats * ELEMENTS.length;
+  for (const a of ELEMENTS) for (const d of ELEMENTS) for (let i = 0; i < repeats; i++) {
+    const on = play(createBattle(i, "A", [unit(i, "A", 5, a)], "D", [unit(i, "D", 5, d)]), policy);
+    const off = createBattle(i, "A", [unit(i, "A", 5, a)], "D", [unit(i, "D", 5, d)], { statuses: false });
+    for (const [a1, a2] of on.actionLog) {
+      if (off.over) break;
+      resolveTurn(off, a1, a2);
+    }
+    play(off, policy);
+    addPairScore(onScores, a, d, on.result);
+    addPairScore(offScores, a, d, off.result);
+    onDraws += Number(on.result === "draw");
+    offDraws += Number(off.result === "draw");
+    longerOff += Number(off.turn > on.turn);
+    shorterOff += Number(off.turn < on.turn);
+  }
+  console.log(`${policy} statuses-on: draws ${pct(onDraws / pairCount)}; ${scoreText(onScores, perElement)}`);
+  console.log(`${policy} statuses-off: draws ${pct(offDraws / pairCount)}; ${scoreText(offScores, perElement)}`);
+  console.log(`${policy} off-minus-on: ${deltaText(onScores, offScores, perElement)}`);
+  console.log(`${policy} match length vs on: off longer ${pct(longerOff / pairCount)}, shorter ${pct(shorterOff / pairCount)}`);
+  for (const el of focus) {
+    const on = onScores.get(el)! / perElement;
+    const off = offScores.get(el)! / perElement;
+    const family = STATUS_FAMILY[el];
+    console.log(`${policy} ${el} (${family}): on ${pct(on)}, off ${pct(off)}, delta ${((off - on) * 100).toFixed(2)}pp`);
+  }
+}
+
 const matches = 2000;
 console.log(`L5 random 3v3, ${matches} seeds per policy; mixed requests 50/25/15/10% strike/guard/setup/switch`);
 for (const policy of ["strike", "ai", "mixed"] as const) {
@@ -101,3 +158,29 @@ for (const policy of ["strike", "ai", "mixed"] as const) {
   console.log(`${policy}: P1 wins ${pct(wins / matches)}, draws ${pct(draws / matches)}, ` +
     `turns p50/p90/max ${quantile(turns, 0.5)}/${quantile(turns, 0.9)}/${turns.at(-1)}, overtime ${pct(overtime / matches)}`);
 }
+
+// B02: same L5 1v1 seeds and strike/AI policies as B01. Each ordered pair is
+// replayed with seats swapped so directed scores can be checked for symmetry.
+const matchupRun = runMatchupReport({
+  repeats,
+  unit,
+  play: (battle, policy) => play(battle, policy),
+});
+const matchups = matchupRun.report;
+console.log(`B02 matchup report: L5 1v1, ${repeats} B01 seeds, both seats, statuses on. Wrote balance-matchups.json`);
+for (const policy of ["strike", "ai"] as const) {
+  const row = matchups.policies[policy];
+  const diag = ELEMENTS.map((el, i) => row.matrix.p1Score[i]![i]!);
+  assert.ok(diag.every(score => score === 0.5), `${policy} diagonal p1 scores must be 0.5 after seat swaps`);
+  console.log(`${policy} B02: draws ${pct(row.drawRate)}; ` +
+    ELEMENTS.map(el => `${el} ${pct(row.elements[el].score)}`).join(", "));
+}
+
+// B03: paired bootstrap by seed on the B01/B02 report range. Reserved seeds
+// stay unused. Combat coefficients are not retuned.
+const uncertainty = runUncertaintyReport({
+  repeats,
+  matchups,
+  seedScores: matchupRun.seedScores,
+});
+for (const line of formatUncertaintyLines(uncertainty, focus)) console.log(line);

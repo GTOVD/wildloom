@@ -1,4 +1,4 @@
-import { createWorld, hashSeed, tileAt } from "@wildloom/worldgen";
+import { createWorld, fieldStations, hashSeed, tileAt } from "@wildloom/worldgen";
 import { oval, random, TAU, type Leaves, type Prop } from "./woodland";
 
 export const TILE = 54;
@@ -93,6 +93,9 @@ export function createTerrain(seed: string) {
   const world = createWorld(seed), salt = hashSeed(seed);
   const samples = new Map<string, Sample>();
   const cache = new Map<string, TerrainPatch>();
+  const stations = fieldStations(seed).map(entry => entry.station);
+  const nearStation = (tx: number, ty: number) =>
+    stations.some(station => Math.abs(station.x - tx) <= 1 && Math.abs(station.y - ty) <= 1);
   function sample(tx: number, ty: number): Sample {
     const key = `${tx}:${ty}`;
     const hit = samples.get(key);
@@ -219,6 +222,7 @@ export function createTerrain(seed: string) {
           }
         }
         if (!inside) continue;
+        if (nearStation(x, y)) continue;
         const u = x + .12 + rng() * .76, v = y + .12 + rng() * .76;
         const distance = trail(u, v);
         const grove = noise(u * .23, v * .23, salt + 4);

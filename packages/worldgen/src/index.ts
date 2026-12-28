@@ -298,3 +298,19 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 export const WORLDGEN_PACKAGE_VERSION = "0.2.0";
+
+export {
+  CAMP_BANDS,
+  WATER_BIOME,
+  WORLD_TILE_PX,
+  campBand,
+  campTileForLevel,
+  fieldStationForLevel,
+  fieldStations,
+  findCampTile,
+  findFieldStationTile,
+  tileCenter,
+  worldBiomeAt,
+  type TileCoord,
+  type WorldCoord,
+} from "./landmarks";

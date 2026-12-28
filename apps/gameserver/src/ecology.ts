@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
 import { habitats, species, WATER, type Companion, type Kind, type Point, type Sighting } from "@wildloom/protocol";
-import { createWorld, hashSeed, tileAt } from "@wildloom/worldgen";
+import {
+  campBand, createWorld, findCampTile, findFieldStationTile, hashSeed, tileAt, tileCenter,
+} from "@wildloom/worldgen";
 import { buildTeam, ELEMENTS, STATUS_FAMILY, type Creature } from "./arcadeBattle.js";
 
 export type Identity = { seed: number; element: Kind };
@@ -50,31 +52,22 @@ export function ecology(seed: string) {
   // Five-level cohorts share a landing near a river, not a different map
   // for each visitor. A dry inland fallback accommodates unusual seeds.
   function camp(level: number) {
-    const band = Math.floor((level - 1) / 5);
+    const band = campBand(level);
     const cached = camps.get(band);
     if (cached) return cached;
-    const angle = band * 2.4;
-    const ox = Math.round(band * 42 * Math.cos(angle));
-    const oy = Math.round(band * 42 * Math.sin(angle));
-    let dry: Point | undefined;
-    for (let r = 0; r <= 56; r++) {
-      for (let i = -r; i <= r; i++) {
-        for (const [dx, dy] of [[i, r], [r, -i], [-i, -r], [-r, i]] as const) {
-          const x = ox + dx, y = oy + dy;
-          const biome = terrain(x, y);
-          if (biome === WATER) continue;
-          dry ??= center(x, y);
-          if (biome !== "neutral_arena" && biome !== "ancient_rainforest") continue;
-          if (![terrain(x + 5, y), terrain(x - 5, y), terrain(x, y + 5), terrain(x, y - 5)].includes(WATER)) continue;
-          const point = center(x, y);
-          camps.set(band, point);
-          return point;
-        }
-      }
-    }
-    if (!dry) throw new Error("No dry camp in this level band");
-    camps.set(band, dry);
-    return dry;
+    const campTile = findCampTile(band, terrain);
+    const point = tileCenter(campTile.x, campTile.y);
+    camps.set(band, point);
+    return point;
+  }
+
+  // Decorative field station near this cohort's camp. Same seed math as
+  // the client landscape; never a water tile.
+  function station(level: number) {
+    const landing = camp(level);
+    const campTile = { x: tile(landing.x), y: tile(landing.y) };
+    const at = findFieldStationTile(seed, campTile, terrain);
+    return tileCenter(at.x, at.y);
   }
 
   // Some 5×5 territories are empty to leave quiet stretches. A mixed
@@ -107,5 +100,5 @@ export function ecology(seed: string) {
     }
     return result;
   }
-  return { seed, biomeAt, camp, survey };
+  return { seed, biomeAt, camp, station, survey };
 }

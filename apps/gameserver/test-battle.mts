@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   ACTIONS, DAZE_MULT, ELEMENTS, MAX_TALENT_TOTAL, ONSHOT_CAP, OVERTIME_TURN,
   MEND_FRAC, POISON_FRAC, STATUS_FAMILY, activeOf, aiChooseAction, buildTeam, createBattle, maxHpFor,
-  previewOf, refStat, resolveStrike, resolveTurn, snapshotSide, typeMultiplier,
+  previewOf, previewResponses, refStat, resolveStrike, resolveTurn, sanitizeSide, snapshotSide, typeMultiplier,
   type Action, type BattleState, type Creature, type Element,
 } from "./src/arcadeBattle.js";
 import { pulseArea } from "./src/arcadePhysics.js";
@@ -257,4 +257,97 @@ test("replays and mirrored turns agree under all action pairs", () => {
   const replay = game("A", "B");
   for (const [a, d] of b.actionLog) resolveTurn(replay, a, d);
   assert.deepEqual(b, replay);
+});
+
+test("omitted battle rules still apply statuses; statuses:false disables them only", () => {
+  const make = (rules?: { statuses?: boolean }) =>
+    createBattle(11, "A", [creature("One", "Ember")], "B", [creature("Two", "Tide")], rules);
+
+  const omitted = make();
+  const explicitOn = make({ statuses: true });
+  assert.equal(omitted.rules.statuses, true);
+  assert.equal(explicitOn.rules.statuses, true);
+  resolveTurn(omitted, "strike", "setup");
+  resolveTurn(explicitOn, "strike", "setup");
+  assert.ok(activeOf(omitted, "p2").statuses.some(s => s.kind === "poison"));
+  assert.deepEqual(activeOf(omitted, "p2").statuses, activeOf(explicitOn, "p2").statuses);
+  assert.equal(activeOf(omitted, "p2").hp, activeOf(explicitOn, "p2").hp);
+
+  const poisoned = activeOf(omitted, "p2");
+  const afterHit = poisoned.hp;
+  resolveTurn(omitted, "guard", "guard");
+  assert.equal(poisoned.hp, afterHit - Math.round(POISON_FRAC * poisoned.maxHp));
+
+  const off = make({ statuses: false });
+  assert.equal(off.rules.statuses, false);
+  const target = activeOf(off, "p2");
+  const before = target.hp;
+  resolveTurn(off, "strike", "setup");
+  assert.ok(target.hp < before);
+  assert.deepEqual(activeOf(off, "p1").statuses, []);
+  assert.deepEqual(target.statuses, []);
+  const afterStrike = target.hp;
+  resolveTurn(off, "guard", "guard");
+  assert.equal(target.hp, afterStrike);
+});
+
+test("preview HP matches resolveTurn for 100 deterministic examples", () => {
+  const forecasts: Action[] = ["strike", "guard", "setup"];
+  let checked = 0;
+  for (let i = 0; checked < 100; i++) {
+    const seed = 1000 + i * 17;
+    const level = [5, 12, 25, 40][i % 4]!;
+    const battle = createBattle(
+      seed,
+      "A",
+      buildTeam(seed, "preview-a", level, ["A1", "A2", "A3"], 1 + (i % 3)),
+      "B",
+      buildTeam(seed + 3, "preview-b", level, ["B1", "B2", "B3"], 1 + ((i + 1) % 3)),
+    );
+    const warmup = i % 5;
+    for (let t = 0; t < warmup && !battle.over; t++) {
+      const a = ACTIONS[(seed + t) % 3]!;
+      const d = ACTIONS[(seed + t * 2 + 1) % 3]!;
+      resolveTurn(battle, a, d);
+    }
+    if (battle.over) continue;
+    if (i % 7 === 0) battle.p2.guardStreak = 1 + (i % 4);
+    if (i % 11 === 0) battle.turn = 40;
+    const before = structuredClone(battle);
+    const myAction = forecasts[i % 3]!;
+    const seat = i % 2 === 0 ? "p1" : "p2";
+    const mine = sanitizeSide(seat === "p1" ? battle.p1 : battle.p2);
+    const theirs = sanitizeSide(seat === "p1" ? battle.p2 : battle.p1);
+    const preview = previewResponses(mine, theirs, myAction, {
+      statuses: battle.rules.statuses !== false,
+      turn: battle.turn,
+    });
+    assert.deepEqual(battle, before);
+    assert.equal(preview.length, 3);
+    assert.deepEqual(preview.map(row => row.response), forecasts);
+    for (const row of preview) {
+      const clone = structuredClone(before);
+      const outcome = seat === "p1"
+        ? resolveTurn(clone, myAction, row.response)
+        : resolveTurn(clone, row.response, myAction);
+      const myHp = seat === "p1" ? outcome.p1Hp : outcome.p2Hp;
+      const theirHp = seat === "p1" ? outcome.p2Hp : outcome.p1Hp;
+      assert.equal(row.myHp, myHp);
+      assert.equal(row.theirHp, theirHp);
+      assert.equal(row.myHp, Math.round(row.myHp));
+      assert.equal(row.theirHp, Math.round(row.theirHp));
+      assert.equal(row.damage, Math.round(row.damage));
+      assert.equal(row.counter, Math.round(row.counter));
+      assert.equal(row.incoming, Math.round(row.incoming));
+      if (row.response === "guard") {
+        assert.equal(row.guardStreak, (seat === "p1" ? before.p2 : before.p1).guardStreak);
+      }
+    }
+    const open = previewResponses(sanitizeSide(battle.p1), sanitizeSide(battle.p2), "strike", { turn: battle.turn });
+    const braced = open.find(row => row.response === "guard")!;
+    const raw = open.find(row => row.response === "setup")!;
+    assert.ok(braced.damage <= raw.damage);
+    checked++;
+  }
+  assert.equal(checked, 100);
 });

@@ -2,6 +2,8 @@
 // between web client and gameserver. Full schemas land alongside the rooms.
 
 export * from "./expedition";
+export * from "./expeditionMoves";
+export * from "./expeditionMovePricing";
 
 export const ROOM_NAMES = {
   WORLD: "world",

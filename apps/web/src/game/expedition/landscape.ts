@@ -1,7 +1,8 @@
+import { fieldStations, tileCenter } from "@wildloom/worldgen";
 import { drawExplorer, type Stride } from "./explorer";
 import { drawCreature } from "./fauna";
 import { createTerrain, SPAN, TILE, type Scenery } from "./terrain";
-import { createIllustrations, oval, random, TAU, wash } from "./woodland";
+import { createIllustrations, oval, path, random, TAU, wash } from "./woodland";
 
 type Point = { x: number; y: number };
 type Player = Point & { id: string; name: string };
@@ -10,7 +11,8 @@ type Brush = CanvasRenderingContext2D;
 type Layer =
   | { feet: number; prop: Scenery }
   | { feet: number; wild: Wild }
-  | { feet: number; player: Player; swimming: boolean; motion: Stride };
+  | { feet: number; player: Player; swimming: boolean; motion: Stride }
+  | { feet: number; station: Point };
 
 const UNITS = TILE / 16;
 const isTree = (p: Scenery) => p.kind === "tree" || p.kind === "fir";
@@ -70,6 +72,63 @@ function ripple(c: Brush, x: number, y: number, phase: number, size: number) {
   c.globalAlpha = 1;
 }
 
+function paintFieldStation(c: Brush) {
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  oval(c, "#0d2c2a55", 8, 10, 62, 16);
+  oval(c, "#c4a46a", 0, 8, 54, 14);
+  oval(c, "#d8bc82", -4, 6, 38, 9);
+
+  path(c, "M-46 6 L-40 -78 L-34 6 Z", "#6a4328", "#2c2118", 1.6);
+  path(c, "M38 8 L44 -74 L50 8 Z", "#5a3822", "#2c2118", 1.6);
+  path(c, "M-41 -76 L45 -72", "transparent", "#d9c39a", 1.4);
+
+  path(c, "M-58 -52 Q-8 -86 62 -50 L54 -34 Q-6 -62 -52 -36 Z", "#1d4f4a", "#163833", 1.5);
+  path(c, "M-60 -56 Q-6 -92 64 -54 L58 -40 Q-4 -70 -54 -40 Z", "#e2b15a", "#8a5424", 1.6);
+  path(c, "M-52 -50 Q-4 -78 54 -48", "transparent", "#f3d48a", 2.2);
+  for (let i = 0; i < 7; i++) {
+    const x = -48 + i * 16;
+    path(c, `M${x} -42 Q${x + 8} -34 ${x + 16} -42`, "#c9843a", "#8a5424", 1.1);
+  }
+  path(c, "M-54 -40 Q-50 -18 -46 4", "transparent", "#cbb892", 1.2);
+  path(c, "M56 -38 Q52 -16 48 6", "transparent", "#cbb892", 1.2);
+
+  path(c, "M-28 8 L-22 -28 L-16 8 Z", "#7a4a2a", "#2d1d14", 1.3);
+  path(c, "M-8 8 L-14 -28 L-20 8 Z", "#6a3f24", "#2d1d14", 1.3);
+  path(c, "M-36 -26 L-4 -30 L-2 -4 L-34 0 Z", "#efe2bf", "#5a3b24", 1.5);
+  path(c, "M-33 -23 L-8 -26 L-7 -8 L-32 -5 Z", "#d7ebc4");
+  path(c, "M-30 -12 Q-22 -20 -14 -14 Q-18 -8 -28 -9", "transparent", "#3d86a0", 1.6);
+  oval(c, "#c4482d", -18, -16, 1.8, 1.8);
+  path(c, "M-12 -22 L-10 -18 L-8 -22 L-10 -24 Z", "#2c5a48");
+  oval(c, "#2c5a48", -10, -20.5, 3.2, 3.2);
+  path(c, "M-10 -23.4 V-17.6 M-12.8 -20.5 H-7.2", "transparent", "#f4efe0", 0.8);
+
+  path(c, "M20 8 H42 V-8 H20 Z", "#8a5a32", "#2d1d14", 1.3);
+  path(c, "M23 1 H39", "transparent", "#c99658", 1.1);
+  path(c, "M31 -8 V-52", "transparent", "#3a2a22", 2.4);
+  path(c, "M31 -52 Q44 -52 44 -40", "transparent", "#3a2a22", 2);
+  path(c, "M38 -40 H50 L48 -22 H40 Z", "#d7a441", "#5a3a16", 1.4);
+  oval(c, "#ffe7a0", 44, -31, 5.2, 6.4);
+  oval(c, "#fff6c8", 43, -33, 2.1, 2.4);
+  path(c, "M39 -41 H49 V-38 H39 Z", "#6b4a22");
+}
+
+function stationSprite() {
+  const image = document.createElement("canvas");
+  image.width = 280;
+  image.height = 260;
+  const c = image.getContext("2d")!;
+  c.translate(140, 196);
+  paintFieldStation(c);
+  return image;
+}
+
+function lanternGlow(c: Brush, x: number, y: number, time: number) {
+  const flicker = .72 + .28 * Math.sin(time * 7.3);
+  const glow = wash(c, x, y, 28, `#ffe08a${Math.round(70 * flicker).toString(16).padStart(2, "0")}`, "#ffe08a00");
+  oval(c, glow, x, y, 28, 22);
+}
+
 function sunlight(c: Brush, left: number, top: number, w: number, h: number, time: number) {
   const spacing = 680;
   for (let i = Math.floor((left - 30) / spacing); i <= Math.floor((left + w + 30) / spacing); i++) {
@@ -112,8 +171,13 @@ export function createLandscape(seed: string) {
   const terrain = createTerrain(seed);
   const sprite = createIllustrations();
   const movement = new Map<string, Stride>();
+  const stations = fieldStations(seed).map(({ station }) => {
+    const at = tileCenter(station.x, station.y);
+    return { x: at.x * UNITS, y: at.y * UNITS };
+  });
   let shade: HTMLCanvasElement | undefined;
   let light: HTMLCanvasElement | undefined;
+  let outpost: HTMLCanvasElement | undefined;
   return function render(
     ctx: Brush, width: number, height: number, x: number, y: number, time: number,
     players: Player[], wilds: Wild[], selfId: string,
@@ -181,6 +245,11 @@ export function createLandscape(seed: string) {
         layers.push({ feet: py, prop });
       }
     }
+    outpost ??= stationSprite();
+    for (const station of stations) {
+      if (station.x < left - 160 || station.x > right + 160 || station.y < top - 180 || station.y > bottom + 80) continue;
+      layers.push({ feet: station.y + 6, station });
+    }
     for (const wild of wilds) {
       if (!visible(wild)) continue;
       layers.push({ feet: wild.y * UNITS + 22, wild });
@@ -233,6 +302,16 @@ export function createLandscape(seed: string) {
           }
         }
         ctx.drawImage(image, -image.width / 4, 12 - image.height / 2, image.width / 2, image.height / 2);
+      } else if ("station" in layer) {
+        const { station } = layer;
+        for (const actor of actors) {
+          const dx = actor.x * UNITS - station.x;
+          const dy = actor.y * UNITS - station.y + 18;
+          const distance = Math.hypot(dx, dy * 1.15);
+          ctx.globalAlpha = Math.min(ctx.globalAlpha, Math.max(.34, (distance - 52) / 28));
+        }
+        ctx.drawImage(outpost!, station.x - 140, station.y - 196);
+        lanternGlow(ctx, station.x + 44, station.y - 31, time);
       } else if ("wild" in layer) {
         const { wild } = layer;
         drawCreature(ctx, wild.element, wild.x * UNITS, wild.y * UNITS, 50, time);

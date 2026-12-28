@@ -22,6 +22,11 @@ export const WATER = "deep_ocean_trench";
 export const REACH = 39;
 export const PARTY_SIZE = 3;
 export const COLLECTION_SIZE = 30;
+/** Client idle keepalive interval. Host drops a guest after PRESENCE_TIMEOUT_MS without a message. */
+export const HEARTBEAT_MS = 5_000;
+export const PRESENCE_TIMEOUT_MS = 15_000;
+/** After disconnect or presence timeout, the host keeps guest state this long for the same key. */
+export const RESUME_GRACE_MS = 20_000;
 export type Point = { x: number; y: number };
 export type Explorer = Point & { id: string; name: string; level: number; busy: boolean };
 export type Sighting = Point & { id: string; element: Kind; name: string; level: number };
@@ -38,10 +43,14 @@ export type Journal = {
   name: string; level: number; xp: number; needed: number; roster: Companion[];
   seen: Kind[]; visited: string[];
 };
+export type StrikePreview = {
+  response: Move; myHp: number; myMaxHp: number; theirHp: number; theirMaxHp: number;
+  damage: number; counter: number; incoming: number; guarded: boolean; guardStreak: number;
+};
 export type Duel = {
   id: string; turn: number; rival: string; wild: boolean; waiting: boolean;
   mine: Companion[]; theirs: Companion[]; lines: string[]; seconds: number;
-  last: Move[]; result?: string;
+  last: Move[]; result?: string; previewMove?: Move; preview?: StrikePreview[];
 };
 export type Experiment = {
   attacker: Kind; defender: Kind; multiplier: number; reason: string;
@@ -65,4 +74,6 @@ export type Intent =
   | { t: "meet" | "challenge" | "accept"; id: string }
   | { t: "lead" | "release"; index: number }
   | { t: "act"; move: Move; id: string; turn: number }
-  | { t: "flee"; id: string };
+  | { t: "flee"; id: string }
+  | { t: "preview"; id: string; turn: number; move?: Move }
+  | { t: "heartbeat" };

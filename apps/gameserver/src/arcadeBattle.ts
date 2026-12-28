@@ -202,6 +202,12 @@ export interface SideState {
   timeBank: number;        // seconds banked from unused turn time (§4.9)
 }
 
+// Optional match rules. Omitted fields keep live defaults; statuses stay on
+// unless a caller explicitly sets statuses: false.
+export interface BattleRules {
+  statuses: boolean;
+}
+
 export interface BattleState {
   seed: number;
   seedHash: string;        // replay fingerprint, not a security guarantee
@@ -211,6 +217,7 @@ export interface BattleState {
   over: boolean;
   result: "p1" | "p2" | "draw" | null;
   actionLog: [Action, Action][]; // replay: seed + action log (§7)
+  rules: BattleRules;
 }
 
 // Everything the io gateway needs to render one resolved turn.
@@ -247,6 +254,7 @@ export const createBattle = (
   p1Team: Creature[],
   p2Name: string,
   p2Team: Creature[],
+  rules?: Partial<BattleRules>,
 ): BattleState => ({
   seed,
   seedHash: battleSeedHash(seed),
@@ -256,6 +264,7 @@ export const createBattle = (
   over: false,
   result: null,
   actionLog: [],
+  rules: { statuses: rules?.statuses !== false },
 });
 
 // --- stat snapshot (§4.4 phase 3: simultaneous resolution from one snapshot) -
@@ -272,11 +281,11 @@ export interface Snapshot {
 const hasStatus = (c: Creature, kind: StatusKind): ActiveStatus | undefined =>
   c.statuses.find((s) => s.kind === kind && s.turnsLeft > 0);
 
-export const snapshotSide = (side: SideState): Snapshot => {
+export const snapshotSide = (side: SideState, statuses = true): Snapshot => {
   const c = at(side.team, side.activeIndex);
-  const sap = hasStatus(c, "sap");
+  const sap = statuses ? hasStatus(c, "sap") : undefined;
   const sapMult = sap ? Math.max(0, 1 - SAP_STEP * sap.stacks) : 1;
-  const dazed = hasStatus(c, "daze") !== undefined;
+  const dazed = statuses && hasStatus(c, "daze") !== undefined;
   const boostMult = 1 + BOOST_STEP * side.boosts;
   // Setup boosts the creature's highest offensive stat (§4.7).
   const boostAtk = c.atk >= c.spAtk;
@@ -347,6 +356,7 @@ export const resolveStrike = (
   defSide: SideState,
   defAction: Action,
   defSnap: Snapshot,
+  statuses = true,
 ): StrikeResolution => {
   const lines: string[] = [];
   const c = att.creature;
@@ -364,7 +374,7 @@ export const resolveStrike = (
   const cover = matches ? 1 : d.guardType === "ward" ? 0.6 : 0.7;
   // Seal can force a Strike user to brace. Treat that brace as fatigued
   // instead of handing out a free full-strength counter to the sealed side.
-  const fatigued = defSide.guardStreak + (hasStatus(d, "seal") ? 1 : 0);
+  const fatigued = defSide.guardStreak + (statuses && hasStatus(d, "seal") ? 1 : 0);
   const G = guarded ? maxHpFor(d.level) * (GUARD_VALUE / 100) * defense * cover
     * (1 - GUARD_DECAY) ** fatigued * (defSnap.dazed ? DAZE_MULT : 1) : 0;
   // The same damping applies to leakage as to unguarded hits. A weak guard
@@ -381,8 +391,8 @@ export const resolveStrike = (
   const R = statusResistance(kind, d.element) ? STATUS_R : 0;
   const W = guarded && d.guardType === "ward" ? WARD_W : 0;
   const connects = Math.round(damage) > 0;
-  const statusLand = connects && (kind === "mend" || STATUS_S / (STATUS_S + R + W) >= STATUS_LAND);
-  if (connects && !statusLand) lines.push(`${d.name}'s ${W ? "ward" : "element"} resists ${kind}.`);
+  const statusLand = statuses && connects && (kind === "mend" || STATUS_S / (STATUS_S + R + W) >= STATUS_LAND);
+  if (statuses && connects && !statusLand) lines.push(`${d.name}'s ${W ? "ward" : "element"} resists ${kind}.`);
   return { channel, A, damage, counter, guarded, statusLand, lines };
 };
 
@@ -420,7 +430,7 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
       lines.push(`${side.name} has no replacement; defaults to guard.`);
       act = "guard";
     }
-    if (hasStatus(c, "seal") && act === side.lastAction) {
+    if (battle.rules?.statuses !== false && hasStatus(c, "seal") && act === side.lastAction) {
       const fallback = act === "guard" ? "setup" : "guard";
       lines.push(`${c.name}: seal locks ${act}; uses ${fallback} instead.`);
       act = fallback;
@@ -431,12 +441,13 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
     }
     return act;
   };
+  const statuses = battle.rules?.statuses !== false;
   const act1 = prepare(battle.p1, a1In);
   const act2 = prepare(battle.p2, a2In);
-  const snap1 = snapshotSide(battle.p1);
-  const snap2 = snapshotSide(battle.p2);
-  const hit1 = act1 === "strike" ? resolveStrike(snap1, battle.p2, act2, snap2) : null;
-  const hit2 = act2 === "strike" ? resolveStrike(snap2, battle.p1, act1, snap1) : null;
+  const snap1 = snapshotSide(battle.p1, statuses);
+  const snap2 = snapshotSide(battle.p2, statuses);
+  const hit1 = act1 === "strike" ? resolveStrike(snap1, battle.p2, act2, snap2, statuses) : null;
+  const hit2 = act2 === "strike" ? resolveStrike(snap2, battle.p1, act1, snap1, statuses) : null;
   const taken = new Map<Creature, number>();
 
   const hurt = (c: Creature, amount: number, source: string): void => {
@@ -470,19 +481,23 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
         lines.push(`${c.name} sets up — boost stage ${side.boosts}!`);
       }
     }
-    const poison = hasStatus(c, "poison");
-    const mend = hasStatus(c, "mend");
-    if (poison) hurt(c, POISON_FRAC * c.maxHp * (poison.stacks === 2 ? 1.5 : 1), "poison");
-    if (overtime) hurt(c, overtime * c.maxHp, "overtime");
-    if (mend && c.hp > 0 && !overtime) {
-      const heal = Math.min(c.maxHp - c.hp, Math.round(MEND_FRAC * c.maxHp * (mend.stacks === 2 ? 1.5 : 1)));
-      c.hp += heal;
-      if (heal) lines.push(`${c.name} mends ${heal} HP.`);
+    if (statuses) {
+      const poison = hasStatus(c, "poison");
+      const mend = hasStatus(c, "mend");
+      if (poison) hurt(c, POISON_FRAC * c.maxHp * (poison.stacks === 2 ? 1.5 : 1), "poison");
+      if (overtime) hurt(c, overtime * c.maxHp, "overtime");
+      if (mend && c.hp > 0 && !overtime) {
+        const heal = Math.min(c.maxHp - c.hp, Math.round(MEND_FRAC * c.maxHp * (mend.stacks === 2 ? 1.5 : 1)));
+        c.hp += heal;
+        if (heal) lines.push(`${c.name} mends ${heal} HP.`);
+      }
+      for (const s of c.statuses) s.turnsLeft--;
+      c.statuses = c.statuses.filter(s => s.turnsLeft > 0);
+      if (own?.statusLand && c.statusFamily === "mend" && !overtime) applyStatus(c, "mend", lines);
+      if (incoming?.statusLand && foe.statusFamily !== "mend") applyStatus(c, foe.statusFamily, lines);
+    } else if (overtime) {
+      hurt(c, overtime * c.maxHp, "overtime");
     }
-    for (const s of c.statuses) s.turnsLeft--;
-    c.statuses = c.statuses.filter(s => s.turnsLeft > 0);
-    if (own?.statusLand && c.statusFamily === "mend" && !overtime) applyStatus(c, "mend", lines);
-    if (incoming?.statusLand && foe.statusFamily !== "mend") applyStatus(c, foe.statusFamily, lines);
   };
   if (overtime) lines.push("Overtime: rising arena damage, no healing.");
   finish(battle.p1, act1, hit1, hit2, snap2.creature);
@@ -594,6 +609,128 @@ export const previewOf = (side: SideState): Record<string, unknown>[] =>
     guardStreak: i === side.activeIndex ? side.guardStreak : 0,
     active: i === side.activeIndex,
   }));
+
+// Public combat fields only. Pending locks live on the guest, never here.
+export const sanitizeSide = (side: SideState): SideState => ({
+  name: side.name,
+  team: side.team.map((c) => ({
+    name: c.name,
+    element: c.element,
+    level: c.level,
+    hp: c.hp,
+    maxHp: c.maxHp,
+    atk: c.atk,
+    def: c.def,
+    spAtk: c.spAtk,
+    spDef: c.spDef,
+    talents: { ...c.talents },
+    guardType: c.guardType,
+    statusFamily: c.statusFamily,
+    statuses: c.statuses.map((s) => ({ ...s })),
+  })),
+  activeIndex: side.activeIndex,
+  boosts: side.boosts,
+  guardStreak: side.guardStreak,
+  lastAction: side.lastAction,
+  timeBank: side.timeBank,
+});
+
+export const PREVIEW_RESPONSES: Action[] = ["strike", "guard", "setup"];
+
+export interface StrikeForecast {
+  response: Action;
+  myHp: number;
+  myMaxHp: number;
+  theirHp: number;
+  theirMaxHp: number;
+  damage: number;
+  counter: number;
+  incoming: number;
+  guarded: boolean;
+  guardStreak: number;
+}
+
+const livingReplacement = (side: SideState): boolean => {
+  for (let i = 1; i < side.team.length; i++) {
+    if (at(side.team, (side.activeIndex + i) % side.team.length).hp > 0) return true;
+  }
+  return false;
+};
+
+const rotateActive = (side: SideState): void => {
+  for (let i = 1; i < side.team.length; i++) {
+    const idx = (side.activeIndex + i) % side.team.length;
+    if (at(side.team, idx).hp > 0) {
+      side.activeIndex = idx;
+      side.boosts = 0;
+      side.guardStreak = 0;
+      side.lastAction = null;
+      return;
+    }
+  }
+};
+
+// Same fallbacks as resolveTurn, applied only to a sanitized clone.
+const preparePreview = (side: SideState, act: Action, statuses: boolean): Action => {
+  const c = at(side.team, side.activeIndex);
+  if (act === "switch" && !livingReplacement(side)) act = "guard";
+  if (statuses && hasStatus(c, "seal") && act === side.lastAction) act = act === "guard" ? "setup" : "guard";
+  if (act === "switch") rotateActive(side);
+  return act;
+};
+
+const battleFromPublic = (
+  mine: SideState,
+  theirs: SideState,
+  statuses: boolean,
+  turn: number,
+): BattleState => {
+  const battle = createBattle(0, mine.name, mine.team, theirs.name, theirs.team, { statuses });
+  battle.turn = turn;
+  battle.p1 = mine;
+  battle.p2 = theirs;
+  return battle;
+};
+
+// Read-only strike forecast from sanitized public snapshots. Hypothetical
+// rival responses only; never consults a pending lock.
+export const previewResponses = (
+  mine: SideState,
+  theirs: SideState,
+  myAction: Action,
+  options: { statuses?: boolean; turn?: number } = {},
+): StrikeForecast[] => {
+  const statuses = options.statuses !== false;
+  const turn = options.turn ?? 0;
+  return PREVIEW_RESPONSES.map((response) => {
+    const planMine = sanitizeSide(mine);
+    const planTheirs = sanitizeSide(theirs);
+    const guardStreak = planTheirs.guardStreak;
+    const act1 = preparePreview(planMine, myAction, statuses);
+    const act2 = preparePreview(planTheirs, response, statuses);
+    const snap1 = snapshotSide(planMine, statuses);
+    const snap2 = snapshotSide(planTheirs, statuses);
+    const hit = act1 === "strike" ? resolveStrike(snap1, planTheirs, act2, snap2, statuses) : null;
+    const incoming = act2 === "strike" ? resolveStrike(snap2, planMine, act1, snap1, statuses) : null;
+    const resolved = resolveTurn(
+      battleFromPublic(sanitizeSide(mine), sanitizeSide(theirs), statuses, turn),
+      myAction,
+      response,
+    );
+    return {
+      response,
+      myHp: resolved.p1Hp,
+      myMaxHp: resolved.p1MaxHp,
+      theirHp: resolved.p2Hp,
+      theirMaxHp: resolved.p2MaxHp,
+      damage: hit ? Math.round(hit.damage) : 0,
+      counter: hit ? Math.round(hit.counter) : 0,
+      incoming: incoming ? Math.round(incoming.damage) : 0,
+      guarded: act2 === "guard",
+      guardStreak,
+    };
+  });
+};
 
 // Human-readable summary of a side's state, for debug logging (§7 replays).
 export const describeBattle = (battle: BattleState): string =>

@@ -6,7 +6,9 @@ import {
   type Companion, type Duel, type Experiment, type Intent, type Journal, type Kind, type Move, type Point,
 } from "@wildloom/protocol";
 import { endpoint, useExpedition } from "./connection";
+import { DamageCalc } from "./DamageCalc";
 import { FieldLab } from "./FieldLab";
+import { JournalMap, tileKey, worldToTile } from "./JournalMap";
 import { Landscape, Portrait, Valley } from "./scenery";
 import "./expedition.css";
 
@@ -96,13 +98,17 @@ function Starter({ options, send }: { options: Companion[]; send: Send }) {
   </section>;
 }
 
-function FieldGuide({ data, biome, send, close, example }: { data: Journal; biome: string; send: Send; close: () => void; example?: Experiment }) {
+function FieldGuide({ data, biome, send, close, example, seed, x, y, explored }: {
+  data: Journal; biome: string; send: Send; close: () => void; example?: Experiment;
+  seed: string; x: number; y: number; explored: ReadonlySet<string>;
+}) {
   const [release, setRelease] = useState<number>();
   return <Modal label="Field journal" close={close}>
     <h2>Field journal</h2>
     <p>{data.seen.length} of {Object.keys(species).length} spirits met · {data.visited.length} of {Object.keys(habitats).length} habitats explored</p>
     <h3>{habitats[biome]?.name}</h3><p>{habitats[biome]?.note}</p>
     <p>Local spirits: {habitats[biome]?.kinds.map(k => species[k]).join(", ")}.</p>
+    <JournalMap seed={seed} x={x} y={y} explored={explored}/>
     <FieldLab send={send} example={example}/>
     <h3>Collection · {data.roster.length}/{COLLECTION_SIZE}</h3>
     <p>Your first {PARTY_SIZE} travel into battle. Choose a new lead to move it to the front.</p>
@@ -167,6 +173,7 @@ function Battle({ duel, send, close }: { duel: Duel; send: Send; close: () => vo
           {team.map((u,i) => <div key={i}>{u.name} · {u.hp}/{u.maxHp} HP · {u.channel} · {u.statusFamily}</div>)}
         </div>)}
       </details>
+      {!duel.result && <DamageCalc duel={duel} send={send}/>}
       {duel.result ? <><h3>{duel.result}</h3><button className="primary" onClick={close}>Back to the wilds</button></> : <>
         {duel.waiting && <p>Move locked. Waiting for your rival…</p>}
         <div className="moves">{(Object.keys(moves) as Move[]).map(move =>
@@ -184,8 +191,21 @@ export default function Expedition() {
   const [server, setServer] = useState(false);
   const [guide, setGuide] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [trail, setTrail] = useState<{ seed: string; cells: Set<string> }>({ seed: "", cells: new Set() });
   const me = frame?.players.find(p => p.id === ready?.id);
-  const playing = !!(me && frame && ready && journal?.roster.length);
+  useEffect(() => {
+    if (!ready?.seed || !me) return;
+    const id = tileKey(worldToTile(me.x, me.y));
+    setTrail(prev => {
+      if (prev.seed !== ready.seed) return { seed: ready.seed, cells: new Set([id]) };
+      if (prev.cells.has(id)) return prev;
+      const cells = new Set(prev.cells);
+      cells.add(id);
+      return { seed: prev.seed, cells };
+    });
+  }, [ready?.seed, me?.x, me?.y]);
+  const playing = !!(me && frame && ready && journal?.roster?.length);
+  const choosing = !!(ready?.options?.length && !journal?.roster?.length);
   const near = me && scene.current.wilds.filter(w => distance(me,w) <= REACH && (w.element === "Tide") === (frame?.biome === WATER))
     .sort((a,b) => distance(me,a) - distance(me,b))[0];
   const rival = me && frame?.players.find(p => p.id !== me.id && !p.busy && distance(me,p) <= 96);
@@ -213,7 +233,7 @@ export default function Expedition() {
         <button className="dark server" onClick={() => setServer(true)}><i/>{ready?.host || "Server"}{playing && ` · ${frame.players.length}`} <span>⌄</span></button>
       </div>
     </header>
-    {!playing && !hosts && (ready?.options.length && !journal?.roster.length ? <Starter options={ready.options} send={send}/> :
+    {!playing && !hosts && (choosing ? <Starter options={ready!.options} send={send}/> :
       <div className="loading" role="status">Joining the wilds…</div>)}
     {playing && <>
       <div className="controls">
@@ -229,7 +249,7 @@ export default function Expedition() {
       {invite && !duel && <div className="invite dark">{invite.name} wants to duel.
         <button onClick={() => { send({ t: "accept", id: invite.from }); setInvite(undefined); }}>Accept</button>
         <button onClick={() => setInvite(undefined)}>Decline</button></div>}
-      {guide && !duel && <FieldGuide data={journal} biome={frame.biome} close={() => setGuide(false)} send={send} example={example}/>}
+      {guide && !duel && <FieldGuide data={journal} biome={frame.biome} close={() => setGuide(false)} send={send} example={example} seed={ready.seed} x={me.x} y={me.y} explored={trail.seed === ready.seed ? trail.cells : new Set()}/>}
       {duel && <Battle key={duel.id} duel={duel} send={send} close={() => setDuel(undefined)}/>}
     </>}
     {hosts && <Modal label="Join server" close={error ? undefined : closeServer}>

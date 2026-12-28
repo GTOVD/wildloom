@@ -3,8 +3,9 @@
 `apps/gameserver/src/arcadeBattle.ts` owns team rolls, previews, strike plans,
 turn resolution and the AI. `src/arcadePhysics.ts` owns the chart and material
 proxies, and calls `pulseArea` from `@wildloom/combat`. The journal field lab
-asks the host for those same values. These are the calculations called by
-`resolveTurn`, not a separate simulator. The arcade rules use two kernels from
+asks the host for those same values. The battle calculator asks the host for
+a read-only `resolveStrike` forecast from sanitized public snapshots. These
+are the calculations called by `resolveTurn`, not a separate simulator. The arcade rules use two kernels from
 `@wildloom/combat`, not its full move resolver or its separate affinity chart.
 
 ## Reproduce
@@ -135,6 +136,14 @@ half and counting both seats, AI self-play scores ranged from 44.94% (Bloom)
 to 56.07% (Stone). Always requesting Strike changed that range to 45.45%
 (Frost) to 58.79% (Volt). A symmetric chart does not remove status, material,
 rounding or policy effects.
+
+B01 repeats those level-5 1v1 seeds with statuses disabled through
+`createBattle(..., { statuses: false })`. Production callers omit that option
+and still apply statuses. With statuses off, always-strike Volt falls from
+58.79% to 51.00% and AI Stone from 56.07% to 51.78%. Bloom stays below 50%
+(AI 44.94% to 48.38%), so sap is only part of that gap. Residual spread
+remains, for example always-strike Ferro 54.36% and Zephyr 45.20%. No
+coefficients were retuned.
 
 For 2,000 level-5 random 3v3 teams per policy, median turns / draw rate /
 overtime rate were `13 / 13.90% / 0%` for Strike requests,

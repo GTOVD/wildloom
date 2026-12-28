@@ -1,0 +1,23 @@
+import type { Companion, ExpeditionEvent, Journal } from "@wildloom/protocol";
+
+export type Ready = Extract<ExpeditionEvent, { t: "ready" }>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+function decodeJournal(value: unknown): Journal | undefined {
+  if (!isRecord(value) || typeof value.name !== "string" || typeof value.level !== "number" ||
+    typeof value.xp !== "number" || typeof value.needed !== "number" ||
+    !Array.isArray(value.roster) || !Array.isArray(value.seen) || !Array.isArray(value.visited)) return;
+  return value as Journal;
+}
+
+/** Accept a host `ready` event only when the join payload is complete. */
+export function decodeReady(value: unknown): Ready | undefined {
+  if (!isRecord(value) || value.t !== "ready") return;
+  if (typeof value.id !== "string" || typeof value.seed !== "string" || typeof value.host !== "string") return;
+  const journal = decodeJournal(value.journal);
+  if (!journal || !Array.isArray(value.options)) return;
+  if (!value.options.length && !journal.roster.length) return;
+  return { t: "ready", id: value.id, seed: value.seed, host: value.host, journal, options: value.options as Companion[] };
+}

@@ -77,6 +77,34 @@
 .expedition .lab select { display: block; background: white; width: 100%; border-radius: 8px; padding: 9px; margin-top: 4px; }
 .expedition .lab input[type=range] { padding: 6px 0; accent-color: #17664e; }
 .expedition .lab svg { margin: 8px auto; }
+.expedition .journal-map { margin: 12px 0 8px; min-width: 0; }
+.expedition .journal-map h3 { margin-top: 8px; }
+.expedition .journal-map .compass { margin: 0; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+.expedition .journal-map .grid {
+  display: grid; width: min(100%, 280px); max-width: 100%; margin: 4px auto 8px;
+  gap: 1px; background: #b7b09c; border: 1px solid #8a8474; border-radius: 8px; overflow: hidden;
+}
+.expedition .journal-map .cell { position: relative; min-width: 0; min-height: 0; background: #d5e2b8; }
+.expedition .journal-map .cell.land { background: #d5e2b8; }
+.expedition .journal-map .cell.water { background: #7eb4cc; }
+.expedition .journal-map .cell.explored.land { background: #8fbf6a; }
+.expedition .journal-map .cell.explored.water { background: #3d86a8; }
+.expedition .journal-map .cell.here { outline: 2px solid #fff9e9; outline-offset: -2px; z-index: 1; }
+.expedition .journal-map .cell i { position: absolute; inset: 22%; display: block; }
+.expedition .journal-map .cell .you { border-radius: 50%; background: #e4c467; box-shadow: 0 0 0 1px #5a3a16; }
+.expedition .journal-map .cell .mark { inset: 18%; background: #c4482d; border-radius: 2px; box-shadow: 0 0 0 1px #5a2418; }
+.expedition .journal-map .cell.here .mark { inset: 8% 8% auto auto; width: 38%; height: 38%; }
+.expedition .journal-map .cell.station-edge .mark { background: #e2b15a; }
+.expedition .journal-map .coords, .expedition .journal-map .legend { margin: 4px auto; text-align: center; overflow-wrap: anywhere; }
+.expedition .journal-map .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; font-size: 12px; }
+.expedition .journal-map .legend span { display: inline-flex; align-items: center; gap: 5px; }
+.expedition .journal-map .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.expedition .journal-map .swatch.land { background: #d5e2b8; border: 1px solid #8a8474; }
+.expedition .journal-map .swatch.water { background: #7eb4cc; }
+.expedition .journal-map .swatch.explored { background: #8fbf6a; }
+.expedition .journal-map .swatch.you { background: #e4c467; border-radius: 50%; }
+.expedition .journal-map .swatch.station { background: #c4482d; }
+.expedition .journal-map small { text-align: center; }
 .expedition .modal a, .expedition .flee, .expedition .release { text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
 .expedition .primary { display: block; width: 100%; margin: 16px 0 8px; }
 .expedition h3 { font-size: 23px; margin: 18px 0 6px; }
@@ -131,6 +159,7 @@
   .expedition .location { padding: 6px 10px; }
   .expedition .location canvas, .expedition kbd { display: none; }
   .expedition .modal, .expedition .modal:has(.battle) { padding: 20px 12px; }
+  .expedition .journal-map .grid { width: 100%; }
   .expedition .fighter { padding: 7px 4px; }
   .expedition .fighter h3 { font-size: 19px; }
   .expedition .fighter p, .expedition .fighter .details { font-size: 13px; }

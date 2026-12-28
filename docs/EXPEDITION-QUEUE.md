@@ -17,8 +17,8 @@ all 2,000+ lines of V2 or regenerate the whole game to do a small change.
 > ID, files, commands/results and unresolved risks. If blocked, leave the
 > checkbox open and point to the failing assertion or missing decision.
 
-**Start next:** A02 for the most important engineering gap, B01 for balance,
-C01 for the most visible world improvement, D03 for the educational loop.
+**Start next:** A05 for the most important engineering gap, B04 for balance,
+C03 for the most visible world improvement, D05 for the educational loop.
 Pick **one**. Within a section work top to bottom unless marked independent.
 Dependencies between sections are explicit. New filenames below are proposals.
 Keep changes behind a format or feature switch when rules are unsettled.
@@ -60,28 +60,40 @@ Keep changes behind a format or feature switch when rules are unsettled.
   Defense changes exposure independently of the endpoint.
 - [x] D02 Chart explorer. The same lab reads live `matchup` reasons for
   every element pair and labels the reverse direction.
+- [x] A02 Failure states. Join errors name unreachable host, unreadable
+  reply, incomplete ready, older binary host and duplicate tab. Connect
+  stays available. `ready.ts` decodes the initial payload.
+- [x] A06 Save schema. `save.ts` writes version 1, migrates unversioned
+  Expedition files, and rejects a future version without rewriting it.
+- [x] B01 Separate chart and effects. `balance.mts` compares statuses on
+  vs `{ statuses: false }`. Live defaults stay on. Volt/Stone leads shrink
+  without statuses; Bloom stays below 50%.
+- [x] C01 Landmarks. Each camp seeds a dry field station. Host and client
+  share worldgen coordinates. Landscape draws canopy, map board and lantern.
+- [x] E09 Move schema. `expeditionMoves.ts` drafts physical slam, pulse
+  blast and brace with stable IDs. Live battles still use the four actions.
+- [x] A03 Presence keepalive. Clients heartbeat every 5s. Silent guests
+  time out after 15s and release the key. Heartbeats are not movement.
+- [x] B02 Matchup report. `balance-matchups.ts` writes a 10×10 JSON report
+  from B01 seeds. Seat-swap scores sum to 1. Generated JSON stays untracked.
+- [x] D03 Damage calculator. Battle modal forecasts three hypothetical
+  rival responses from public snapshots. Preview HP matched 100 examples.
+- [x] E10 Pricing. `expeditionMovePricing.ts` prices drafts from expected
+  HP swing. Loadouts are still not live.
+- [x] A04 Resume transport. Disconnect parks the guest for 20s. Same key
+  restores id, position and roster. Stale close events are ignored.
+- [x] B03 Uncertainty. Paired 95% bootstrap intervals by seed. Constant
+  score is zero-width. Seeds 128–255 stay reserved.
+- [x] C02 Navigation. Journal map is north-up and local: explored cells,
+  player, water, nearest station. Tiles use floor(world px / 16).
+- [x] D04 Wetness research. Isolated `wetness.ts` relaxes toward humidity
+  with τ = 8 turns. Live battles unchanged.
 
 ## A · Make a friend's hosted game dependable
 
-- [ ] **A02 Failure states.** `W/connection.ts`, `W/Expedition.tsx`. Test
-  unavailable host, malformed ready, old binary endpoint and duplicate guest.
-  Each must yield a specific recoverable message; no indefinite loading.
-  Add a lightweight runtime decoder for the initial payload. Web.
-- [ ] **A03 Presence keepalive.** `S/expedition.ts`, `W/connection.ts`, P.
-  Add idle heartbeat + stale-peer cleanup; use a controlled clock to show
-  that silent tabs time out, a healthy idle peer stays, and the host releases
-  stale guest ownership. Never treat a heartbeat as movement. Host + Web.
-- [ ] **A04 Resume transport.** After A03, keep disconnected guest state
-  for 20 seconds under its private key, replace only the old transport.
-  No duplicate players, no double XP, same position. Fall back to camp after
-  expiry. Test stale close events. Host.
 - [ ] **A05 Resume combat.** After A04, suspend the deadline once per match
   during grace. Restore the exact turn, pending flag and remaining clock to
   each seat; on expiry use explicit cancellation for friendlies. Host + Web.
-- [ ] **A06 Save schema.** Extract `S/save.ts` from `S/expedition.ts`; add
-  `version:1` and a pure migration from unversioned Expedition saves.
-  Round-trip a starter and a 30-member roster. Reject future versions without
-  overwriting them. Do not import classic saves by display name. Host.
 - [ ] **A07 Durable acknowledgement.** After A06, stage changes as copies,
   write atomically, then publish rewards. On a failed write keep old state
   and show Retry; replaying the same reward must not grant twice. Simulate
@@ -98,18 +110,6 @@ Keep changes behind a format or feature switch when rules are unsettled.
 
 ## B · Balance before adding more power
 
-- [ ] **B01 Separate chart and effects.** `apps/gameserver/balance.mts`.
-  Keep the existing baseline. Add a seeded comparison where statuses alone
-  are disabled via an explicit rules option, then compare per-element scores
-  with identical teams and actions. Verify no production default changes.
-  Host + Sim. Investigate Stone/Bloom and Volt first.
-- [ ] **B02 Matchup report.** Reuse B01 seeds. Emit a machine-readable 10×10
-  results file with counts, scores and draws for each policy. Assert diagonal
-  symmetry after seat swaps and both sides sum to one. Do not commit raw
-  battle logs. Sim.
-- [ ] **B03 Uncertainty.** Add paired bootstrap intervals by seed, keeping
-  both seats and their mirrored match together. A constant-score fixture must
-  have a zero-width interval. Reserve a second, untouched seed range. Sim.
 - [ ] **B04 Counter registry.** `S/counters.ts`, `test-battle.mts`. Declare
   how to answer each action and status, including timing and price in turns.
   Fail if an effect lacks a reachable answer or cites a nonexistent action.
@@ -137,13 +137,6 @@ Keep changes behind a format or feature switch when rules are unsettled.
 
 ## C · Make travel worth doing
 
-- [ ] **C01 Landmarks.** `G/landmarks.ts`, `W/landscape.ts`. Seed a distinctive
-  field station near each camp. Share coordinates with `S/ecology.ts`; never
-  place on water. Draw an original canopy, map board and lantern, obscuring
-  neither the player nor controls. Map + Web.
-- [ ] **C02 Navigation.** After C01, add a small north-up journal map showing
-  explored cells, player, water and nearest station. Share tile coordinates;
-  avoid world-wide data dumps. Verify across zero and on narrow screens. Web.
 - [ ] **C03 Discovery persistence.** After A06/C02, store compact region
   exploration in bounded pages. Reopening the same seed restores fog;
   a different seed must not inherit old geography. Host + Web.
@@ -185,14 +178,6 @@ Keep changes behind a format or feature switch when rules are unsettled.
 
 ## D · Learn a physical principle through play
 
-- [ ] **D03 Damage calculator.** Build a read-only `resolveStrike` preview
-  from sanitized public snapshots for three hypothetical responses. Include
-  guards, streak and rounding. Never reveal the opponent's pending choice.
-  Compare preview with actual HP for 100 deterministic examples. Host + Web.
-- [ ] **D04 Wetness research.** Review V2 §§14, 21, 24 and
-  `packages/combat/src/layer3_accumulators.ts`. Prototype one bounded
-  state: wetness relaxes toward ambient with a stated time constant.
-  Verify half-life and nonnegative range independently. No live changes.
 - [ ] **D05 Wetness experiment.** After D04/B08, add an opt-in lab format:
   ion-rich water changes electrical transfer; drying costs an action.
   Include a falsifiable prediction, mechanism, exception and counter.
@@ -234,14 +219,6 @@ Keep changes behind a format or feature switch when rules are unsettled.
 - [ ] **E08 Training UI.** After E07, preview before/after, remaining points,
   caps and a reversible reset. Host rejects negative balances and stale
   edits. Initial respec free until currency exists. Host + Web.
-- [ ] **E09 Move schema.** Compare V2 §§8–10 with existing composer and
-  `packages/types/src/moves.ts`. Draft one versioned template for a physical
-  attack, one pulse and one guard. Do not wire all V2 frames at once.
-  Round-trip stable IDs and reject unknown fields. Host.
-- [ ] **E10 Pricing.** After E09, compute budget from expected HP swing,
-  convex extreme costs, bounded drawback refunds and synergy penalties.
-  Test that splitting components never creates free power or net refunds.
-  Document units, example legal build and one rejection. Host + Sim.
 - [ ] **E11 Loadout.** After E10, equip up to eight priced moves per creature.
   Require a legal default when Seal acts. Preserve current simple controls
   as a beginner preset. Server recomputes costs; never trust client totals.
@@ -345,3 +322,17 @@ battle math, field lab | 18 host tests including real sockets + 30 shared
 tests; desktop/phone guest smoke; level-5 mean neutral hit 29.64% | AI
 element scores 44.94–56.07%; restart any gameserver started before
 `/expedition`; no ranked deployment | A02 or B01
+2026-12-28 | A02, A06, B01, C01, E09 | join decoder, save v1, status-off
+sim, camp stations, move templates | 25 host tests + 35 shared tests;
+web/host/protocol/worldgen typecheck | statuses-off Ferro/Zephyr still
+spread; E10/E11 not live; restart host after pull | A03 or B02
+2026-12-28 | D03 | protocol, arcadeBattle preview helper, expedition host,
+DamageCalc battle UI, host tests | 33 host tests; 100 preview HP matches;
+web/host/protocol typecheck; battle calculator smoke | restart host after
+pull; preview rides on `duel` | D04
+2026-12-28 | A03, B02, D03, E10 | heartbeat, matchup JSON, damage calc,
+move prices | 33 host tests + 35 shared tests; typecheck | background tabs
+may miss 5s heartbeats; E11 loadouts not live; restart host after pull | A04 or B03
+2026-12-28 | A04, B03, C02, D04 | 20s resume, bootstrap intervals, journal
+map, wetness prototype | host/shared tests + typecheck | combat resume still
+A05; explored trail is session-only; restart host after pull | A05 or B04
