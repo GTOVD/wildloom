@@ -1,0 +1,138 @@
+.expedition {
+  --pine: #123f35;
+  --cream: #fff9e9;
+  --serif: Georgia, Cambria, serif;
+  position: relative;
+  isolation: isolate;
+  color: #163c32;
+  color-scheme: light;
+  background: #4e8a72;
+  min-height: 100dvh;
+  font: 16px/1.4 "Trebuchet MS", system-ui, sans-serif;
+}
+.expedition.playing { height: 100dvh; overflow: hidden; user-select: none; }
+.expedition .world, .expedition .valley { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; touch-action: none; outline: none; }
+.expedition header, .expedition .row, .expedition .brand, .expedition .dark, .expedition .gold, .expedition .tag { display: flex; align-items: center; gap: 10px; }
+.expedition header { justify-content: space-between; padding: 22px 3.5vw 0; }
+.expedition.playing header { padding: 18px; align-items: start; pointer-events: none; }
+.expedition header button { pointer-events: auto; }
+.expedition .brand { font: bold 34px/1 var(--serif); letter-spacing: -1.6px; color: var(--pine); background: #fff9e9ee; border-radius: 40px; padding: 4px 20px 4px 10px; }
+.expedition button, .expedition a { transition: transform .2s, background .2s, box-shadow .2s; }
+.expedition button:focus-visible, .expedition a:focus-visible, .expedition input:focus-visible { outline: 3px solid #efa42a; outline-offset: 3px; }
+.expedition button:disabled { opacity: .6; cursor: default; }
+.expedition button:not(:disabled):active { transform: scale(.97); }
+.expedition .dark, .expedition .gold, .expedition .primary, .expedition .pick, .expedition .moves button {
+  background: #10372ff2; color: var(--cream); padding: 12px 20px; border-radius: 30px;
+  border: 1px solid #fff4bf5e; box-shadow: 0 4px 15px #07362d29;
+  font-size: 15px; font-weight: 600; justify-content: center;
+}
+.expedition .dark:hover:not(:disabled), .expedition .primary:hover, .expedition .moves button:hover:not(:disabled) { background: #236353; }
+.expedition .server i { width: 8px; height: 8px; border-radius: 50%; background: #a6ec84; box-shadow: 0 0 8px #98ee9b88; }
+.expedition .server span { font-size: 18px; line-height: 1; margin: -5px 0 0 5px; }
+.expedition .starter { margin: auto; padding: clamp(14px, 4vh, 60px) 24px 32px; text-align: center; max-width: 1040px; }
+.expedition h1, .expedition h2, .expedition h3, .expedition .choice strong { font: bold 30px/1.1 var(--serif); letter-spacing: -.04em; }
+.expedition h1 { font-size: clamp(40px, 4.7vw, 74px); color: #103d34; text-shadow: 0 3px 15px #fffde9; }
+.expedition .starter>p { margin: 12px auto clamp(18px, 4vh, 44px); font-size: clamp(16px,1.3vw,20px); text-wrap: balance; }
+.expedition .choices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: clamp(14px,2vw,28px); }
+.expedition .paper { background: var(--cream); border-radius: 26px; box-shadow: 0 16px 36px #133f3338, 0 2px 4px #1f483630; }
+.expedition .choice { overflow: hidden; padding: 5px; border: 1px solid #fffdf4; }
+.expedition .choice:hover:not(:disabled), .expedition .choice:focus-visible { transform: translateY(-7px); box-shadow: 0 20px 38px #123d3460, 0 0 0 3px #ffdc82; }
+.expedition .habitat {
+  background: radial-gradient(ellipse at 50% 100%, #fff6cb 8%, transparent 65%), linear-gradient(160deg, #ffffff88, transparent 55%), var(--wash);
+  height: clamp(160px, 25vh, 242px); position: relative; display: flex; align-items: center; justify-content: center; padding-top: 15px;
+  border-radius: 21px 21px 55% 55% / 21px 21px 16% 16%; overflow: hidden; isolation: isolate;
+}
+.expedition .habitat::before, .expedition .habitat::after { content: ""; position: absolute; bottom: -32%; width: 125%; height: 65%; z-index: -1; border-radius: 50%; background: var(--accent); opacity: .17; transform: rotate(16deg) translateX(-20%); }
+.expedition .habitat::after { transform: rotate(-15deg) translateX(18%); opacity: .2; }
+.expedition canvas:not(.world) { display: block; max-width: 96%; object-fit: contain; margin: 0 auto; }
+.expedition .habitat canvas { height: 99%; }
+.expedition .tag, .expedition .level { position: absolute; top: 10px; font-size: 13px; font-weight: bold; }
+.expedition .tag { left: 10px; background: var(--accent); color: white; padding: 4px 12px; border-radius: 30px; }
+.expedition .level { top: 14px; right: 14px; color: #153a30; }
+.expedition .card-body { display: block; padding: 12px clamp(10px,1.4vw,24px) 14px; }
+.expedition .trait { color: var(--accent); display: block; font-weight: 600; text-transform: capitalize; font-size: 14px; margin: 4px 0 13px; }
+.expedition .stats { display: grid; gap: 5px; font-size: 14px; }
+.expedition .stats>span { display: grid; grid-template-columns: 78px 1fr 24px; gap: 6px; align-items: center; text-align: left; }
+.expedition .stats b { text-align: right; font-variant-numeric: tabular-nums; }
+.expedition .meter { display: block; height: 7px; background: #ede6d4; border-radius: 20px; overflow: hidden; }
+.expedition .meter i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .35s; }
+.expedition .pick { display: flex; gap: 10px; margin-top: 17px; background: var(--accent); padding: 11px 4px; }
+.expedition .roll { margin: clamp(20px,4vh,42px) auto 0; border-color: #fff5c5a1; padding: 13px 26px; }
+.expedition .loading { text-align: center; font: bold 32px var(--serif); margin: 20vh auto; }
+.expedition .modal::backdrop { background: #06271e8c; backdrop-filter: blur(5px); }
+.expedition .modal { margin: auto; color: inherit; width: min(100%, 460px); max-width: calc(100vw - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; padding: 32px; text-align: left; }
+.expedition .modal:has(.battle) { width: min(100%,680px); padding: 22px 28px; }
+.expedition .close { position: absolute; top: 8px; right: 10px; width: 38px; height: 38px; border-radius: 50%; font-size: 26px; }
+.expedition .close:hover, .expedition .entry button:hover { background: #e9e4d2; }
+.expedition .modal p { font-size: 15px; margin: 9px auto; }
+.expedition .modal small { display: block; font-size: 13px; }
+.expedition .modal form, .expedition .battle { text-align: center; }
+.expedition .modal label { display: block; text-align: left; font-weight: 600; margin: 18px 0 0; }
+.expedition .modal input { display: block; width: 100%; padding: 12px; background: white; border: 1px solid #bcbfae; border-radius: 10px; margin-top: 6px; }
+.expedition .modal input[readonly] { font-weight: normal; font-size: 14px; margin-bottom: 6px; }
+.expedition .modal label small { font-weight: normal; margin-bottom: 12px; }
+.expedition .lab { padding: 12px; background: #e9efda; border-radius: 12px; }
+.expedition .lab summary { margin: 0; }
+.expedition .lab label { flex: 1; min-width: 0; margin-top: 12px; }
+.expedition .lab select { display: block; background: white; width: 100%; border-radius: 8px; padding: 9px; margin-top: 4px; }
+.expedition .lab input[type=range] { padding: 6px 0; accent-color: #17664e; }
+.expedition .lab svg { margin: 8px auto; }
+.expedition .modal a, .expedition .flee, .expedition .release { text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+.expedition .primary { display: block; width: 100%; margin: 16px 0 8px; }
+.expedition h3 { font-size: 23px; margin: 18px 0 6px; }
+.expedition .entry { padding: 12px 0; border-top: 1px solid #dbd5c3; }
+.expedition .entry canvas { margin: 0; }
+.expedition .entry .row button { margin-left: auto; padding: 6px 12px; border-radius: 20px; background: #e2ead2; }
+.expedition .details { font-size: 14px; text-align: left; margin: 8px 0; }
+.expedition summary { cursor: pointer; color: var(--accent, var(--pine)); font-weight: bold; margin-bottom: 6px; }
+.expedition .gold { color: #2f361d; background: #ffdb7e; border-color: #fff6c7; }
+.expedition .gold:hover { background: #ffeaab; }
+.expedition .controls { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); left: 0; right: 0; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
+.expedition .controls .row { justify-content: center; flex-wrap: wrap; }
+.expedition .controls button { pointer-events: auto; }
+.expedition .controls small { font-size: 13px; padding: 6px 14px; font-weight: normal; }
+.expedition kbd { font-size: 12px; border: 1px solid; padding: 1px 6px; border-radius: 6px; }
+.expedition .location { border-radius: 18px; text-align: left; padding: 6px 16px 6px 6px; }
+.expedition .location small { display: block; color: #e1ebcd; font-size: 13px; }
+.expedition .toast, .expedition .invite { position: fixed; top: 16%; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 95%; }
+.expedition .invite button { color: #ffdb7e; }
+.expedition .fighters, .expedition .moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+.expedition .fighter { padding: 12px; background: linear-gradient(transparent,#fff9e9 94%), color-mix(in srgb, var(--wash) 58%, white); border-radius: 18px; overflow-wrap: anywhere; }
+.expedition .fighter h3 { margin-top: 0; }
+.expedition .fighter h3 small { display: inline; letter-spacing: 0; }
+.expedition .fighter p, .expedition .fighter b { font-size: 14px; margin: 3px 0; }
+.expedition .fighter .details { margin: 6px 0 0; }
+.expedition .fighter canvas { height: clamp(78px,17vh,154px); }
+.expedition .record { font-size: 14px; padding: 10px 14px; text-align: left; border-radius: 12px; background: #ebe9d6; max-height: 18dvh; overflow: auto; }
+.expedition .moves button { border-radius: 14px; font-size: 17px; padding: 9px 4px; text-transform: capitalize; }
+.expedition .moves small { color: #e4ebca; font-weight: 400; text-transform: none; }
+@media(max-width: 760px) {
+  .expedition .brand { font-size: clamp(20px,6vw,26px); gap: 3px; padding: 4px 8px; }
+  .expedition .brand svg { width: 30px; }
+  .expedition header, .expedition.playing header { padding: 12px; gap: 5px; }
+  .expedition .dark, .expedition .gold { padding: 11px 13px; font-size: 14px; gap: 6px; }
+  .expedition .starter { max-width: 520px; padding: 16px 12px 26px; }
+  .expedition h1 { font-size: clamp(30px,7vw,39px); }
+  .expedition .starter>p { font-size: 14px; margin: 8px auto 16px; }
+  .expedition .choices { grid-template-columns: 1fr; gap: 12px; }
+  .expedition .choice { display: grid; grid-template-columns: 43% 1fr; align-items: stretch; }
+  .expedition .habitat { height: 100%; border-radius: 21px; padding: 18px 0 0; }
+  .expedition .habitat canvas { position: absolute; top: 16%; height: 78%; }
+  .expedition .tag { left: 6px; top: 6px; font-size: 12px; padding: 3px 7px; }
+  .expedition .level { top: 8px; right: 8px; font-size: 12px; }
+  .expedition .card-body { text-align: left; padding: 6px 10px; }
+  .expedition .choice strong { font-size: 22px; }
+  .expedition .trait { font-size: 12px; margin: 1px 0 4px; }
+  .expedition .stats { font-size: 12px; gap: 1px; }
+  .expedition .stats>span { grid-template-columns: 65px 1fr 17px; gap: 3px; }
+  .expedition .pick { background: none; border: 0; box-shadow: none; font-size: 13px; justify-content: start; margin-top: 5px; padding: 0; color: var(--accent); }
+  .expedition.playing header>.row { flex-direction: column-reverse; align-items: end; gap: 6px; }
+  .expedition.playing .server { max-width: 40vw; overflow-wrap: anywhere; }
+  .expedition .location { padding: 6px 10px; }
+  .expedition .location canvas, .expedition kbd { display: none; }
+  .expedition .modal, .expedition .modal:has(.battle) { padding: 20px 12px; }
+  .expedition .fighter { padding: 7px 4px; }
+  .expedition .fighter h3 { font-size: 19px; }
+  .expedition .fighter p, .expedition .fighter .details { font-size: 13px; }
+  .expedition .toast, .expedition .invite { top: 22%; }
+}

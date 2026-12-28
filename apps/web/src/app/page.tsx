@@ -1,8 +1,10 @@
 import Link from "next/link";
 
+import Expedition from "@/game/expedition/Expedition";
 import { auth } from "@/lib/auth";
 
-export default async function LandingPage() {
+export default async function LandingPage({ searchParams }: { searchParams: { classic?: string } }) {
+  if (searchParams.classic !== "1") return <Expedition />;
   const session = await auth();
   const signedIn = !!session?.user;
 

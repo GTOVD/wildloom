@@ -1,5 +1,8 @@
 // Math primitives used across the §10 damage pipeline.
 
+/** Total exposure for q'(t) = -k q(t), q(0) = 1 over one unit of contact. */
+export const pulseArea = (k: number): number => k === 0 ? 1 : -Math.expm1(-k) / k;
+
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }

@@ -1,5 +1,8 @@
 # Wildloom — Graphics & Systems Roadmap
 
+> Archived prototype notes. Use [Expedition queue](EXPEDITION-QUEUE.md)
+> for new work and [Expedition design](EXPEDITION.md) for current behavior.
+
 Working plan for the next work sessions. Fusion of the existing Wildloom V2
 system with Thomas's "Turn-Based Competitive Arcade" design direction.
 

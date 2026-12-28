@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
 import { startIoServer, type IoGateway } from "./ioServer";
+import { createExpedition } from "./expedition";
 import { BattleRoom } from "./rooms/BattleRoom";
 import { WorldRoom } from "./rooms/WorldRoom";
 
@@ -50,6 +51,7 @@ gameServer.define(ROOM_NAMES.BATTLE, BattleRoom);
 // Still listens standalone on :2568 for desktop clients, and is also mounted
 // under /io on the colyseus port so browser play reuses the existing tunnel.
 const ioGateway: IoGateway = startIoServer(Number(process.env.IO_PORT ?? 2568));
+const expedition = createExpedition();
 
 // Colyseus's ws server is a protected field — reach it structurally.
 const wss = (transport as unknown as {
@@ -75,7 +77,11 @@ httpServer.on("upgrade", (req, socket, head) => {
   } catch {
     /* unparseable URL — fall through to Colyseus */
   }
-  if (pathname === "/io" || pathname === "/io/") {
+  if (pathname === "/expedition") {
+    // Reuse the transport's RFC 6455 implementation, but don't dispatch
+    // these JSON sockets to the Colyseus room protocol.
+    wss.handleUpgrade(req, socket, head, expedition.connect);
+  } else if (pathname === "/io" || pathname === "/io/") {
     ioGateway.handleUpgrade(req, socket, head);
   } else {
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -94,8 +100,10 @@ const listenColyseus = (attempt: number): void => {
   gameServer
     .listen(PORT)
     .then(() => {
+      const address = httpServer.address();
+      const port = address && typeof address !== "string" ? address.port : PORT;
       // eslint-disable-next-line no-console
-      console.log(`[wildloom] gameserver listening on :${PORT} (colyseus + /io)`);
+      console.log(`[wildloom] gameserver listening on :${port} (colyseus + /io + /expedition)`);
     })
     .catch((err) => {
       if ((err as NodeJS.ErrnoException)?.code === "EADDRINUSE" && attempt < 20) {

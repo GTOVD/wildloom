@@ -37,3 +37,4 @@ prisma/*.db-journal
 
 # Docker Postgres volume (repo root only — not packages/data)
 /data/
+apps/gameserver/data/expedition/

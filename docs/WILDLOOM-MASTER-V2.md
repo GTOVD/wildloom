@@ -1,7 +1,9 @@
 # Wildloom — Master Design Document v2
 **Version:** 2026-05-03 · Physics-Unified Continuous Model  
-**Status:** Authoritative planning spec. Supersedes all prior partial docs.  
-**Rule:** This document wins all conflicts.
+**Status:** Long-term simulation design, not the live ruleset.
+**Current browser game:** [Expedition](EXPEDITION.md) and [battle math](ARCADE-MATH.md)
+take precedence for live behavior. See the [continuation plan](EXPEDITION-QUEUE.md)
+for the staged path toward the remaining research goals.
 
 ---
 

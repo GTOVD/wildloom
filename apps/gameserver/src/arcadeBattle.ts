@@ -1,57 +1,13 @@
-// Wildloom arcade battle engine — deterministic, server-authoritative, pure
-// TypeScript. Implements the highlighted mechanics from the Turn-Based
-// Competitive Arcade Design Plan (§4.1–§4.9, §7):
-//
-//  §4.1  Equal point budget per level; talents (visible IV-equivalents) sum
-//         to a fixed total; stats HP/Attack/Defense/Sp.Atk/Sp.Def — no Speed.
-//  §4.4  Secret simultaneous action choice (Strike/Guard/Setup/Switch),
-//         resolved together. Action triangle: Strike > Setup > Guard > Strike;
-//         Switch beats Strike, loses to Setup. Phases: (1) switches, (2) early
-//         actions, (3) damage/guard/status from a stat snapshot applied
-//         together (fainted creatures still act), (4) end of turn (DoT/heal,
-//         cooldowns, faints, replacements). Double KO -> both replace; both
-//         last creatures faint -> draw.
-//  §4.5  Channels: Physical/Elemental/Status. A = move value x attacker stat
-//         scale x affinity (1.15) x type multiplier clamped [0.67, 1.5].
-//         Unguarded hits carry a passive mitigation ratio (never zero).
-//         Guarded: G = guard value x defender Def/Sp.Def scale; A>G -> A-G;
-//         G>A -> counter r*(G-A) with r=1; equal -> nothing. Guard only
-//         interacts with the channels it covers. Status channel strength
-//         S/(S+R+W), not blocked by damage guards.
-//         One-shot protection: no creature loses > 60% max HP in one turn.
-//  §4.6  Deterministic statuses, fixed 2-3 turn durations, diminishing
-//         stacks, per-family resistances: Poison 6% maxHP/turn x3, Daze -30%
-//         next action, Sap -10% At/Sp.At per stack, Seal locks last-used
-//         move, Mend ~6% maxHP/turn heal.
-//  §4.7  Setup adds one boost stage (+12%), no cap, lost on switch; a
-//         per-turn damage ceiling bounds sweeps.
-//  §4.8  10-element circulant type chart: every element strong vs 3, weak
-//         vs 3; multiplier cap 1.5.
-//  §4.9  ~15s turn window with a time bank; turn limit ~40 with escalating
-//         damage; consecutive Guard use gets weaker.
-//  §7    Commit-reveal turns, provably fair (seed hash at start, reveal at
-//         end), deterministic engine (same seed + same action log -> same
-//         result), replays store seed + action log.
-//
-// This module is deliberately dependency-free so the io gateway can keep its
-// plain-WebSocket, no-Colyseus design.
+// Server-authoritative arcade engine. Replay with the same initial teams,
+// ruleset and action log. See docs/ARCADE-MATH.md for formulas and timing.
+import { matchup, pulseResponse } from "./arcadePhysics.js";
 
-// --- §4.8 element chart -----------------------------------------------------
-// Circulant: element i is strong vs i+1, i+2, i+3 (x1.5) and weak vs i-1,
-// i-2, i-3 (x0.67); everything else neutral. Clamped to [0.67, 1.5].
 export const ELEMENTS = [
   "Ember", "Tide", "Bloom", "Volt", "Frost", "Stone", "Zephyr", "Umbra", "Lux", "Ferro",
 ] as const;
 export type Element = (typeof ELEMENTS)[number];
 
-export const typeMultiplier = (att: Element, def: Element): number => {
-  const a = ELEMENTS.indexOf(att);
-  const d = ELEMENTS.indexOf(def);
-  const delta = (((d - a) % 10) + 10) % 10;
-  if (delta === 1 || delta === 2 || delta === 3) return 1.5;
-  if (delta === 7 || delta === 8 || delta === 9) return 0.67;
-  return 1.0;
-};
+export const typeMultiplier = (att: Element, def: Element): number => matchup(att, def).multiplier;
 
 // Engine invariants (non-empty teams, in-range activeIndex, fixed-size charts)
 // make indexed reads safe; `at` documents that once instead of sprinkling
@@ -83,26 +39,26 @@ export const statusResistance = (kind: StatusKind, el: Element): boolean =>
   FAMILY_RESIST[kind].includes(el);
 
 // --- tuned constants (§4.5, §4.7, §4.9) -------------------------------------
-export const STRIKE_VALUE = 26;   // base move value per strike channel (~26-30% of max HP per hit at level 5, per §4.5)
-export const GUARD_VALUE = 38;    // base guard value — tuned so a matched guard reliably counters Strike (G > A, §4.4)
+export const STRIKE_VALUE = 26;   // percent of attacker's level-reference HP
+export const GUARD_VALUE = 38;    // percent of defender's level-reference HP
 export const AFFINITY = 1.15;     // same-element move bonus
 export const COUNTER_R = 1;       // counter ratio when G > A
 export const BOOST_STEP = 0.12;   // +12% per Setup stage, no cap
 export const STATUS_S = 7;        // status strength
-export const STATUS_R = 6;        // resisted status resistance
-export const WARD_W = 6;          // Ward guard adds to status resistance
+export const STATUS_R = 8;        // either resistance or Ward is sufficient
+export const WARD_W = 8;
 export const STATUS_LAND = 0.5;   // strength threshold to land
 export const DAZE_MULT = 0.7;     // -30% action value while Dazed
-export const SAP_STEP = 0.1;      // -10% At/Sp.At per Sap stack
-export const POISON_FRAC = 0.06;  // 6% max HP per turn
-export const MEND_FRAC = 0.06;    // 6% max HP per turn heal
+export const SAP_STEP = 0.14;
+export const POISON_FRAC = 0.03;
+export const MEND_FRAC = 0.03;
 export const ONSHOT_CAP = 0.6;    // max 60% of max HP lost per turn (all sources)
 export const GUARD_DECAY = 0.25;  // consecutive-guard weakening
-export const OVERTIME_TURN = 40;  // turn limit before damage escalates
-export const OVERTIME_STEP = 0.1; // +10% damage per turn past the limit
-export const MAX_TALENT_TOTAL = 6; // fixed talent budget (§4.1)
+export const OVERTIME_TURN = 40;  // last turn without arena damage
+export const OVERTIME_STEP = 0.1; // +10% max HP per turn past the limit
+export const MAX_TALENT_TOTAL = 20;
 
-// Equal point budget per level: combat stats share refStat(L); HP is fixed.
+// Centers, not individual rolls.
 export const refStat = (level: number): number => 10 + level;
 export const maxHpFor = (level: number): number => 30 + level * 4;
 
@@ -135,6 +91,7 @@ export const subRng = (seed: number, tag: string): (() => number) => {
 // so every creature on a team shares the same equal point budget.
 
 export interface Talents {
+  hp?: number; // always present on generated teams; optional for legacy inputs
   atk: number;
   def: number;
   spAtk: number;
@@ -166,32 +123,23 @@ export interface Creature {
   statuses: ActiveStatus[];
 }
 
-// Deterministically split a fixed total across the four combat stats.
-// Proportional allocation from the rng stream, remainder to the largest
-// fractional parts; always sums exactly to MAX_TALENT_TOTAL.
-const distributeTalents = (rng: () => number): Talents => {
-  const raw = [rng(), rng(), rng(), rng()];
-  const sum = raw.reduce((a, b) => a + b, 0) || 1;
-  const scaled = raw.map((v) => (v / sum) * MAX_TALENT_TOTAL);
-  const floors = scaled.map((v) => Math.floor(v));
-  let remaining = MAX_TALENT_TOTAL - floors.reduce((a, b) => a + b, 0);
-  const order = scaled
-    .map((v, i) => ({ i, frac: v - Math.floor(v) }))
-    .sort((a, b) => b.frac - a.frac);
-  for (const o of order) {
-    if (remaining <= 0) break;
-    floors[o.i] = (floors[o.i] ?? 0) + 1;
-    remaining -= 1;
+// Two fair draws per unordered pair. Each point goes to exactly one stat,
+// each stat contests eight points: Binomial(8, 1/2) without a rounding bias.
+const axes = ["hp", "atk", "def", "spAtk", "spDef"] as const;
+const center = MAX_TALENT_TOTAL / axes.length;
+const distributeTalents = (rng: () => number): Required<Talents> => {
+  const t = { hp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0 };
+  for (const [i, a] of axes.entries()) {
+    for (const b of axes.slice(i + 1)) {
+      t[rng() < 0.5 ? a : b]++;
+      t[rng() < 0.5 ? a : b]++;
+    }
   }
-  return { atk: at(floors, 0), def: at(floors, 1), spAtk: at(floors, 2), spDef: at(floors, 3) };
+  return t;
 };
 
-// Guard type is visible and deterministic: a creature guards the channel its
-// best defensive stat covers. Ward covers the status channel only.
+// A tied defense specializes in blocking status, with partial damage cover.
 const guardTypeFor = (def: number, spDef: number): GuardType => {
-  // Guard the stronger defensive channel; Ward only for an exact tie. Keeping
-  // ward rare means most guards brace damage (physical/special) instead of
-  // covering status only, so Guard reliably beats Strike (§4.4/§4.5).
   if (def > spDef) return "physical";
   if (spDef > def) return "special";
   return "ward";
@@ -214,8 +162,9 @@ export const buildTeam = (
   const team: Creature[] = [];
   for (let i = 0; i < count; i++) {
     const element = at(ELEMENTS, Math.floor(rng() * ELEMENTS.length));
-    const ref = refStat(level);
+    const ref = refStat(level) - center;
     const talents = distributeTalents(rng);
+    const maxHp = maxHpFor(level) + talents.hp - center;
     const atk = ref + talents.atk;
     const def = ref + talents.def;
     const spAtk = ref + talents.spAtk;
@@ -224,8 +173,8 @@ export const buildTeam = (
       name: at(names, i % names.length),
       element,
       level,
-      hp: maxHpFor(level),
-      maxHp: maxHpFor(level),
+      hp: maxHp,
+      maxHp,
       atk,
       def,
       spAtk,
@@ -255,7 +204,7 @@ export interface SideState {
 
 export interface BattleState {
   seed: number;
-  seedHash: string;        // revealed at battle end for provable fairness (§7)
+  seedHash: string;        // replay fingerprint, not a security guarantee
   turn: number;
   p1: SideState;
   p2: SideState;
@@ -341,13 +290,6 @@ export const snapshotSide = (side: SideState): Snapshot => {
   };
 };
 
-// Passive mitigation ratio, never zero (§4.5): ref / (ref + defensive stat).
-const passiveMitigation = (c: Creature, physical: boolean): number => {
-  const ref = refStat(c.level);
-  const d = physical ? c.def : c.spDef;
-  return ref / (ref + d);
-};
-
 // Apply damage with the one-shot protection cap: a creature never loses more
 // than ONSHOT_CAP of its max HP from all sources in a single turn (§4.5).
 const applyDamage = (
@@ -355,9 +297,9 @@ const applyDamage = (
   amount: number,
   taken: Map<Creature, number>,
 ): number => {
-  const cap = ONSHOT_CAP * c.maxHp;
+  const cap = Math.floor(ONSHOT_CAP * c.maxHp);
   const already = taken.get(c) ?? 0;
-  const allowed = Math.min(amount, Math.max(0, cap - already));
+  const allowed = Math.min(c.hp, Math.round(amount), Math.max(0, cap - already));
   taken.set(c, already + allowed);
   c.hp -= allowed;
   return allowed;
@@ -370,7 +312,7 @@ export const activeOf = (battle: BattleState, side: "p1" | "p2"): Creature =>
 export interface StrikeResolution {
   channel: "physical" | "elemental";
   A: number;        // raw attack value before guard/mitigation
-  damage: number;   // final damage to the defender
+  damage: number;   // post-mitigation, before rounding, turn cap and remaining HP
   counter: number;  // counter damage to the attacker when G > A
   guarded: boolean;
   statusLand: boolean;
@@ -379,16 +321,27 @@ export interface StrikeResolution {
 
 const fmt = (n: number): string => String(Math.round(n));
 
-// Fixed status durations (§4.6). Daze lasts two turns so it covers exactly
-// the target's next action; everything else is 2-3 turns.
-const statusDuration = (kind: StatusKind): number => {
-  if (kind === "poison") return 3;
-  if (kind === "daze") return 2;
-  return 2; // sap, seal, mend
-};
+const duration: Record<StatusKind, number> = { poison: 3, daze: 1, sap: 2, seal: 1, mend: 2 };
 
-// Resolve one side's Strike against the opponent's chosen action. Both sides
-// are resolved from the same pre-turn stat snapshot (simultaneous, §4.4).
+function applyStatus(c: Creature, kind: StatusKind, lines: string[]): void {
+  if (c.hp === 0) return;
+  const old = hasStatus(c, kind);
+  const status = old ?? { kind, stacks: 1, turnsLeft: duration[kind] };
+  if (old) {
+    status.turnsLeft = duration[kind];
+    if (kind !== "daze" && kind !== "seal") status.stacks = Math.min(2, old.stacks + 1);
+  } else {
+    c.statuses.push(status);
+  }
+  const turns = status.turnsLeft;
+  lines.push(`${c.name}: ${kind} ×${status.stacks} for ${turns} active turn${turns === 1 ? "" : "s"}.`);
+}
+
+const channelOf = (c: Creature): StrikeResolution["channel"] =>
+  c.atk >= c.spAtk ? "physical" : "elemental";
+
+// Pure prediction: use the streak *before* this guard. Both sides plan from
+// the same snapshots; even the first lethal hit cannot cancel the other hit.
 export const resolveStrike = (
   att: Snapshot,
   defSide: SideState,
@@ -397,94 +350,43 @@ export const resolveStrike = (
 ): StrikeResolution => {
   const lines: string[] = [];
   const c = att.creature;
-  const physical = att.atkEff >= att.spAtkEff;
-  const ref = refStat(c.level);
-  const statScale = (physical ? att.atkEff : att.spAtkEff) / ref;
-  // The elemental channel always matches the attacker's own element (1.15);
-  // the physical channel carries no element.
-  const affinity = physical ? 1 : AFFINITY;
-  const tm = typeMultiplier(c.element, defSnap.creature.element);
-  const dazeMult = att.dazed ? DAZE_MULT : 1;
-  const A = Math.max(0, STRIKE_VALUE * statScale * affinity * tm * dazeMult);
+  const d = defSnap.creature;
+  const channel = channelOf(c);
+  const physical = channel === "physical";
+  const offense = (physical ? att.atkEff : att.spAtkEff) / refStat(c.level);
+  const defense = (physical ? defSnap.defEff : defSnap.spDefEff) / refStat(d.level);
+  const { multiplier, reason } = matchup(c.element, d.element);
+  const A = maxHpFor(c.level) * (STRIKE_VALUE / 100) * offense * (physical ? 1 : AFFINITY)
+    * multiplier * (att.dazed ? DAZE_MULT : 1);
+  const pulse = pulseResponse(d.element, physical, defense);
+  const guarded = defAction === "guard";
+  const matches = d.guardType === (physical ? "physical" : "special");
+  const cover = matches ? 1 : d.guardType === "ward" ? 0.6 : 0.7;
+  // Seal can force a Strike user to brace. Treat that brace as fatigued
+  // instead of handing out a free full-strength counter to the sealed side.
+  const fatigued = defSide.guardStreak + (hasStatus(d, "seal") ? 1 : 0);
+  const G = guarded ? maxHpFor(d.level) * (GUARD_VALUE / 100) * defense * cover
+    * (1 - GUARD_DECAY) ** fatigued * (defSnap.dazed ? DAZE_MULT : 1) : 0;
+  // The same damping applies to leakage as to unguarded hits. A weak guard
+  // therefore never increases incoming damage.
+  const damage = Math.max(0, A - G) * pulse.relative;
+  const counter = COUNTER_R * Math.min(G / 3, Math.max(0, G - A));
+  lines.push(`${c.name} → ${d.name}: ${channel} ${c.element} vs ${d.element} ×${multiplier} — ${reason}.`);
+  const brace = guarded ? ` − ${fmt(G)} ${fatigued ? "tired " : ""}${d.guardType} guard` : "";
+  const analogy = physical ? "Force fades like a damped impact" : "Current fades like a draining capacitor";
+  lines.push(`${fmt(A)} power${att.dazed ? " (dazed)" : ""}${brace}. ${analogy}: ` +
+    `${fmt(100 * pulse.area)}% average vs 63% standard.`);
 
-  const res: StrikeResolution = {
-    channel: physical ? "physical" : "elemental",
-    A,
-    damage: 0,
-    counter: 0,
-    guarded: false,
-    statusLand: false,
-    lines,
-  };
-
-  const chanName = physical ? "physical" : "elemental";
-
-  if (defAction === "switch") {
-    // Switch beats Strike: the attack whiffs entirely (no damage, no status).
-    lines.push(`${c.name}'s ${chanName} strike misses — the target switched out!`);
-  } else if (defAction === "guard") {
-    // Guard difference rule (§4.5). The guard type decides how strongly it
-    // braces: a matching channel guards at full value, a mismatched channel at
-    // half, and a Ward (status-focused) at reduced value — so Guard reliably
-    // beats Strike, with the type deciding how decisively.
-    const gt = defSnap.creature.guardType;
-    const matches = (gt === "physical" && physical) || (gt === "special" && !physical);
-    const typeMult = gt === "ward" ? 0.4 : (matches ? 1 : 0.5);
-    const defStat = physical ? defSnap.defEff : defSnap.spDefEff;
-    const streak = Math.max(1, defSide.guardStreak);
-    const streakMult = Math.max(0.25, 1 - GUARD_DECAY * (streak - 1));
-    const G = GUARD_VALUE * (defStat / ref) * streakMult * typeMult;
-    res.guarded = true;
-    if (A > G) {
-      res.damage = A - G;
-      lines.push(`${c.name}'s strike breaks through the guard for ${fmt(A - G)}!`);
-    } else if (G > A) {
-      res.counter = COUNTER_R * (G - A);
-      lines.push(`${defSnap.creature.name}'s guard absorbs it and strikes back for ${fmt(res.counter)}!`);
-    } else {
-      lines.push("Guards clash — nothing lands.");
-    }
-  } else {
-    // Strike vs Strike or Strike vs Setup: no guard, passive mitigation only.
-    const dmg = A * passiveMitigation(defSnap.creature, physical);
-    res.damage = dmg;
-    lines.push(`${c.name}'s ${chanName} strike hits for ${fmt(dmg)}!`);
-  }
-
-  // --- status channel (§4.5/§4.6): strength S/(S+R+W), never blocked by
-  // damage guards. Ward guards add W. Switch whiffs the whole strike.
-  if (defAction !== "switch") {
-    const family = c.statusFamily;
-    const R = statusResistance(family, defSnap.creature.element) ? STATUS_R : 0;
-    const W =
-      defAction === "guard" && defSnap.creature.guardType === "ward" ? WARD_W : 0;
-    const strength = STATUS_S / (STATUS_S + R + W);
-    if (strength >= STATUS_LAND) {
-      const target = defSnap.creature;
-      const existing = target.statuses.find((s) => s.kind === family && s.turnsLeft > 0);
-      if (!existing) {
-        target.statuses.push({ kind: family, stacks: 1, turnsLeft: statusDuration(family) });
-        res.statusLand = true;
-        lines.push(`${target.name} is afflicted by ${family}!`);
-      } else if (existing.stacks < 2) {
-        existing.stacks += 1; // diminishing stacking: capped at 2
-        res.statusLand = true;
-        lines.push(`${target.name} — ${family} deepens to ${existing.stacks} stacks!`);
-      } else {
-        lines.push(`${target.name} already carries ${family}.`);
-      }
-    }
-  }
-
-  return res;
+  const kind = c.statusFamily;
+  const R = statusResistance(kind, d.element) ? STATUS_R : 0;
+  const W = guarded && d.guardType === "ward" ? WARD_W : 0;
+  const connects = Math.round(damage) > 0;
+  const statusLand = connects && (kind === "mend" || STATUS_S / (STATUS_S + R + W) >= STATUS_LAND);
+  if (connects && !statusLand) lines.push(`${d.name}'s ${W ? "ward" : "element"} resists ${kind}.`);
+  return { channel, A, damage, counter, guarded, statusLand, lines };
 };
 
-// --- §4.4 full turn resolution -----------------------------------------------
-// Phases: (1) switches, (2) early actions (Setup), (3) damage/guard/status
-// from one stat snapshot applied together (fainted creatures still act),
-// (4) end of turn: DoT/heal, cooldowns, faints, replacements.
-// Action triangle: Strike > Setup; Setup > Guard, Switch; Guard > Strike;
-// Switch > Strike. Double KO -> both replace; both last creatures faint -> draw.
+// --- Full turn resolution ---------------------------------------------------
 
 const findReplacement = (side: SideState): number => {
   for (let i = 1; i < side.team.length; i++) {
@@ -498,115 +400,93 @@ const doSwitch = (side: SideState): boolean => {
   const idx = findReplacement(side);
   if (idx < 0) return false;
   side.activeIndex = idx;
-  side.boosts = 0; // boosts are lost on switch (§4.7)
+  side.boosts = 0;
+  side.guardStreak = 0;
+  side.lastAction = null;
   return true;
 };
 
 export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): TurnOutcome => {
+  if (battle.over) return outcomeOf(battle, []);
   battle.turn += 1;
   battle.actionLog.push([a1In, a2In]);
   const lines: string[] = [];
-  // §4.9: past the turn limit, all damage escalates.
-  const overtimeMult =
-    battle.turn > OVERTIME_TURN ? 1 + OVERTIME_STEP * (battle.turn - OVERTIME_TURN) : 1;
+  const overtime = Math.max(0, battle.turn - OVERTIME_TURN) * OVERTIME_STEP;
 
-  // §4.6 Seal: a sealed creature cannot repeat its last-used action.
-  const applySeal = (side: SideState, act: Action): Action => {
+  // Validate before switching; an impossible switch cannot bypass a sealed Guard.
+  const prepare = (side: SideState, act: Action): Action => {
     const c = at(side.team, side.activeIndex);
-    const sealed = c.statuses.some((s) => s.kind === "seal" && s.turnsLeft > 0);
-    if (sealed && side.lastAction !== null && act === side.lastAction) {
-      lines.push(`${c.name} is sealed — ${act} is locked! It guards instead.`);
-      return "guard";
+    if (act === "switch" && findReplacement(side) < 0) {
+      lines.push(`${side.name} has no replacement; defaults to guard.`);
+      act = "guard";
+    }
+    if (hasStatus(c, "seal") && act === side.lastAction) {
+      const fallback = act === "guard" ? "setup" : "guard";
+      lines.push(`${c.name}: seal locks ${act}; uses ${fallback} instead.`);
+      act = fallback;
+    }
+    if (act === "switch") {
+      doSwitch(side);
+      lines.push(`${side.name} switches to ${at(side.team, side.activeIndex).name}!`);
     }
     return act;
   };
-  let act1 = applySeal(battle.p1, a1In);
-  let act2 = applySeal(battle.p2, a2In);
-
-  // --- phase 1: switches resolve first, simultaneously ---
-  if (act1 === "switch") {
-    if (doSwitch(battle.p1)) {
-      lines.push(`${battle.p1.name} switches to ${at(battle.p1.team, battle.p1.activeIndex).name}!`);
-    } else {
-      act1 = "guard";
-      lines.push(`${battle.p1.name} has no replacement left to send out — guards instead.`);
-    }
-  }
-  if (act2 === "switch") {
-    if (doSwitch(battle.p2)) {
-      lines.push(`${battle.p2.name} switches to ${at(battle.p2.team, battle.p2.activeIndex).name}!`);
-    } else {
-      act2 = "guard";
-      lines.push(`${battle.p2.name} has no replacement left to send out — guards instead.`);
-    }
-  }
-
-  // --- phase 2: Setup applies unless beaten by the opponent's Strike ---
-  if (act1 === "setup" && act2 !== "strike") {
-    battle.p1.boosts += 1;
-    lines.push(`${at(battle.p1.team, battle.p1.activeIndex).name} sets up — boost stage ${battle.p1.boosts}!`);
-  }
-  if (act1 === "setup" && act2 === "strike") {
-    lines.push(`${battle.p2.name}'s strike interrupts the setup!`);
-  }
-  if (act2 === "setup" && act1 !== "strike") {
-    battle.p2.boosts += 1;
-    lines.push(`${at(battle.p2.team, battle.p2.activeIndex).name} sets up — boost stage ${battle.p2.boosts}!`);
-  }
-  if (act2 === "setup" && act1 === "strike") {
-    lines.push(`${battle.p1.name}'s strike interrupts the setup!`);
-  }
-
-  // --- phase 3: one stat snapshot, both sides act together ---
+  const act1 = prepare(battle.p1, a1In);
+  const act2 = prepare(battle.p2, a2In);
   const snap1 = snapshotSide(battle.p1);
   const snap2 = snapshotSide(battle.p2);
+  const hit1 = act1 === "strike" ? resolveStrike(snap1, battle.p2, act2, snap2) : null;
+  const hit2 = act2 === "strike" ? resolveStrike(snap2, battle.p1, act1, snap1) : null;
   const taken = new Map<Creature, number>();
 
-  // Consecutive Guard use weakens G (§4.9); streaks update before resolution.
-  battle.p1.guardStreak = act1 === "guard" ? battle.p1.guardStreak + 1 : 0;
-  battle.p2.guardStreak = act2 === "guard" ? battle.p2.guardStreak + 1 : 0;
+  const hurt = (c: Creature, amount: number, source: string): void => {
+    const dealt = applyDamage(c, amount, taken);
+    const capped = c.hp > 0 && dealt < Math.round(amount);
+    if (dealt > 0) lines.push(`${c.name} loses ${dealt} HP to ${source}${capped ? " (turn cap)" : ""}.`);
+  };
+  const hit = (res: StrikeResolution | null, attacker: Creature, defender: Creature): void => {
+    if (!res) return;
+    lines.push(...res.lines);
+    if (Math.round(res.damage)) hurt(defender, res.damage, "strike");
+    else if (Math.round(res.counter)) hurt(attacker, res.counter, "counter");
+    else lines.push(`${defender.name} blocks the strike.`);
+  };
+  hit(hit1, snap1.creature, snap2.creature);
+  hit(hit2, snap2.creature, snap1.creature);
 
-  const hit = (
-    res: StrikeResolution,
-    defender: Creature,
-    attacker: Creature,
+  // Tick only old effects. Damage precedes healing regardless of array order;
+  // arena pressure cannot be guarded or avoided by cycling through the bench.
+  const finish = (
+    side: SideState, act: Action, own: StrikeResolution | null,
+    incoming: StrikeResolution | null, foe: Creature,
   ): void => {
-    for (const l of res.lines) lines.push(l);
-    if (res.damage > 0) {
-      const want = Math.round(res.damage * overtimeMult);
-      const applied = applyDamage(defender, want, taken);
-      if (applied < want) lines.push("One-shot protection caps the damage!");
-    }
-    if (res.counter > 0) {
-      const want = Math.round(res.counter * overtimeMult);
-      const applied = applyDamage(attacker, want, taken);
-      if (applied < want) lines.push("One-shot protection caps the damage!");
-    }
-  };
-
-  if (act1 === "strike") hit(resolveStrike(snap1, battle.p2, act2, snap2), snap2.creature, snap1.creature);
-  if (act2 === "strike") hit(resolveStrike(snap2, battle.p1, act1, snap1), snap1.creature, snap2.creature);
-
-  // --- phase 4: end of turn — DoT/heal, durations, faints, replacements ---
-  const tickStatuses = (side: SideState): void => {
     const c = at(side.team, side.activeIndex);
-    for (const s of [...c.statuses]) {
-      if (s.turnsLeft <= 0) continue;
-      if (s.kind === "poison") {
-        const want = Math.round(POISON_FRAC * c.maxHp * s.stacks * overtimeMult);
-        const applied = applyDamage(c, want, taken);
-        if (applied > 0) lines.push(`${c.name} takes ${applied} poison damage.`);
-      } else if (s.kind === "mend") {
-        const heal = Math.round(MEND_FRAC * c.maxHp * s.stacks);
-        c.hp = Math.min(c.maxHp, c.hp + heal);
-        lines.push(`${c.name} mends ${heal} HP.`);
+    side.guardStreak = act === "guard" ? side.guardStreak + 1 : 0;
+    side.lastAction = act;
+    if (act === "setup") {
+      if (incoming) lines.push(`${foe.name} interrupts ${c.name}'s setup!`);
+      else {
+        side.boosts++;
+        lines.push(`${c.name} sets up — boost stage ${side.boosts}!`);
       }
-      s.turnsLeft -= 1;
     }
-    c.statuses = c.statuses.filter((s) => s.turnsLeft > 0);
+    const poison = hasStatus(c, "poison");
+    const mend = hasStatus(c, "mend");
+    if (poison) hurt(c, POISON_FRAC * c.maxHp * (poison.stacks === 2 ? 1.5 : 1), "poison");
+    if (overtime) hurt(c, overtime * c.maxHp, "overtime");
+    if (mend && c.hp > 0 && !overtime) {
+      const heal = Math.min(c.maxHp - c.hp, Math.round(MEND_FRAC * c.maxHp * (mend.stacks === 2 ? 1.5 : 1)));
+      c.hp += heal;
+      if (heal) lines.push(`${c.name} mends ${heal} HP.`);
+    }
+    for (const s of c.statuses) s.turnsLeft--;
+    c.statuses = c.statuses.filter(s => s.turnsLeft > 0);
+    if (own?.statusLand && c.statusFamily === "mend" && !overtime) applyStatus(c, "mend", lines);
+    if (incoming?.statusLand && foe.statusFamily !== "mend") applyStatus(c, foe.statusFamily, lines);
   };
-  tickStatuses(battle.p1);
-  tickStatuses(battle.p2);
+  if (overtime) lines.push("Overtime: rising arena damage, no healing.");
+  finish(battle.p1, act1, hit1, hit2, snap2.creature);
+  finish(battle.p2, act2, hit2, hit1, snap1.creature);
 
   const handleFaint = (side: SideState): boolean => {
     const c = at(side.team, side.activeIndex);
@@ -635,9 +515,10 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
     lines.push(`${battle.p1.name} wins the match!`);
   }
 
-  battle.p1.lastAction = act1;
-  battle.p2.lastAction = act2;
+  return outcomeOf(battle, lines);
+};
 
+function outcomeOf(battle: BattleState, lines: string[]): TurnOutcome {
   const c1 = at(battle.p1.team, battle.p1.activeIndex);
   const c2 = at(battle.p2.team, battle.p2.activeIndex);
   return {
@@ -654,7 +535,7 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
     over: battle.over,
     result: battle.result,
   };
-};
+}
 
 // --- §4.9 match helpers ------------------------------------------------------
 
@@ -704,8 +585,13 @@ export const previewOf = (side: SideState): Record<string, unknown>[] =>
     def: c.def,
     spAtk: c.spAtk,
     spDef: c.spDef,
-    talents: c.talents,
+    talents: { ...c.talents },
     guardType: c.guardType,
+    channel: channelOf(c),
+    statusFamily: c.statusFamily,
+    statuses: c.statuses.map(s => ({ ...s })),
+    boosts: i === side.activeIndex ? side.boosts : 0,
+    guardStreak: i === side.activeIndex ? side.guardStreak : 0,
     active: i === side.activeIndex,
   }));
 

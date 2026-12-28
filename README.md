@@ -1,10 +1,24 @@
 # Wildloom
 
-**Wildloom** is an original multiplayer web game: explore a shared overworld,
-meet other players, battle wild creatures, and trade. Battles run on a
-continuous-physics damage pipeline rather than a static type chart. Creatures
-roll procedurally from biome-shaped distributions; moves are composed by the
-player from frame templates.
+**Wildloom** is an original multiplayer browser game. Roll three companions,
+keep one, explore a shared procedural world, swim, recruit wild spirits and
+challenge nearby trainers. Simultaneous battles combine a reciprocal element
+chart with a continuous model of impact and exposure.
+
+## Play Expedition (current browser game)
+
+With Node 22.13+ and pnpm 9, run `pnpm install`, `pnpm db:generate`, then
+`pnpm dev:server` and `pnpm dev:web` in separate terminals. Open
+http://localhost:3000/ — no sign-in or running Postgres required for guests.
+Choose a trusted server from the world menu. Move with WASD/arrows or hold
+a direction, E to meet a creature, Space to prepare to swim.
+
+- [Current design, hosting and controls](docs/EXPEDITION.md)
+- [Battle equations, tests and measured balance](docs/ARCADE-MATH.md)
+- [Small-task roadmap and AI handoff prompt](docs/EXPEDITION-QUEUE.md)
+
+The original account lobby, Godot and Phaser experiments are separate. Use
+`/?classic=1` for the previous landing page. Their setup follows below.
 
 This project is **not affiliated with, endorsed by, or derived from** any
 third-party monster-collecting franchises. All names, creatures, art, and rules
@@ -17,8 +31,8 @@ are our own.
 
 ## Design documentation
 
-The authoritative design + technical spec is **[`docs/WILDLOOM-MASTER-V2.md`](docs/WILDLOOM-MASTER-V2.md)**.
-This README only covers running the project.
+[V2](docs/WILDLOOM-MASTER-V2.md) describes the larger research design.
+Use the Expedition docs above for what is actually playable today.
 
 ## Tech stack
 
@@ -53,7 +67,7 @@ infra/                nginx config etc.
 docker-compose.yml    Local + production services
 ```
 
-## Quick start (local dev)
+## Classic account services (local dev)
 
 ### Prerequisites
 
@@ -100,7 +114,7 @@ pnpm dev
 This runs the Next.js web app on http://localhost:3000 and the Colyseus game
 server on `ws://localhost:2567` in parallel watch mode.
 
-Open http://localhost:3000 and sign in with the **"Sign in as Dev Player"**
+Open http://localhost:3000/login and sign in with the **"Sign in as Dev Player"**
 button (visible whenever `AUTH_DEV_BYPASS=1`).
 
 ## Build phases

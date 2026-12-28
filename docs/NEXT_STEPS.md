@@ -1,6 +1,8 @@
 # Wildloom — Next Steps
 
-Living doc. Last updated 2026-12-20 after the Godot migration slice.
+**Start with [the Expedition task queue](EXPEDITION-QUEUE.md) and
+[current game](EXPEDITION.md).** The notes below are archived from
+2026-12-20 and refer to the classic clients, not the public browser game.
 
 ## Current state (what works)
 

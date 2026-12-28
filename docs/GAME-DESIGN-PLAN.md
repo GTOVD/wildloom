@@ -1,5 +1,10 @@
 # Wildloom — Battle, Graphics & Full Game Design Plan
 
+> **December 28 update:** This is the historical arcade/Godot draft.
+> [Expedition](EXPEDITION.md) supersedes its status and visual direction.
+> [Actual combat rules](ARCADE-MATH.md) · [Task queue](EXPEDITION-QUEUE.md).
+> The browser game now uses original smooth illustrated art, not pixel tiles.
+
 Draft v0.1 — 2026-12-27. Grounded in the current code (arcadeBattle.ts, ioServer.ts, overworld.gd) and the pasted "Turn-Based Competitive Arcade" design plan.
 
 ## 0. Current state (verified against code)
