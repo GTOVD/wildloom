@@ -9,7 +9,7 @@ const WorldGen = preload("res://scripts/worldgen.gd")
 const TILE := 16
 const CHUNK := 16
 const CHUNK_PX := CHUNK * TILE
-const SPEED := 8.0 * TILE  # tiles/sec * px
+const SPEED := 6.0 * TILE  # tiles/sec * px — ALttP-like walk speed, controllable
 
 # Keyboard battle actions (edge-triggered): Space=Strike, Enter=Guard,
 # Z=Setup, X=Switch. Mirrors the 2x2 action buttons in the battle UI.
@@ -57,6 +57,12 @@ const PROP_LISTS := {
 	"volcanic": ["larock"],
 	"crystal": ["crystalprop"],
 }
+
+# Tiles and props that block the player, ALttP-style: water and the void are
+# impassable; trees, pines and boulders are solid. Bushes/flowers/shells are
+# small enough to walk over.
+const SOLID_TERRAIN := ["water", "void"]
+const SOLID_PROPS := ["tree", "pine", "rockprop", "larock", "crystalprop"]
 
 # Base colors kept in sync with the tile palettes in tools/make-sprites.mjs.
 const BASE_COLORS := {
@@ -160,26 +166,77 @@ func _ready() -> void:
 			push_warning("overworld: null viewport texture, shot not saved")
 		get_tree().quit()
 	if OS.get_environment("WILDLOOM_MOVETEST") == "1":
-		await get_tree().create_timer(1.0).timeout
-		var p0 := player.position
-		var ev := InputEventKey.new()
-		ev.physical_keycode = KEY_D
-		ev.keycode = KEY_D
-		ev.pressed = true
-		Input.parse_input_event(ev)
-		await get_tree().create_timer(1.0).timeout
-		print("MOVETEST moved=", player.position.distance_to(p0))
+		await get_tree().create_timer(0.5).timeout
+		var out := []
+		for pair in [[KEY_W, "up"], [KEY_S, "down"], [KEY_A, "left"], [KEY_D, "right"]]:
+			var key: Key = pair[0]
+			var p0 := player.position
+			var down := InputEventKey.new()
+			down.physical_keycode = key
+			down.keycode = key
+			down.pressed = true
+			Input.parse_input_event(down)
+			await get_tree().create_timer(0.5).timeout
+			var delta := player.position - p0
+			var up := InputEventKey.new()
+			up.physical_keycode = key
+			up.keycode = key
+			up.pressed = false
+			Input.parse_input_event(up)
+			await get_tree().create_timer(0.15).timeout
+			out.append("%s(dx=%d,dy=%d)" % [pair[1], roundi(delta.x), roundi(delta.y)])
+		print("MOVETEST ", out)
 		get_tree().quit()
+	if OS.get_environment("WILDLOOM_COLTEST") == "1":
+		await get_tree().create_timer(0.3).timeout
+		# Find a water tile with walkable, prop-free terrain to its left.
+		var water := Vector2i.ZERO
+		var found := false
+		for gy in range(-40, 41):
+			if found:
+				break
+			for gx in range(-40, 41):
+				if WorldGen.terrain_at(seed_str, gx, gy) != "water":
+					continue
+				var left := WorldGen.terrain_at(seed_str, gx - 1, gy)
+				if left == "water" or left == "void" or SOLID_PROPS.has(_prop_name_at(gx - 1, gy)):
+					continue
+				water = Vector2i(gx, gy)
+				found = true
+				break
+		var wc := Vector2(water.x * 16.0 + 8.0, water.y * 16.0 + 8.0)
+		print("COLTEST water=", water, " found=", found, " water_solid=", _solid_at(wc.x, wc.y))
+		if found:
+			# Stand at the center of the walkable tile left of the water, walk right into it.
+			player.position = Vector2(water.x * 16.0 - 8.0, wc.y)
+			var down := InputEventKey.new()
+			down.physical_keycode = KEY_D
+			down.keycode = KEY_D
+			down.pressed = true
+			Input.parse_input_event(down)
+			await get_tree().create_timer(0.5).timeout
+			var up := InputEventKey.new()
+			up.physical_keycode = KEY_D
+			up.keycode = KEY_D
+			up.pressed = false
+			Input.parse_input_event(up)
+			print("COLTEST player.x=", roundf(player.position.x), " water_cx=", roundf(wc.x), " blocked=", player.position.x < wc.x)
+		get_tree().quit()
+
+# True if a key is held by either its physical or logical code, so movement
+# stays responsive across keyboard layouts and web-export input paths.
+func _key_down(key: Key) -> bool:
+	return Input.is_physical_key_pressed(key) or Input.is_key_pressed(key)
 
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if _key_down(KEY_D) or _key_down(KEY_RIGHT):
 		dir.x += 1
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if _key_down(KEY_A) or _key_down(KEY_LEFT):
 		dir.x -= 1
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if _key_down(KEY_S) or _key_down(KEY_DOWN):
 		dir.y += 1
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if _key_down(KEY_W) or _key_down(KEY_UP):
 		dir.y -= 1
 	# Battle actions from the keyboard, edge-triggered so holding a key
 	# doesn't spam the server: Space=Strike, Enter=Guard, Z=Setup, X=Switch.
@@ -205,15 +262,24 @@ func _process(delta: float) -> void:
 	_poll_net()
 	move_accum += delta
 	if dir != Vector2.ZERO and not in_battle:
-		player.position += dir.normalized() * SPEED * delta
-		player.position = Vector2(roundf(player.position.x), roundf(player.position.y))
+		var move := dir.normalized() * SPEED * delta
+		var hx := signf(move.x)
+		var hy := signf(move.y)
+		# Steady float speed, one axis at a time against the leading edge, so the
+		# player slides along obstacles ALttP-style instead of sticking or walking
+		# through trees, rocks and water. `stuck` lets an embedded player escape.
+		var stuck := _solid_at(player.position.x, player.position.y)
+		if stuck or hx == 0.0 or not _solid_at(player.position.x + move.x + hx * 7.0, player.position.y):
+			player.position.x += move.x
+		if stuck or hy == 0.0 or not _solid_at(player.position.x, player.position.y + move.y + hy * 7.0):
+			player.position.y += move.y
 		_set_facing(dir)
 	cam.position = player.position
 	var pc := _chunk_of(player.position)
 	_ensure_chunks_around(pc)
 	if joined and positioned and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and move_accum > 0.1:
 		move_accum = 0.0
-		ws.send_text(JSON.stringify({ "t": "move", "x": player.position.x, "y": player.position.y, "facing": 2 }))
+		ws.send_text(JSON.stringify({ "t": "move", "x": roundf(player.position.x), "y": roundf(player.position.y), "facing": 2 }))
 
 func _setup_hud() -> void:
 	hud_layer = CanvasLayer.new()
@@ -364,6 +430,36 @@ func _is_forest(gx: int, gy: int) -> bool:
 		return false
 	var f: float = WorldGen.vnoise(float(gx) / 26.0, float(gy) / 26.0, 313)
 	return f > 0.42 and WorldGen.hash2(gx, gy, 779) < 0.95
+
+# The prop _place_prop would draw on tile (gx, gy), or "" — collision uses this
+# so the player is blocked by exactly the props that get rendered.
+func _prop_name_at(gx: int, gy: int) -> String:
+	var terrain := WorldGen.terrain_at(seed_str, gx, gy)
+	if _is_forest(gx, gy):
+		var pick := WorldGen.hash2(gx, gy, 880)
+		if pick < 0.62:
+			return "tree"
+		if pick < 0.85:
+			return "pine"
+		return ""
+	if terrain == "grass" and WorldGen.hash2(gx, gy, 776) < 0.02:
+		return "pine" if WorldGen.hash2(gx, gy, 775) < 0.35 else "tree"
+	var density := float(PROP_DENSITY.get(terrain, 0.0))
+	if density <= 0.0 or WorldGen.hash2(gx, gy, 777) >= density:
+		return ""
+	var list: Array = PROP_LISTS.get(terrain, [])
+	if list.is_empty():
+		return ""
+	var which := clampi(int(WorldGen.hash2(gx * 5 + 3, gy * 5 + 1, 778) * float(list.size())), 0, list.size() - 1)
+	return String(list[which])
+
+# True if world pixel (px, py) is inside a blocking tile or prop.
+func _solid_at(px: float, py: float) -> bool:
+	var tx := int(floorf(px / float(TILE)))
+	var ty := int(floorf(py / float(TILE)))
+	if SOLID_TERRAIN.has(WorldGen.terrain_at(seed_str, tx, ty)):
+		return true
+	return SOLID_PROPS.has(_prop_name_at(tx, ty))
 
 # ---------------------------------------------------------------------------
 # Chunk baking

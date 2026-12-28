@@ -1,4 +1,5 @@
 .godot/
 shot.png
+shot.png.import
 godot-out*.log
 godot-err*.log
