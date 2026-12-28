@@ -98,6 +98,7 @@ var move_accum := 0.0
 # Battle-action debounce: one in-flight action at a time until the server
 # answers with battleTurn/battleEnd (arcade protocol).
 var battle_lock := false
+var battle_lock_ms := 0
 # Arcade battle identity: which side we control (p1 challenger / p2 foe) and
 # the deterministic battle seed hash revealed at start and end.
 var my_side := "p1"
@@ -190,6 +191,16 @@ func _process(delta: float) -> void:
 				_on_action(String(KEY_ACTION[k]))
 		elif not down:
 			key_held[k] = false
+	# Escape flees a wild battle — also the recovery if a battle ever gets stuck.
+	if Input.is_physical_key_pressed(KEY_ESCAPE) and not bool(key_held.get(KEY_ESCAPE, false)):
+		key_held[KEY_ESCAPE] = true
+		if in_battle and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			ws.send_text(JSON.stringify({ "t": "flee" }))
+	elif not Input.is_physical_key_pressed(KEY_ESCAPE):
+		key_held[KEY_ESCAPE] = false
+	# battle_lock self-heals if a turn reply is ever lost (5s).
+	if battle_lock and Time.get_ticks_msec() - battle_lock_ms > 5000:
+		battle_lock = false
 	ws.poll()
 	_poll_net()
 	move_accum += delta
@@ -616,6 +627,20 @@ func _poll_net() -> void:
 			"name": "Trainer%d" % (randi() % 100),
 			"level": 5,
 		}))
+	# If the connection dropped mid-battle, clear battle state so the player is
+	# never stuck "in battle" with no way out.
+	if joined and ws.get_ready_state() == WebSocketPeer.STATE_CLOSED and in_battle:
+		in_battle = false
+		battle_lock = false
+		pvp_mode = false
+		if battle_ui != null:
+			battle_ui.queue_free()
+			battle_ui = null
+		battle_label = null
+		you_bar = null
+		foe_bar = null
+		you_lbl = null
+		foe_lbl = null
 	if ws.get_available_packet_count() > 0:
 		var pkt := ws.get_packet()
 		var msg: Variant = JSON.parse_string(pkt.get_string_from_utf8())
@@ -823,15 +848,16 @@ func _open_battle(enemy: Dictionary, is_pvp: bool, my_prev: Array = []) -> void:
 	msg.add_child(battle_label)
 	# 2x2 action grid: Strike / Guard / Setup / Switch (arcade mechanics).
 	var act_defs := [
-		["Strike", "strike", Vector2(262, 4)],
-		["Guard", "guard", Vector2(322, 4)],
-		["Setup", "setup", Vector2(262, 30)],
-		["Switch", "switch", Vector2(322, 30)],
+		["Strike", "strike", Vector2(262, 4), "Beats Setup · loses to Guard"],
+		["Guard", "guard", Vector2(322, 4), "Beats Strike · loses to Setup"],
+		["Setup", "setup", Vector2(262, 30), "Beats Guard & Switch · loses to Strike"],
+		["Switch", "switch", Vector2(322, 30), "Beats Strike · loses to Setup"],
 	]
 	for def in act_defs:
 		var d: Array = def
 		var btn := Button.new()
 		btn.text = String(d[0])
+		btn.tooltip_text = String(d[3])
 		btn.position = d[2]
 		btn.size = Vector2(58, 24)
 		btn.add_theme_font_size_override("font_size", 10)
@@ -923,6 +949,7 @@ func _on_action(act: String) -> void:
 	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	battle_lock = true
+	battle_lock_ms = Time.get_ticks_msec()
 	ws.send_text(JSON.stringify({ "t": "action", "act": act }))
 
 
@@ -967,8 +994,13 @@ func _on_battle_turn(msg: Dictionary) -> void:
 	battle_lock = false
 	var outcome: Dictionary = msg.get("outcome", {})
 	var lines: Array = outcome.get("lines", [])
-	if battle_label != null and is_instance_valid(battle_label) and not lines.is_empty():
-		battle_label.text = " ".join(PackedStringArray(lines))
+	var acts: Array = msg.get("acts", [])
+	var foe_act := ""
+	if acts.size() == 2:
+		var foe_idx := 1 if my_side == "p1" else 0
+		foe_act = String(acts[foe_idx]).capitalize()
+	if battle_label != null and is_instance_valid(battle_label):
+		battle_label.text = ("Foe played %s. " % foe_act if foe_act != "" else "") + " ".join(PackedStringArray(lines))
 	var foe_side := "p2" if my_side == "p1" else "p1"
 	var you_hp := int(outcome.get(my_side + "Hp", self_hp))
 	var you_max := maxi(int(outcome.get(my_side + "MaxHp", self_max_hp)), 1)

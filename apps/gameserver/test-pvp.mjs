@@ -27,44 +27,54 @@ a.send({ t: "move", x: 100, y: 100 });
 b.send({ t: "move", x: 104, y: 100 });
 await new Promise((r) => setTimeout(r, 300));
 
-// if a move rolled a wild encounter, fight it off first
+// if a move rolled a wild encounter, fight it off first (the gateway signals
+// battles with battleStart + mode, not a separate "encounter" message).
 for (const cl of [a, b]) {
   let guard = 0;
-  while (cl.log.some((m) => m.t === "encounter") && !cl.log.some((m) => m.t === "battleEnd") && guard++ < 25) {
+  while (cl.log.some((m) => m.t === "battleStart" && m.mode === "wild") && !cl.log.some((m) => m.t === "battleEnd") && guard++ < 40) {
     cl.send({ t: "attack" });
     await new Promise((r) => setTimeout(r, 60));
   }
 }
 
 // alice challenges bob
+const markA = a.log.length;
+const markB = b.log.length;
 a.send({ t: "attack", target: "bob" });
 await new Promise((r) => setTimeout(r, 300));
 
-const aStart = a.log.find((m) => m.t === "pvpStart");
-const bStart = b.log.find((m) => m.t === "pvpStart");
-console.log("pvpStart seen by alice:", !!aStart, "by bob:", !!bStart);
+const aStart = a.log.find((m) => m.t === "battleStart" && m.mode === "pvp");
+const bStart = b.log.find((m) => m.t === "battleStart" && m.mode === "pvp");
+console.log("pvp battleStart seen by alice:", !!aStart, "by bob:", !!bStart);
 if (!aStart || !bStart) {
   console.error("alice log:", JSON.stringify(a.log, null, 1));
   console.error("bob log:", JSON.stringify(b.log, null, 1));
-  console.error("FAIL: pvpStart missing"); process.exit(1);
+  console.error("FAIL: pvp battleStart missing"); process.exit(1);
 }
 
-// exchange attacks until battleEnd (max 30 turns)
-for (let i = 0; i < 30; i++) {
-  if (a.log.some((m) => m.t === "battleEnd")) break;
+// exchange attacks until battleEnd; BOTH sides commit so each turn resolves
+// immediately via tryResolvePvp (no waiting on the turn timer). Only battleEnds
+// after the challenge count, so a prior wild battle does not masquerade as this.
+let aEnd = null;
+let bEnd = null;
+for (let i = 0; i < 40; i++) {
+  aEnd = a.log.slice(markA).find((m) => m.t === "battleEnd");
+  bEnd = b.log.slice(markB).find((m) => m.t === "battleEnd");
+  if (aEnd && bEnd) break;
   a.send({ t: "attack" });
-  await new Promise((r) => setTimeout(r, 80));
+  b.send({ t: "attack" });
+  await new Promise((r) => setTimeout(r, 70));
 }
 await new Promise((r) => setTimeout(r, 300));
 
-const aEnd = a.log.find((m) => m.t === "battleEnd");
-const bEnd = b.log.find((m) => m.t === "battleEnd");
-console.log("battleEnd alice:", aEnd && { win: aEnd.win, xp: aEnd.xp, level: aEnd.level });
-console.log("battleEnd bob:", bEnd && { win: bEnd.win, level: bEnd.level });
+console.log("battleEnd alice:", aEnd && { win: aEnd.win, line: aEnd.line });
+console.log("battleEnd bob:", bEnd && { win: bEnd.win, line: bEnd.line });
 if (!aEnd || !bEnd) { console.error("FAIL: no battleEnd"); process.exit(1); }
-if (aEnd.win === bEnd.win) { console.error("FAIL: both same result"); process.exit(1); }
-const battles = a.log.filter((m) => m.t === "battle").length;
-console.log("battle lines alice saw:", battles);
+// A draw (both win, 0.5 each) or a decisive result (opposite win) are both valid.
+const okDraw = aEnd.win === true && bEnd.win === true;
+const okDecisive = aEnd.win !== bEnd.win;
+if (!okDraw && !okDecisive) { console.error("FAIL: inconsistent results"); process.exit(1); }
+console.log("result:", okDraw ? "draw" : "decisive");
 console.log("PASS");
 a.ws.close(); b.ws.close();
 process.exit(0);

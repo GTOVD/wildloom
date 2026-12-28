@@ -500,9 +500,11 @@ export function startIoServer(port: number): IoGateway {
     if (!battle || battle.over) return;
     if (c1.turnTimer) { clearTimeout(c1.turnTimer); c1.turnTimer = null; }
     if (c2.turnTimer) { clearTimeout(c2.turnTimer); c2.turnTimer = null; }
-    const outcome = resolveTurn(battle, c1.pending ?? defaultAction(), c2.pending ?? defaultAction());
-    send(c1, { t: "battleTurn", yourSide: "p1", outcome });
-    send(c2, { t: "battleTurn", yourSide: "p2", outcome });
+    const a1 = c1.pending ?? defaultAction();
+    const a2 = c2.pending ?? defaultAction();
+    const outcome = resolveTurn(battle, a1, a2);
+    send(c1, { t: "battleTurn", yourSide: "p1", outcome, acts: [a1, a2] });
+    send(c2, { t: "battleTurn", yourSide: "p2", outcome, acts: [a1, a2] });
     c1.pending = null;
     c2.pending = null;
     if (battle.over) endPvpArcade(c1, c2, battle);
@@ -565,7 +567,7 @@ export function startIoServer(port: number): IoGateway {
     if (c.battleMode === "wild") {
       const aiAct = aiChooseAction(battle, "p2");
       const outcome = resolveTurn(battle, act, aiAct);
-      send(c, { t: "battleTurn", yourSide: "p1", outcome });
+      send(c, { t: "battleTurn", yourSide: "p1", outcome, acts: [act, aiAct] });
       if (battle.over) endWildBattle(c, battle);
       return;
     }
@@ -589,11 +591,30 @@ export function startIoServer(port: number): IoGateway {
     if (c.battle) handleAction(c, { t: "action", act: "strike" });
   };
 
+  // Escape / stuck-recovery: flee a wild battle so the player is never trapped.
+  // PvP battles are committed — fleeing is ignored there.
+  const handleFlee = (c: IoClient): void => {
+    const battle = c.battle;
+    if (!battle || battle.over || c.battleMode !== "wild") return;
+    send(c, {
+      t: "battleEnd",
+      win: false,
+      line: "You fled from the wild pack.",
+      xp: c.xp,
+      level: c.level,
+      seed: battle.seed,
+      seedHash: battle.seedHash,
+    });
+    c.hp = c.maxHp;
+    clearBattle(c);
+  };
+
   const handleMessage = (c: IoClient, msg: Record<string, unknown>): void => {
     if (msg.t === "join") handleJoin(c, msg);
     else if (msg.t === "move") handleMove(c, msg);
     else if (msg.t === "attack") handleAttack(c, msg);
     else if (msg.t === "action") handleAction(c, msg);
+    else if (msg.t === "flee") handleFlee(c);
   };
 
   const drain = (c: IoClient): void => {

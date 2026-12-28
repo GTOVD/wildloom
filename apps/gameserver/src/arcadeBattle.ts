@@ -83,8 +83,8 @@ export const statusResistance = (kind: StatusKind, el: Element): boolean =>
   FAMILY_RESIST[kind].includes(el);
 
 // --- tuned constants (§4.5, §4.7, §4.9) -------------------------------------
-export const STRIKE_VALUE = 13;   // base move value per strike channel
-export const GUARD_VALUE = 11;    // base guard value
+export const STRIKE_VALUE = 26;   // base move value per strike channel (~26-30% of max HP per hit at level 5, per §4.5)
+export const GUARD_VALUE = 38;    // base guard value — tuned so a matched guard reliably counters Strike (G > A, §4.4)
 export const AFFINITY = 1.15;     // same-element move bonus
 export const COUNTER_R = 1;       // counter ratio when G > A
 export const BOOST_STEP = 0.12;   // +12% per Setup stage, no cap
@@ -189,8 +189,11 @@ const distributeTalents = (rng: () => number): Talents => {
 // Guard type is visible and deterministic: a creature guards the channel its
 // best defensive stat covers. Ward covers the status channel only.
 const guardTypeFor = (def: number, spDef: number): GuardType => {
-  if (def >= spDef + 3) return "physical";
-  if (spDef >= def + 3) return "special";
+  // Guard the stronger defensive channel; Ward only for an exact tie. Keeping
+  // ward rare means most guards brace damage (physical/special) instead of
+  // covering status only, so Guard reliably beats Strike (§4.4/§4.5).
+  if (def > spDef) return "physical";
+  if (spDef > def) return "special";
   return "ward";
 };
 
@@ -420,29 +423,26 @@ export const resolveStrike = (
     // Switch beats Strike: the attack whiffs entirely (no damage, no status).
     lines.push(`${c.name}'s ${chanName} strike misses — the target switched out!`);
   } else if (defAction === "guard") {
+    // Guard difference rule (§4.5). The guard type decides how strongly it
+    // braces: a matching channel guards at full value, a mismatched channel at
+    // half, and a Ward (status-focused) at reduced value — so Guard reliably
+    // beats Strike, with the type deciding how decisively.
     const gt = defSnap.creature.guardType;
-    // Guard only interacts with the channels it covers (§4.5).
-    const blocks = (gt === "physical" && physical) || (gt === "special" && !physical);
-    if (!blocks) {
-      const dmg = A * passiveMitigation(defSnap.creature, physical);
-      res.damage = dmg;
-      lines.push(`${c.name}'s ${chanName} strike hits for ${fmt(dmg)}!`);
+    const matches = (gt === "physical" && physical) || (gt === "special" && !physical);
+    const typeMult = gt === "ward" ? 0.4 : (matches ? 1 : 0.5);
+    const defStat = physical ? defSnap.defEff : defSnap.spDefEff;
+    const streak = Math.max(1, defSide.guardStreak);
+    const streakMult = Math.max(0.25, 1 - GUARD_DECAY * (streak - 1));
+    const G = GUARD_VALUE * (defStat / ref) * streakMult * typeMult;
+    res.guarded = true;
+    if (A > G) {
+      res.damage = A - G;
+      lines.push(`${c.name}'s strike breaks through the guard for ${fmt(A - G)}!`);
+    } else if (G > A) {
+      res.counter = COUNTER_R * (G - A);
+      lines.push(`${defSnap.creature.name}'s guard absorbs it and strikes back for ${fmt(res.counter)}!`);
     } else {
-      // Guard difference rule: G = guard value x defender defensive scale.
-      const defStat = physical ? defSnap.defEff : defSnap.spDefEff;
-      const streak = Math.max(1, defSide.guardStreak);
-      const streakMult = Math.max(0.25, 1 - GUARD_DECAY * (streak - 1));
-      const G = GUARD_VALUE * (defStat / ref) * streakMult;
-      res.guarded = true;
-      if (A > G) {
-        res.damage = A - G;
-        lines.push(`${c.name}'s strike breaks through the guard for ${fmt(A - G)}!`);
-      } else if (G > A) {
-        res.counter = COUNTER_R * (G - A);
-        lines.push(`${defSnap.creature.name}'s guard absorbs it and strikes back for ${fmt(res.counter)}!`);
-      } else {
-        lines.push("Guards clash — nothing lands.");
-      }
+      lines.push("Guards clash — nothing lands.");
     }
   } else {
     // Strike vs Strike or Strike vs Setup: no guard, passive mitigation only.
@@ -660,13 +660,27 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
 
 // Wild opponents pick deterministically from the battle seed and the turn
 // index, so a recorded action log always reproduces the same battle (§7).
+// The AI reads the opponent's last action and counters it so the fight plays as
+// a real rock-paper-scissors duel instead of a random exchange: Strike→Guard,
+// Guard→Setup, Setup→Strike, Switch→Setup. ~30% of the time it falls back to a
+// weighted-random pick so it reads as an opponent, not a perfect oracle. Fully
+// deterministic from the battle seed + turn index, so replays reproduce (§7).
+const COUNTER_OF: Record<Action, Action> = {
+  strike: "guard",
+  guard: "setup",
+  setup: "strike",
+  switch: "setup",
+};
 export const aiChooseAction = (battle: BattleState, side: "p1" | "p2"): Action => {
+  const foe = side === "p1" ? battle.p2 : battle.p1;
   const rng = subRng(battle.seed, `ai:${side}:${battle.actionLog.length}`);
   const roll = rng();
-  if (roll < 0.6) return "strike";
-  if (roll < 0.75) return "guard";
-  if (roll < 0.9) return "setup";
-  return findReplacement(battle[side]) >= 0 ? "switch" : "strike";
+  if (roll < 0.7 && foe.lastAction !== null) {
+    return COUNTER_OF[foe.lastAction];
+  }
+  if (roll < 0.85) return "strike";
+  if (roll < 0.93) return "guard";
+  return "setup";
 };
 
 // Uncommitted side defaults to Strike when the turn window expires (§7).
