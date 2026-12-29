@@ -5,7 +5,11 @@ import {
   resolveTurn, subRng, typeMultiplier, type Action, type BattleState, type Element,
 } from "./src/arcadeBattle.js";
 import { runMatchupReport } from "./balance-matchups.js";
+import { formatSweeperLines, runSweeperReport } from "./balance-sweepers.js";
 import { formatUncertaintyLines, runUncertaintyReport } from "./balance-uncertainty.js";
+import { GENERATION_VERSION, RULESET_ID } from "@wildloom/protocol";
+
+console.log(`Ruleset ${RULESET_ID}; generation ${GENERATION_VERSION}`);
 
 const pct = (x: number) => `${(100 * x).toFixed(2)}%`;
 const quantile = (sorted: number[], p: number) => sorted[Math.floor((sorted.length - 1) * p)]!;
@@ -177,10 +181,40 @@ for (const policy of ["strike", "ai"] as const) {
 }
 
 // B03: paired bootstrap by seed on the B01/B02 report range. Reserved seeds
-// stay unused. Combat coefficients are not retuned.
+// stay unused for intervals. B08 later retuned one coefficient.
 const uncertainty = runUncertaintyReport({
   repeats,
   matchups,
   seedScores: matchupRun.seedScores,
 });
 for (const line of formatUncertaintyLines(uncertainty, focus)) console.log(line);
+
+// B07: mirrored 3v3 sweeper policies vs mixed. Setup still has no automatic
+// stage cap.
+const sweepers = runSweeperReport();
+for (const line of formatSweeperLines(sweepers)) console.log(line);
+
+// B08: reserved holdout 128-255. These seeds were not used to choose the
+// DAZE_MULT patch. Score strike and AI the same way as the report range.
+const holdoutStart = repeats;
+console.log(`B08 holdout L5 1v1, seeds ${holdoutStart}-${holdoutStart + repeats - 1}, ${repeats} seeds per ordered pair. Score = win + 0.5 draw, both seats.`);
+for (const policy of ["strike", "ai"] as const) {
+  const scores = new Map<Element, number>(ELEMENTS.map(el => [el, 0]));
+  let draws = 0;
+  for (const a of ELEMENTS) for (const d of ELEMENTS) for (let i = 0; i < repeats; i++) {
+    const seed = holdoutStart + i;
+    const b = play(createBattle(seed, "A", [unit(seed, "A", 5, a)], "D", [unit(seed, "D", 5, d)]), policy);
+    const score = b.result === "draw" ? 0.5 : b.result === "p1" ? 1 : 0;
+    scores.set(a, scores.get(a)! + score);
+    scores.set(d, scores.get(d)! + 1 - score);
+    draws += Number(b.result === "draw");
+  }
+  const perElement = 2 * repeats * ELEMENTS.length;
+  const outside = ELEMENTS.filter(el => {
+    const score = scores.get(el)! / perElement;
+    return score < 0.45 || score > 0.55;
+  });
+  console.log(`B08 holdout ${policy}: draws ${pct(draws / (repeats * ELEMENTS.length ** 2))}; ` +
+    ELEMENTS.map(el => `${el} ${pct(scores.get(el)! / perElement)}`).join(", "));
+  console.log(`B08 holdout ${policy} outside 45-55%: ${outside.length ? outside.map(el => `${el} ${pct(scores.get(el)! / perElement)}`).join(", ") : "none"}`);
+}

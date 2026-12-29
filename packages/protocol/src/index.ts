@@ -4,6 +4,9 @@
 export * from "./expedition";
 export * from "./expeditionMoves";
 export * from "./expeditionMovePricing";
+export * from "./expeditionLoadout";
+export * from "./expeditionTraining";
+export * from "./expeditionArena";
 
 export const ROOM_NAMES = {
   WORLD: "world",

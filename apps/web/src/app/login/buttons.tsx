@@ -2,10 +2,10 @@
 
 import { signIn } from "next-auth/react";
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({ callbackUrl = "/app" }: { callbackUrl?: string }) {
   return (
     <button
-      onClick={() => signIn("google", { callbackUrl: "/app" })}
+      onClick={() => signIn("google", { callbackUrl })}
       className="flex items-center justify-center gap-3 rounded-lg bg-wild-parch px-4 py-3 text-sm font-semibold text-wild-ink shadow transition hover:bg-wild-parch/90"
     >
       <GoogleGlyph />
@@ -14,10 +14,10 @@ export function GoogleSignInButton() {
   );
 }
 
-export function DevBypassButton() {
+export function DevBypassButton({ callbackUrl = "/app" }: { callbackUrl?: string }) {
   return (
     <button
-      onClick={() => signIn("dev-bypass", { callbackUrl: "/app" })}
+      onClick={() => signIn("dev-bypass", { callbackUrl })}
       className="rounded-lg border border-wild-flora bg-wild-flora/10 px-4 py-3 text-sm font-semibold text-wild-flora transition hover:bg-wild-flora/20"
     >
       Sign in as Dev Player (local)

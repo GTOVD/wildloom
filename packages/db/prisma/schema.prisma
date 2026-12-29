@@ -149,3 +149,39 @@ model BattleLog {
   @@index([defenderId])
   @@map("battle_logs")
 }
+
+/// Isolated ladder rating for one player in one (game, format).
+/// Player IDs are opaque account or test IDs, never guest bearer keys.
+model LadderRating {
+  playerId  String   @map("player_id")
+  game      String
+  format    String
+  phase     String
+  rating    Float?
+  games     Json     @default("[]")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([playerId, game, format])
+  @@index([game, format])
+  @@map("ladder_ratings")
+}
+
+/// One settled match. The primary key is the unique match result ID.
+model RatingMatchResult {
+  id             String   @id
+  game           String
+  format         String
+  playerId       String   @map("player_id")
+  opponentId     String   @map("opponent_id")
+  outcome        String
+  playerBefore   Json     @map("player_before")
+  opponentBefore Json     @map("opponent_before")
+  playerAfter    Json     @map("player_after")
+  opponentAfter  Json     @map("opponent_after")
+  settledAt      DateTime @default(now()) @map("settled_at")
+
+  @@index([game, format])
+  @@index([playerId])
+  @@index([opponentId])
+  @@map("rating_match_results")
+}

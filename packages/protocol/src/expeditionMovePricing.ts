@@ -1,6 +1,6 @@
 /** Expedition move pricing (E10). Pure functions over E09 drafts.
- * Live battles still use Strike/Guard/Setup/Switch. This module is not
- * wired into intents, saves, UI, loadouts, or arcadeBattle defaults.
+ * E11 loadouts call these prices on the host. Equipped drafts scale the live
+ * Strike/Guard amplitudes; beginner Strike/Guard/Setup/Switch stay unchanged.
  *
  * Units
  * - `expected_swing`: expected HP change as a percent of level-reference HP
@@ -12,7 +12,7 @@
  *   bounded drawback refunds then adjust the total. Totals round **up** to
  *   0.01 so rounding never underprices a move.
  * - `EXPEDITION_BUILD_BUDGET` is the E10 evaluation pool for a drafted
- *   loadout. E11 will equip up to eight moves; this ticket only prices them.
+ *   loadout. E11 equips up to eight moves and recomputes this total on the host.
  *
  * Legal example
  *   Slam + Blast + Brace templates. Each template stays inside its comfort
@@ -70,6 +70,28 @@ export const PRICE_MIN_POWERED_COST = 1;
 export const EXPEDITION_MOVE_COST_CAP = 80;
 export const EXPEDITION_BUILD_BUDGET = 160;
 export const EXPEDITION_BUILD_MAX_MOVES = 8;
+
+/** E12 paid absorb-heal add-on. Live Guard still does not heal.
+ * Cost is extra budget on a custom loadout that already includes a Guard.
+ * Combat applies the heal only when a caller opts into absorbHeal. */
+export const EXPEDITION_ABSORB_HEAL_LIVE = false;
+export const PRICE_ABSORB_HEAL = 24;
+
+export type ExpeditionAbsorbHealPrice = {
+  rules: typeof EXPEDITION_PRICE_RULES;
+  option: "absorb-heal";
+  cost: number;
+  live: typeof EXPEDITION_ABSORB_HEAL_LIVE;
+};
+
+export function priceAbsorbHealAddon(): ExpeditionAbsorbHealPrice {
+  return {
+    rules: EXPEDITION_PRICE_RULES,
+    option: "absorb-heal",
+    cost: PRICE_ABSORB_HEAL,
+    live: EXPEDITION_ABSORB_HEAL_LIVE,
+  };
+}
 
 export const EXPEDITION_PRICE_UNITS = {
   expected_swing: "percent of level-reference HP (H = 30 + 4L)",

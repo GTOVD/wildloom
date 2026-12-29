@@ -21,15 +21,62 @@ export const habitats: Record<string, { name: string; kinds: Kind[]; note: strin
 export const WATER = "deep_ocean_trench";
 export const REACH = 39;
 export const PARTY_SIZE = 3;
+/** Friendly-duel preview shows this many roster candidates when the collection has them. */
+export const TEAM_PREVIEW_SIZE = 6;
+/** Ready-stage window after a duel is accepted. Decline or timeout cancels before turn 1. */
+export const PREVIEW_MS = 20_000;
+/** Status families each element resists. Host copies this onto team-preview candidates. */
+export const STATUS_RESISTED_BY: Record<string, readonly Kind[]> = {
+  poison: ["Stone", "Frost"],
+  daze: ["Lux", "Volt"],
+  sap: ["Ember", "Ferro"],
+  seal: ["Bloom", "Zephyr"],
+  mend: ["Umbra", "Tide"],
+};
+export function resistancesOf(element: Kind): string[] {
+  return Object.entries(STATUS_RESISTED_BY)
+    .filter(([, kinds]) => kinds.includes(element))
+    .map(([status]) => status);
+}
 export const COLLECTION_SIZE = 30;
+/** Immutable combat-rules identifier. Bump only when live battle math changes. */
+export const RULESET_ID = "expedition-1";
+/** Current identity-generation algorithm. Old companions keep the version they were recorded with. */
+export const GENERATION_VERSION = 1;
+/** Saves and identities written before generation was recorded used this algorithm. */
+export const LEGACY_GENERATION_VERSION = 1;
 /** Client idle keepalive interval. Host drops a guest after PRESENCE_TIMEOUT_MS without a message. */
 export const HEARTBEAT_MS = 5_000;
 export const PRESENCE_TIMEOUT_MS = 15_000;
 /** After disconnect or presence timeout, the host keeps guest state this long for the same key. */
 export const RESUME_GRACE_MS = 20_000;
+/** Nearby explorer snapshot radius in world pixels. Host positions decide membership.
+ * 320 covers a 1440×900 view (half-diagonal ≈ 251) and stays above the 96 px duel range.
+ * Survey cells are 80 px; crossing a cell edge does not by itself drop a peer. */
+export const INTEREST_RADIUS = 320;
+/** Friendly-duel decision window. Live value sits in the 15–20s band. */
+export const DUEL_WINDOW_MS = 20_000;
+/** Per-player reserve. Debited only after that seat's decision window expires. */
+export const DUEL_BANK_MS = 30_000;
+/** Wild encounters keep a single two-minute clock and no bank. */
+export const WILD_TURN_MS = 120_000;
+/** Nearby duel request lifetime. */
+export const NEARBY_INVITE_MS = 15_000;
+/** Private invite-code lifetime. Codes are single-use. */
+export const INVITE_CODE_MS = 300_000;
+export const INVITE_CODE_LEN = 8;
+/** After a friendly duel, both seats must choose rematch within this window. */
+export const REMATCH_MS = 20_000;
+/** Spectators see resolved public snapshots this far behind live play. */
+export const SPECTATE_DELAY_MS = 8_000;
 export type Point = { x: number; y: number };
 export type Explorer = Point & { id: string; name: string; level: number; busy: boolean };
-export type Sighting = Point & { id: string; element: Kind; name: string; level: number };
+/** Cosmetic looks only. Never a rarity, talent or power signal. */
+export const APPEARANCE_VARIANTS = 4;
+export function appearanceVariant(seed: number): number {
+  return (Math.imul(seed >>> 0, 0x9e3779b1) >>> 0) % APPEARANCE_VARIANTS;
+}
+export type Sighting = Point & { id: string; element: Kind; name: string; level: number; variant: number };
 export type Move = "strike" | "guard" | "setup" | "switch";
 export type Companion = {
   name: string; element: Kind; level: number; hp: number; maxHp: number;
@@ -38,11 +85,53 @@ export type Companion = {
   guardType: string; statusFamily: string; channel: string;
   statuses: { kind: string; turnsLeft: number; stacks: number }[];
   active: boolean; boosts: number; guardStreak: number;
+  variant: number;
+  /** Present on host inspect previews. Combat snapshots may omit these IDs. */
+  ruleset?: string;
+  generation?: number;
+};
+/** Compact 16×16-tile discovery page. `bits` is 64 lowercase hex chars. */
+export type DiscoveryPage = { x: number; y: number; bits: string };
+/** Private station-garden snapshot. Cosmetic dye only; no combat stats. */
+export type HomesteadView = {
+  plant: string; moisture: number; growth: number;
+  ripe: boolean; dry: boolean; wet: boolean; dye: number;
 };
 export type Journal = {
   name: string; level: number; xp: number; needed: number; roster: Companion[];
   seen: Kind[]; visited: string[];
+  /** Tile keys `x,y` explored on this world seed. Host-authored and bounded. */
+  explored?: string[];
+  /** Parallel to `roster`. Missing entries mean the beginner preset. */
+  loadouts?: import("./expeditionLoadout").ExpeditionLoadoutView[];
+  customMovesLive?: boolean;
+  /** Host-authored training preview. Live combat still uses current growth. */
+  training?: import("./expeditionTraining").ExpeditionTrainingView;
+  /** Owner's station garden. Other guests never receive this field. */
+  homestead?: HomesteadView;
+  /** Earned marks. Never purchased and never converted into combat power. */
+  marks?: number;
+  cosmetics?: string[];
+  sidegrades?: string[];
+  /** Noncombat forage satchel. Never required for duel eligibility. */
+  satchel?: {
+    capacity: number;
+    used: number;
+    items: { kind: string; name: string; count: number }[];
+    notes: { kind: string; name: string; note: string }[];
+  };
+  /** One station request. Cosmetic field patch only; never combat stats. */
+  job?: StationJobView;
 };
+/** Host-authored C12 station request. Steps stay ordered; the patch is cosmetic. */
+export type StationJobView = {
+  id: string; title: string;
+  observed: boolean; swam: boolean; complete: boolean;
+  patch?: string;
+  steps: { id: string; label: string; done: boolean }[];
+  hint: string;
+};
+export type GatherSighting = Point & { id: string; kind: string; name: string };
 export type StrikePreview = {
   response: Move; myHp: number; myMaxHp: number; theirHp: number; theirMaxHp: number;
   damage: number; counter: number; incoming: number; guarded: boolean; guardStreak: number;
@@ -51,19 +140,73 @@ export type Duel = {
   id: string; turn: number; rival: string; wild: boolean; waiting: boolean;
   mine: Companion[]; theirs: Companion[]; lines: string[]; seconds: number;
   last: Move[]; result?: string; previewMove?: Move; preview?: StrikePreview[];
+  /** True while the match clock is frozen for a resume-grace seat. */
+  paused?: boolean;
+  /** Shared decision-window seconds left. Friendly duels only. */
+  windowSeconds?: number;
+  /** This seat's remaining bank seconds. Friendly duels only. */
+  bankSeconds?: number;
+  /** Rival total remaining seconds (window leftover + their bank). */
+  rivalSeconds?: number;
+  /** Rival remaining bank seconds. Friendly duels only. */
+  rivalBankSeconds?: number;
+  /** True while this seat must pick a living bench ally after a KO. */
+  replacing?: boolean;
+  /** Active creature loadout for the battle menu. Custom picks send `move_id`. */
+  loadout?: import("./expeditionLoadout").ExpeditionLoadoutView;
+  customMovesLive?: boolean;
+  /** True on delayed read-only spectator snapshots. */
+  spectating?: boolean;
+  /** Public trainer names for a spectator view. */
+  names?: [string, string];
+  rematchYou?: boolean;
+  rematchThem?: boolean;
+  /** True for isolated Open Arena practice. No XP or recruitment. */
+  arena?: boolean;
+};
+/** Optional sidegrade shown on a team-preview card when the host recorded one. */
+export type PreviewTrait = { id: string; name: string; benefit: string; drawback: string };
+export type PreviewCandidate = Companion & {
+  resistance: string[];
+  loadout: import("./expeditionLoadout").ExpeditionLoadoutView;
+  trait?: PreviewTrait;
+};
+export type TeamPreview = {
+  id: string; rival: string; mine: PreviewCandidate[]; theirs: PreviewCandidate[];
+  seconds: number; waiting: boolean; ruleset: string; result?: string;
+  /** Ordered bring count. Short rosters use min(3, both preview pools). */
+  bring: number;
+  /** This seat locked its private ordered slots. */
+  locked?: boolean;
+  rivalLocked?: boolean;
+  /** Own locked order. Never copied onto the rival payload. */
+  mineSlots?: number[];
+  /** Both ordered teams, only after both seats lock. */
+  revealed?: { mine: number[]; theirs: number[] };
+};
+/** Optional wild-pack preview used by B09. Meet still starts a solo hunt. */
+export type PackPreview = {
+  id: string; leadId: string; partySize: number; packSize: number; members: Companion[];
 };
 export type Experiment = {
   attacker: Kind; defender: Kind; multiplier: number; reason: string;
   physical: number; elemental: number;
 };
 export type ExpeditionEvent =
-  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[] }
+  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[]; timeIndex?: number }
   | { t: "journal"; journal: Journal }
-  | { t: "frame"; players: Explorer[]; biome: string; swimming: boolean; shore: boolean; wilds?: Sighting[] }
+  | { t: "frame"; players: Explorer[]; guests: number; biome: string; swimming: boolean; shore: boolean; wilds?: Sighting[]; nodes?: GatherSighting[]; timeIndex?: number }
   | { t: "duel"; duel: Duel }
   | { t: "study"; example: Experiment }
   | { t: "invite"; from: string; name: string }
-  | { t: "notice"; line: string };
+  | { t: "lineup"; lineup: TeamPreview }
+  | { t: "pack"; preview: PackPreview }
+  | { t: "packClear" }
+  | { t: "notice"; line: string }
+  | { t: "retry"; line: string }
+  | { t: "link"; code: string; until: number }
+  | { t: "watch"; duel: Duel }
+  | { t: "arena"; arena: import("./expeditionArena").ArenaView | null };
 export type Intent =
   | { t: "enter"; key: string }
   | { t: "roll" }
@@ -73,7 +216,24 @@ export type Intent =
   | { t: "study"; attacker: Kind; defender: Kind }
   | { t: "meet" | "challenge" | "accept"; id: string }
   | { t: "lead" | "release"; index: number }
-  | { t: "act"; move: Move; id: string; turn: number }
+  | { t: "act"; move: Move; id: string; turn: number; target?: number; move_id?: string }
   | { t: "flee"; id: string }
-  | { t: "preview"; id: string; turn: number; move?: Move }
-  | { t: "heartbeat" };
+  | { t: "preview"; id: string; turn: number; move?: Move; move_id?: string }
+  | { t: "heartbeat" }
+  | { t: "retry" }
+  | { t: "discover"; seed: string; pages: DiscoveryPage[] }
+  | { t: "loadout"; index: number; preset: "beginner" | "custom"; moves?: unknown[]; total?: number; absorbHeal?: boolean }
+  | { t: "train"; op: import("./expeditionTraining").ExpeditionTrainOp; index: number; revision: number; level: number; trained?: unknown; unspent?: unknown }
+  | { t: "mint" }
+  | { t: "redeem"; code: string }
+  | { t: "rematch" | "decline"; id: string }
+  | { t: "spectate"; id: string }
+  | { t: "leaveWatch" }
+  | { t: "ready"; id: string }
+  | { t: "garden"; action: string }
+  | { t: "unlock"; kind: "cosmetic" | "sidegrade"; id: string }
+  | { t: "respec"; index: number }
+  | { t: "packPreview" | "packStart" | "packCancel"; id: string }
+  | { t: "lock"; id: string; slots: number[] }
+  | { t: "gather"; id: string }
+  | import("./expeditionArena").ArenaIntent;

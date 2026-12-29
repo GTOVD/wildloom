@@ -1,0 +1,355 @@
+# Content provenance
+
+December 28, 2026 · Inventory for ticket G07. This file records what the
+repository currently contains, which licenses are declared on imported
+packages, and which intellectual-property and privacy questions still need
+review. **It is not a legal opinion, trademark search, privacy assessment,
+or completed IP review.** Public launch still requires those reviews.
+
+Related: [README](../README.md) · [current game](EXPEDITION.md) ·
+[queue](EXPEDITION-QUEUE.md) · [project license](../LICENSE)
+
+## Scope and rules
+
+Expedition is the public browser game at `/`. Classic lobby, Phaser, Godot
+and account services remain in the same repository and are listed separately
+because they can still be served or inspected.
+
+Project rules for content:
+
+- Use original art, names, creatures and rules.
+- Do not ship ripped sprites, tiles, audio, fonts or other third-party game
+  assets.
+- Do not imitate another franchise's characters, mascots or distinctive
+  trade dress.
+- Do not market Wildloom as affiliated with, endorsed by, or derived from
+  another monster-collecting franchise.
+
+README.md already states that Wildloom is not affiliated with third-party
+monster-collecting franchises. That statement is a project claim. It is not
+evidence that a lawyer has cleared names, art or marketing.
+
+## Authorship of original work
+
+The repository [LICENSE](../LICENSE) is the MIT License, with:
+
+```
+Copyright (c) 2026 Wildloom contributors
+```
+
+Root `package.json` sets `"license": "SEE LICENSE FILE"`. Git history for
+this repository currently lists a single commit author handle, `GTOVD`.
+This inventory does not convert that handle into a personal legal name.
+
+No contributor license agreement, assignment, or per-file copyright header
+is recorded on Expedition source. AI coding tools are part of the documented
+handoff workflow in `docs/EXPEDITION-QUEUE.md`. Whether that assistance
+affects copyright ownership or disclosure duties is a remaining review item.
+
+Workspace packages (`@wildloom/web`, `@wildloom/gameserver`,
+`@wildloom/protocol`, `@wildloom/worldgen`, `@wildloom/combat`,
+`@wildloom/species`, `@wildloom/data`, `@wildloom/types`, `@wildloom/db`)
+are original monorepo code. Their `package.json` files are `"private": true`
+and **do not declare a `license` field**. Treat them as covered by the root
+MIT LICENSE until a reviewer says otherwise. That coverage is an inventory
+assumption, not a completed clearance.
+
+## Original Expedition art
+
+Expedition does not load PNG, JPEG, WebP, GIF, sprite sheets or icon fonts
+for its playable art. Illustrations are drawn at runtime from original
+TypeScript, Canvas 2D paths and inline SVG in this repository.
+
+| Asset | Where it lives | How it is made |
+|---|---|---|
+| Ten-creature cast | `apps/web/src/game/expedition/fauna.ts` | Canvas path illustrations, one painter per element |
+| Explorer, rucksack, cap, swim pose | `apps/web/src/game/expedition/explorer.ts` | Canvas paths; self uses teal/orange, peers use violet/coral |
+| Trees, firs, bushes, ferns, flowers, stones, crystals, mushrooms, lilies | `apps/web/src/game/expedition/woodland.ts` | Seeded Canvas brushwork |
+| Terrain, trails, grass, water marks | `apps/web/src/game/expedition/terrain.ts` | Procedural colour field plus Canvas marks; biome ids and station trails come from worldgen |
+| Shadows, sunflecks, ripples, field station | `apps/web/src/game/expedition/landscape.ts` | Canvas; stations use shared worldgen placement |
+| Valley backdrop, portraits, landscape host | `apps/web/src/game/expedition/scenery.tsx` | Inline SVG valley; Canvas portraits call `drawCreature` |
+| Brand mark | `apps/web/src/game/expedition/Expedition.tsx` | Inline SVG leaves |
+| Field-lab chart | `apps/web/src/game/expedition/FieldLab.tsx` | Inline SVG polyline of host pulse values |
+| Journal map | `apps/web/src/game/expedition/JournalMap.tsx` | Drawn from worldgen tiles and station trails, not a bitmap atlas |
+| UI chrome, colour, layout | `apps/web/src/game/expedition/expedition.css` | CSS only |
+| Footfalls, water, battle turn cues | `apps/web/src/game/expedition/audio.ts` | Original Web Audio oscillators and noise; no samples |
+| Family and status marks | `apps/web/src/game/expedition/families.tsx` | Original inline SVG symbols plus the family name; not franchise type icons |
+| Ecology notebook | `apps/web/src/game/expedition/EcologyNotebook.tsx` | Original observation prompts; science claims cite public USGS, NOAA, NPS, NASA, NSIDC and university pages listed in `docs/ECOLOGY-NOTEBOOK.md` |
+
+Creature names used by Expedition, from `packages/protocol/src/expedition.ts`:
+
+| Element | Species name |
+|---|---|
+| Ember | Cinderkit |
+| Tide | Rillfin |
+| Bloom | Sprigbun |
+| Volt | Arclynx |
+| Frost | Rimebell |
+| Stone | Cairnback |
+| Zephyr | Plumhart |
+| Umbra | Vesperwing |
+| Lux | Glimmersilk |
+| Ferro | Rivetroll |
+
+Habitat display names in the same file (Clover Downs, Elderwood, Bluewater,
+Pearl Sands, Ember Basin, Cinder Rift, Glass Hollow, Storm Ridge, Rime Shelf,
+High Aerie) are original labels over worldgen biome ids. A later trademark
+or similarity review still needs to check those names against existing
+games, books and marks. This file does not perform that check.
+
+Queue ticket X03 describes this as an original illustrated ten-creature
+cast, animated explorer and environment. Git history shows those art files
+entering in the Expedition commits of 2026-12-28. No third-party art pack
+is imported by the Expedition modules.
+
+### Fonts used by Expedition
+
+Expedition CSS asks for `"Trebuchet MS"`, `system-ui`, `Georgia`, `Cambria`
+and `sans-serif`. Canvas nameplates use `system-ui`. No font files are
+bundled, and Expedition does not call Google Fonts or `next/font`. The
+browser supplies whatever face is installed. Redistribution of those system
+fonts is not part of this repository.
+
+## Original Expedition code
+
+Playable Expedition code is original TypeScript in this repository:
+
+- Web: `apps/web/src/app/page.tsx` (default route),
+  `apps/web/src/game/expedition/*`
+- Host: `apps/gameserver/src/index.ts` (`/expedition` upgrade),
+  `expedition.ts`, `save.ts`, `ecology.ts`, `arcadeBattle.ts`,
+  `arcadePhysics.ts`, and any other host modules those files import
+- Shared: `packages/protocol/src/expedition.ts`,
+  `packages/worldgen/src/*`, `packages/combat` material and pulse helpers
+  used by arcade physics and the field lab
+
+World generation comments in `packages/worldgen/src/index.ts` mention
+Minecraft-style climate fields as a technical analogy. That is a design
+note, not a bundled Minecraft asset. Whether the analogy is acceptable in
+public docs is a remaining marketing/IP review item.
+
+## Expedition runtime imports
+
+Versions below are the copies currently installed in this workspace
+(`pnpm-lock.yaml` plus each package's own `license` field). `package.json`
+ranges can be wider than the installed copy.
+
+### Used by the Expedition browser client
+
+| Package | Installed | License field | Role |
+|---|---|---|---|
+| `next` | 14.2.35 | MIT | App Router host for `/` |
+| `react` | 18.3.1 | MIT | UI |
+| `react-dom` | 18.3.1 | MIT | UI |
+| `simplex-noise` | 4.0.3 | MIT | Worldgen noise, via `@wildloom/worldgen` |
+| `tailwindcss` | 3.4.19 | MIT | Classic/global CSS pipeline; Expedition itself uses `expedition.css` |
+| `autoprefixer` | 10.5.0 | MIT | CSS tooling |
+| `postcss` | 8.4.31 | MIT | CSS tooling |
+
+The default `/` page returns `<Expedition />` and does not call `auth()`.
+`apps/web/src/app/layout.tsx` still wraps every route in
+`Providers` → `next-auth/react` `SessionProvider`. Guest Expedition play
+therefore still loads the Auth.js client bundle even though Expedition
+itself has no sign-in.
+
+### Used by the Expedition host process
+
+The gameserver process mounts `/expedition` on the same HTTP server as
+Colyseus and `/io`. Expedition JSON sockets reuse Colyseus
+`WebSocketTransport` (`ws`) without joining a Colyseus room.
+
+| Package | Installed | License field | Role |
+|---|---|---|---|
+| `express` | 4.22.1 | MIT | `/health` and HTTP app |
+| `@colyseus/core` | 0.16.24 | MIT | Process server object |
+| `@colyseus/ws-transport` | 0.16.5 | MIT | WebSocket upgrade, including `/expedition` |
+| `colyseus` | 0.16.5 | MIT | Direct gameserver dependency |
+| `@colyseus/schema` | 3.0.76 | MIT | Classic rooms; installed with Colyseus |
+| `@colyseus/monitor` | 0.16.7 | MIT | Direct gameserver dependency |
+| `@colyseus/tools` | 0.16.20 | MIT | Direct gameserver dependency |
+| `ws` | 8.20.0 | MIT | RFC 6455 sockets under the Colyseus transport |
+| `simplex-noise` | 4.0.3 | MIT | Shared worldgen |
+
+`@wildloom/data` still lists `yaml` (installed 2.8.4, ISC). The data
+package README says runtime artifacts are JSON. Expedition modules do not
+import `yaml` directly.
+
+Node.js built-ins (`node:crypto`, `node:fs`, `node:http`, `node:path`) are
+platform APIs, not vendored packages.
+
+### Development tools that touch Expedition builds
+
+| Package | Installed | License field |
+|---|---|---|
+| `typescript` | 5.9.3 | Apache-2.0 |
+| `tsx` | 4.21.0 | MIT |
+| `vitest` | 2.1.9 | MIT |
+| `@types/node` | 22.19.18 | MIT |
+| `@types/react` | 18.3.28 | MIT |
+| `@types/react-dom` | 18.3.7 | MIT |
+| `@types/express` | 4.17.25 | MIT |
+| `eslint` | 8.57.1 | MIT |
+| `eslint-config-next` | 14.2.35 | MIT |
+
+Apache-2.0 packages require preserving license and NOTICE text when those
+packages are redistributed. This repository does not currently collect
+those NOTICE files into a project-level third-party notice.
+
+## Other repository imports (not Expedition art)
+
+These packages and assets are in the monorepo. They are not Expedition
+illustrations. They still matter if a public host serves classic routes,
+`/?classic=1`, `/app`, or `/godot`.
+
+| Package | Installed | License field | Where used |
+|---|---|---|---|
+| `phaser` | 3.90.0 | MIT | Classic world and battle scenes |
+| `colyseus.js` | 0.16.22 | MIT | Classic browser rooms |
+| `next-auth` | 5.0.0-beta.25 | ISC | Classic Google / dev sign-in; also loaded by root layout |
+| `@auth/prisma-adapter` | 2.11.2 | ISC | Classic account adapter |
+| `@prisma/client` | 5.22.0 | Apache-2.0 | Classic database client |
+| `prisma` | 5.22.0 | Apache-2.0 | Schema generate / migrate |
+
+Classic and Godot art still in tree:
+
+- `apps/web/public/art/*.svg` — small original-looking SVG tiles and a
+  player figure. No sidecar license file.
+- `apps/web/src/game/world/sprites.ts` and `creatures.ts` — Phaser canvas
+  pixel art generated in code. Source comments describe a
+  "Fields-of-Mistria / Gen-1 Pokémon look", "Stardew-like" props, and
+  "Procedural Gen-1-style pixel creature sprites".
+- `tools/make-sprites.mjs` — zero-dependency PNG generator whose header
+  cites "Zelda:ALttP / Stardew / Gen-1 Pokémon" as style references. Output
+  goes to `apps/godot-client/assets/` and preview sheets in `tools/`.
+- `apps/godot-client/assets/*.png` and `apps/web/public/godot/*` — Godot
+  4.8 project assets plus a web export (`index.wasm`, `index.pck`,
+  `index.js`). Godot audio worklets include the Godot Engine MIT notice
+  and copyright lines for Godot Engine contributors and Juan Linietsky,
+  Ariel Manzur. The export folder does **not** include Godot `LICENSE.md`
+  or `AUTHORS.md`.
+- `apps/web/public/godot/index.icon.png`, splash and apple-touch icons —
+  no provenance sidecar.
+
+Classic Tailwind config names `"Press Start 2P"` and `"Inter"`. Those font
+files are not in the repository and are not loaded from a recorded font
+CDN in source. If a browser lacks them, CSS fallbacks apply. If a later
+change starts shipping or fetching those fonts, their SIL Open Font
+License (or other) terms must be recorded first.
+
+Older design notes (`docs/WILDLOOM-MASTER-V2.md`, `docs/NEXT_STEPS.md`)
+still mention a Pokémon Gen 1 aesthetic. `docs/GAME-DESIGN-PLAN.md` says
+Expedition supersedes that visual direction. Those historical comparisons
+are remaining marketing and IP review items if the docs stay public.
+
+## Content rules versus current evidence
+
+What this inventory can say from the tree:
+
+- Expedition playable art is Canvas/SVG source in-repo, with no imported
+  Expedition bitmap pack.
+- README and the classic landing footer claim original work and no
+  franchise affiliation.
+- Classic Phaser comments and the sprite tool still name other commercial
+  games as look references.
+- Classic `apps/web/public/art/player.svg` is a small trainer figure with a
+  red cap. Expedition's explorer uses an original teal coat, orange cap and
+  leaf pin. Similarity of either figure to a famous trainer design is a
+  review question, not a finding of this inventory.
+
+What this inventory cannot say:
+
+- That any name, creature silhouette or UI motif is free of trademark or
+  copyright conflict.
+- That generated classic PNGs are free of accidental similarity.
+- That AI-assisted authoring is fully documented for every file.
+
+## License gaps found
+
+1. Every workspace `package.json` except the root omits `license`. Only
+   the root says `SEE LICENSE FILE`.
+2. There is no repository `NOTICE` or collected third-party license bundle.
+3. Direct dependency licenses above were read from installed packages.
+   Transitive npm licenses were **not** fully listed.
+4. Next.js ships `license.md` for Next itself (MIT, Vercel). Next also
+   vendors compiled third-party code under `next/dist/compiled`. Those
+   nested licenses are not inventoried here.
+5. The Godot web export carries MIT permission text in the audio worklets
+   but does not ship Godot `LICENSE.md` / `AUTHORS.md` beside the wasm
+   build.
+6. Classic SVG/PNG/Godot assets have no per-file provenance or license
+   sidecar.
+7. Tailwind names Inter and Press Start 2P without bundling the files or
+   recording font licenses.
+8. Apache-2.0 packages (`prisma`, `@prisma/client`, `typescript`) need
+   their license/NOTICE texts preserved on redistribution; that collection
+   is not in the repo.
+9. No contributor agreement is recorded for "Wildloom contributors".
+
+## Remaining IP review items (before public launch)
+
+These items are open. Completing G07 documentation does not close them.
+
+- Trademark and common-law search for **Wildloom**, habitat names, and the
+  ten species names.
+- Similarity review of Expedition creatures, explorer, brand mark and UI
+  against existing monster-collecting games and other illustrated works.
+- Similarity and trade-dress review of classic Phaser/Godot pixel art,
+  including the red-cap player SVG and comments that cite other games.
+- Decide whether public docs may keep historical "Pokémon", "Zelda",
+  "Stardew" or "Minecraft-style" comparisons, and whether those lines
+  count as franchise marketing.
+- Confirm no ripped assets entered through Godot imports, screenshots,
+  preview PNGs or the web export.
+- Record authorship for AI-assisted files if counsel requires it.
+- Add missing package `license` fields and a third-party NOTICE if the
+  project will be redistributed.
+- Copy required Godot, Next compiled, and Apache NOTICE texts into any
+  public distribution.
+- Review the MIT LICENSE copyright line against actual contributors.
+
+## Remaining privacy review items (before public launch)
+
+Expedition is a trusted-host guest prototype. `docs/EXPEDITION.md` already
+warns that guest keys and the save folder must not be published. A privacy
+review is still outstanding.
+
+Current Expedition data handling, from code:
+
+- The browser stores a 64-hex guest key in `localStorage` under
+  `wildloom.guest.<endpoint>`, plus the last host in `wildloom.host`.
+- The host hashes that key with SHA-256 and stores one JSON save per
+  digest under `EXPEDITION_SAVES` (default `data/expedition`). Saves hold
+  trainer **name**, level, XP, team identities, visited habitats and seen
+  species. Version 1. Names are not save keys.
+- Nearby players receive public connection ids, trainer names, positions
+  and levels in `frame` messages. Invite links contain only the public
+  game origin.
+- There is no account, email, password recovery or cross-device transfer
+  on the Expedition path. Clearing site data can orphan a guest.
+- The default page still mounts Auth.js `SessionProvider`. Classic routes
+  can use Google OAuth, Prisma/Postgres sessions and a credentials dev
+  bypass when configured.
+- There is no published privacy notice, retention schedule, deletion
+  request path, cookie/storage disclosure, or children's-privacy review.
+
+Open privacy questions for launch review:
+
+- Lawful basis and notice for localStorage guest keys and host save files.
+- Whether trainer names are personal data on a public or LAN host.
+- Who operates a public host, where save files live, and how long they
+  are kept.
+- Logging of IPs or keys by the host, reverse proxy or tunnel.
+- Whether classic Google OAuth / Prisma data can be reached on the same
+  public origin as Expedition.
+- Age gating and parental consent if the game is offered to children.
+- A player-facing way to delete a guest save.
+
+## What to do before public launch
+
+1. Keep Expedition art procedural and original; do not import ripped packs.
+2. Keep marketing free of other franchises' names, characters and logos.
+3. Fill the license gaps above or document why a gap is acceptable.
+4. Commission IP review of names, art and remaining classic assets.
+5. Commission privacy review of guest keys, saves, names and any classic
+   account services on the same host.
+6. Do not treat this file as that review.

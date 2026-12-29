@@ -19,5 +19,7 @@ export function decodeReady(value: unknown): Ready | undefined {
   const journal = decodeJournal(value.journal);
   if (!journal || !Array.isArray(value.options)) return;
   if (!value.options.length && !journal.roster.length) return;
-  return { t: "ready", id: value.id, seed: value.seed, host: value.host, journal, options: value.options as Companion[] };
+  const ready: Ready = { t: "ready", id: value.id, seed: value.seed, host: value.host, journal, options: value.options as Companion[] };
+  if (typeof value.timeIndex === "number" && Number.isFinite(value.timeIndex)) ready.timeIndex = Math.trunc(value.timeIndex);
+  return ready;
 }

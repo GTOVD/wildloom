@@ -6,6 +6,9 @@ import {
   WORLD_TILE_PX,
   createWorld,
   fieldStations,
+  bridgeAt,
+  isTrailTile,
+  pathPassable,
   tileAt,
   type TileCoord,
 } from "@wildloom/worldgen";
@@ -28,10 +31,12 @@ type Cell = {
   x: number;
   y: number;
   water: boolean;
+  bridge: boolean;
   explored: boolean;
   here: boolean;
   station: boolean;
   stationEdge: boolean;
+  trail: boolean;
 };
 
 function chebyshev(a: TileCoord, b: TileCoord): number {
@@ -99,12 +104,14 @@ function buildView(seed: string, here: TileCoord, explored: ReadonlySet<string>)
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
       const water = tileAt(world, x, y).primary === WATER;
+      const bridge = water && bridgeAt(seed, x, y);
       cells.push({
-        x, y, water,
+        x, y, water, bridge,
         explored: explored.has(tileKey({ x, y })),
         here: x === here.x && y === here.y,
         station: stationInView && x === station.x && y === station.y,
         stationEdge: !stationInView && x === edge.x && y === edge.y,
+        trail: isTrailTile(seed, x, y) && pathPassable(seed, x, y),
       });
     }
   }
@@ -147,19 +154,21 @@ export function JournalMap({ seed, x, y, explored }: {
       {view.cells.map(cell => {
         const kind = [
           "cell",
-          cell.water ? "water" : "land",
+          cell.bridge ? "bridge" : cell.water ? "water" : "land",
           cell.explored ? "explored" : "",
           cell.here ? "here" : "",
           cell.station ? "station" : "",
           cell.stationEdge ? "station-edge" : "",
+          cell.trail ? "trail" : "",
         ].filter(Boolean).join(" ");
         const label = [
           `tile ${cell.x}, ${cell.y}`,
-          cell.water ? "water" : "land",
+          cell.bridge ? "bridge" : cell.water ? "water" : "land",
           cell.explored ? "explored" : "unexplored",
           cell.here ? "you" : "",
           cell.station ? "field station" : "",
           cell.stationEdge ? "toward field station" : "",
+          cell.trail ? "trail" : "",
         ].filter(Boolean).join(", ");
         return <span key={`${cell.x},${cell.y}`} className={kind} title={label}>
           {cell.here && <i className="you"/>}
@@ -180,6 +189,8 @@ export function JournalMap({ seed, x, y, explored }: {
       <span><i className="swatch explored"/> Explored</span>
       <span><i className="swatch you"/> You</span>
       <span><i className="swatch station"/> Station</span>
+      <span><i className="swatch trail"/> Trail</span>
+      <span><i className="swatch bridge"/> Bridge</span>
     </p>
     <small>Tiles are floor(world px / 16), including negatives. Only this local window and nearby walked cells are drawn.</small>
   </section>;

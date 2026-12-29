@@ -7,8 +7,12 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test test-battle.mts test-expedition.mts test-wire.mts test-moves.mts",
+    "test": "tsx --test test-battle.mts test-expedition.mts test-wire.mts test-moves.mts test-traits.mts test-survey.mts test-evidence.mts test-replay.mts test-training.mts test-time-ecology.mts test-loadout.mts test-collision.mts test-dual-elements.mts test-fairness.mts test-homestead.mts test-wetness-lab.mts test-rating.mts test-ranked-gate.mts test-cooldown.mts test-season.mts test-account.mts test-channel-guards.mts test-unlocks.mts test-jobs.mts test-wild-pack.mts test-gathering.mts test-arena.mts test-invites.mts",
+    "lint:evidence": "tsx lint-evidence.mts",
     "balance": "tsx balance.mts",
+    "channel-guards": "tsx channel-guards.mts",
+    "season": "tsx season-report.mts",
+    "cooldown": "tsx cooldown.mts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -21,6 +25,7 @@
     "@wildloom/data": "workspace:*",
     "@wildloom/db": "workspace:*",
     "@wildloom/protocol": "workspace:*",
+    "@wildloom/rating": "workspace:*",
     "@wildloom/species": "workspace:*",
     "@wildloom/types": "workspace:*",
     "@wildloom/worldgen": "workspace:*",

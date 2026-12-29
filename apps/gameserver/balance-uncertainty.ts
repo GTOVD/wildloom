@@ -154,7 +154,7 @@ export function formatUncertaintyLines(report: UncertaintyReport, focus: readonl
   const lines = [
     `B03 paired bootstrap ${pct(report.intervalLevel)} intervals: L5 1v1, seeds ${report.reportSeeds.start}-${report.reportSeeds.endExclusive - 1}, ` +
       `${report.replicates} replicates. Cluster = seed with both seats and mirrored match. Wrote balance-uncertainty.json`,
-    `B03 reserved untouched seeds ${report.reservedSeeds.start}-${report.reservedSeeds.endExclusive - 1}; not used for intervals or tuning.`,
+    `B03 reserved untouched seeds ${report.reservedSeeds.start}-${report.reservedSeeds.endExclusive - 1}; not used for intervals. B08 reports them as a holdout after the patch.`,
     `B03 constant-score fixture: score ${pct(report.constantScoreFixture.score)}, ` +
       `interval ${pct(report.constantScoreFixture.lo)}-${pct(report.constantScoreFixture.hi)}, width ${pct(report.constantScoreFixture.width)}`,
   ];

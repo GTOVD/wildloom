@@ -1,18 +1,20 @@
-import { fieldStations, tileCenter } from "@wildloom/worldgen";
+import { WORLD_TILE_PX, fieldStations, tileCenter, weatherAt, type RegionalWeather } from "@wildloom/worldgen";
 import { drawExplorer, type Stride } from "./explorer";
-import { drawCreature } from "./fauna";
+import { drawCreature, drawWildCaption } from "./fauna";
 import { createTerrain, SPAN, TILE, type Scenery } from "./terrain";
 import { createIllustrations, oval, path, random, TAU, wash } from "./woodland";
 
 type Point = { x: number; y: number };
 type Player = Point & { id: string; name: string };
 type Wild = Point & { element: string; name: string };
+type Node = Point & { kind: string; name: string };
 type Brush = CanvasRenderingContext2D;
 type Layer =
   | { feet: number; prop: Scenery }
   | { feet: number; wild: Wild }
   | { feet: number; player: Player; swimming: boolean; motion: Stride }
-  | { feet: number; station: Point };
+  | { feet: number; station: Point }
+  | { feet: number; node: Node };
 
 const UNITS = TILE / 16;
 const isTree = (p: Scenery) => p.kind === "tree" || p.kind === "fir";
@@ -113,6 +115,31 @@ function paintFieldStation(c: Brush) {
   path(c, "M39 -41 H49 V-38 H39 Z", "#6b4a22");
 }
 
+function drawGatherNode(ctx: Brush, node: Node) {
+  const x = node.x * UNITS, y = node.y * UNITS;
+  ctx.save();
+  oval(ctx, "#133d3540", x + 4, y + 2, 14, 5);
+  if (node.kind === "reed") {
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    for (const [dx, rise, color] of [[-6, 28, "#3f7a4a"], [0, 32, "#4f9158"], [6, 26, "#2f6840"]] as const) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y);
+      ctx.quadraticCurveTo(x + dx - 2, y - rise + 6, x + dx + 3, y - rise);
+      ctx.stroke();
+    }
+  } else if (node.kind === "crystal") {
+    path(ctx, `M${x} ${y - 18} L${x + 9} ${y - 4} L${x} ${y + 4} L${x - 9} ${y - 4} Z`, "#d7eef2", "#6a8d96", 1.4);
+    path(ctx, `M${x} ${y - 18} L${x + 3} ${y - 6} L${x} ${y + 1} Z`, "#f4fcfd");
+  } else {
+    oval(ctx, "#7fb35a", x, y - 6, 11, 7);
+    oval(ctx, "#d7e38a", x - 4, y - 9, 4, 3);
+    oval(ctx, "#c5d56a", x + 5, y - 8, 3.4, 2.6);
+  }
+  ctx.restore();
+}
+
 function stationSprite() {
   const image = document.createElement("canvas");
   image.width = 280;
@@ -123,14 +150,41 @@ function stationSprite() {
   return image;
 }
 
-function lanternGlow(c: Brush, x: number, y: number, time: number) {
-  const flicker = .72 + .28 * Math.sin(time * 7.3);
-  const glow = wash(c, x, y, 28, `#ffe08a${Math.round(70 * flicker).toString(16).padStart(2, "0")}`, "#ffe08a00");
-  oval(c, glow, x, y, 28, 22);
+function lanternSprite() {
+  const image = document.createElement("canvas");
+  image.width = 64;
+  image.height = 52;
+  const c = image.getContext("2d")!;
+  const glow = wash(c, 32, 26, 28, "#ffe08a46", "#ffe08a00");
+  oval(c, glow, 32, 26, 28, 22);
+  return image;
 }
 
-function sunlight(c: Brush, left: number, top: number, w: number, h: number, time: number) {
+function lanternGlow(c: Brush, sprite: HTMLCanvasElement, x: number, y: number, time: number) {
+  const flicker = .72 + .28 * Math.sin(time * 7.3);
+  c.save();
+  c.globalAlpha *= Math.round(70 * flicker) / 70;
+  c.drawImage(sprite, x - 32, y - 26);
+  c.restore();
+}
+
+function vignetteSprite(w: number, h: number) {
+  const image = document.createElement("canvas");
+  image.width = Math.max(1, Math.ceil(w));
+  image.height = Math.max(1, Math.ceil(h));
+  const c = image.getContext("2d")!;
+  const vignette = c.createRadialGradient(w * .48, h * .45, 0, w * .5, h * .5, Math.hypot(w, h) * .54);
+  vignette.addColorStop(0, "#fff69e08");
+  vignette.addColorStop(.48, "#06223500");
+  vignette.addColorStop(1, "#041b306e");
+  c.fillStyle = vignette;
+  c.fillRect(0, 0, w, h);
+  return image;
+}
+
+function sunlight(c: Brush, left: number, top: number, w: number, h: number, time: number, sun = 1, vignette?: HTMLCanvasElement) {
   const spacing = 680;
+  const light = Math.max(0, Math.min(1, sun));
   for (let i = Math.floor((left - 30) / spacing); i <= Math.floor((left + w + 30) / spacing); i++) {
     for (let j = Math.floor((top - 30) / spacing); j <= Math.floor((top + h + 30) / spacing); j++) {
       const rng = random(19873 + i * 13941 + j * 43933);
@@ -141,15 +195,17 @@ function sunlight(c: Brush, left: number, top: number, w: number, h: number, tim
         const y = oy + rng() * spacing + Math.sin(t * 2) * 9;
         if (n === 0) {
           const flutter = .23 + Math.abs(Math.sin(time * 13 + i)) * .77;
+          c.globalAlpha = .35 + .65 * light;
           oval(c, "#793f25", x, y, 1, 4, .23);
           for (const side of [-1, 1]) {
             oval(c, "#fff3a0", x + side * flutter * 4, y - 1, flutter * 4.5, 4, side * .8);
             oval(c, "#ffb945", x + side * flutter * 3, y + 3, flutter * 2.8, 2.3);
           }
+          c.globalAlpha = 1;
         } else {
           const brightness = Math.sin(t * 3 + i + j);
           if (brightness > 0) {
-            c.globalAlpha = brightness;
+            c.globalAlpha = brightness * light;
             oval(c, "#fff98f4a", x, y, 4, 4);
             oval(c, "#fffed6", x, y, 1.6, 1.6);
             c.globalAlpha = 1;
@@ -158,18 +214,80 @@ function sunlight(c: Brush, left: number, top: number, w: number, h: number, tim
       }
     }
   }
-  const vignette = c.createRadialGradient(w * .48, h * .45, 0, w * .5, h * .5, Math.hypot(w, h) * .54);
-  vignette.addColorStop(0, "#fff69e08");
-  vignette.addColorStop(.48, "#06223500");
-  vignette.addColorStop(1, "#041b306e");
-  c.fillStyle = vignette;
-  c.fillRect(0, 0, w, h);
+  if (vignette) c.drawImage(vignette, 0, 0);
+  else {
+    const fallback = c.createRadialGradient(w * .48, h * .45, 0, w * .5, h * .5, Math.hypot(w, h) * .54);
+    fallback.addColorStop(0, "#fff69e08");
+    fallback.addColorStop(.48, "#06223500");
+    fallback.addColorStop(1, "#041b306e");
+    c.fillStyle = fallback;
+    c.fillRect(0, 0, w, h);
+  }
+}
+
+function paintWeather(
+  c: Brush, w: number, h: number, sky: RegionalWeather, time: number, still: boolean,
+) {
+  const rain = sky.rain, wind = sky.wind, sun = sky.sun;
+  if (rain > .05) {
+    c.fillStyle = `rgba(16, 38, 52, ${(.07 + rain * .24).toFixed(3)})`;
+    c.fillRect(0, 0, w, h);
+  } else if (sun < .35) {
+    c.fillStyle = `rgba(22, 40, 48, ${((.35 - sun) * .28).toFixed(3)})`;
+    c.fillRect(0, 0, w, h);
+  }
+  if (sun > .2 && rain < .72) {
+    c.fillStyle = `rgba(255, 236, 170, ${((sun - .2) * .1).toFixed(3)})`;
+    c.fillRect(0, 0, w, h);
+  }
+  const drift = still ? 0 : time;
+  const slant = sky.windX * (10 + wind * 22);
+  const wrap = (v: number, span: number) => ((v % span) + span) % span;
+  if (rain > .08) {
+    const drops = Math.round(16 + rain * 78);
+    c.strokeStyle = `rgba(198, 226, 236, ${(.28 + rain * .42).toFixed(3)})`;
+    c.lineWidth = 1.15;
+    c.beginPath();
+    for (let i = 0; i < drops; i++) {
+      const seed = random(9100 + i * 47);
+      const x = wrap(seed() * w + drift * (38 + wind * 50) + i * 17, w + 40) - 20;
+      const y = wrap(seed() * h + drift * (90 + rain * 80) + i * 29, h + 50) - 25;
+      const len = 8 + rain * 14 + seed() * 6;
+      c.moveTo(x, y);
+      c.lineTo(x + slant * .35, y + len);
+    }
+    c.stroke();
+  }
+  if (wind > .18) {
+    const gusts = Math.round(4 + wind * 10);
+    c.strokeStyle = `rgba(226, 236, 214, ${(.08 + wind * .16).toFixed(3)})`;
+    c.lineWidth = 1.4;
+    c.beginPath();
+    for (let i = 0; i < gusts; i++) {
+      const seed = random(4400 + i * 91);
+      const y = seed() * h;
+      const x = wrap(seed() * w + drift * (24 + wind * 70) * Math.sign(sky.windX || 1), w + 80) - 40;
+      const len = 28 + wind * 46;
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + len * .5, y + sky.windY * 10, x + len, y + sky.windY * 4);
+    }
+    c.stroke();
+  }
 }
 
 /** Retain one renderer per seed. Positions are signed world pixels; time is in seconds. */
 export function createLandscape(seed: string) {
   const terrain = createTerrain(seed);
-  const sprite = createIllustrations();
+  const illustrations = createIllustrations();
+  const seenArt = new Map<string, HTMLCanvasElement>();
+  const sprite = (kind: Parameters<typeof illustrations>[0], leaves: Parameters<typeof illustrations>[1], variant: number) => {
+    const key = `${kind}:${leaves}:${variant}`;
+    const held = seenArt.get(key);
+    if (held) return held;
+    const image = illustrations(kind, leaves, variant);
+    seenArt.set(key, image);
+    return image;
+  };
   const movement = new Map<string, Stride>();
   const stations = fieldStations(seed).map(({ station }) => {
     const at = tileCenter(station.x, station.y);
@@ -178,15 +296,52 @@ export function createLandscape(seed: string) {
   let shade: HTMLCanvasElement | undefined;
   let light: HTMLCanvasElement | undefined;
   let outpost: HTMLCanvasElement | undefined;
+  let glow: HTMLCanvasElement | undefined;
+  let vignette: HTMLCanvasElement | undefined;
+  let vignetteW = 0, vignetteH = 0;
+  // Hold the last host index. Never replace it with Date.now() or rAF time.
+  let hostIndex = 0;
+  const canvasBytes = (image?: HTMLCanvasElement) => image ? image.width * image.height * 4 : 0;
+  const publish = () => {
+    let artBytes = 0;
+    for (const image of seenArt.values()) artBytes += canvasBytes(image);
+    const ground = terrain.stats();
+    const snapshot = {
+      patches: ground.patches,
+      samples: ground.samples,
+      patchBytes: ground.bytes,
+      illustrations: seenArt.size,
+      illustrationBytes: artBytes,
+      shadeBytes: canvasBytes(shade),
+      sunfleckBytes: canvasBytes(light),
+      stationBytes: canvasBytes(outpost),
+      glowBytes: canvasBytes(glow),
+      vignetteBytes: canvasBytes(vignette),
+      cacheBytes: ground.bytes + artBytes + canvasBytes(shade) + canvasBytes(light) + canvasBytes(outpost)
+        + canvasBytes(glow) + canvasBytes(vignette),
+    };
+    (globalThis as typeof globalThis & { __wildloomFrameBudget?: typeof snapshot }).__wildloomFrameBudget = snapshot;
+    return snapshot;
+  };
+  publish();
   return function render(
     ctx: Brush, width: number, height: number, x: number, y: number, time: number,
-    players: Player[], wilds: Wild[], selfId: string,
+    players: Player[], wilds: Wild[], selfId: string, hostTimeIndex?: number, nodes: Node[] = [],
   ): void {
     if (!(width > 0 && height > 0)) return;
     const zoom = Math.min(1, Math.max(38 / TILE, width / 860));
     const w = width / zoom, h = height / zoom;
     const left = x * UNITS - w / 2, top = y * UNITS - h / 2;
     const right = left + w, bottom = top + h;
+    // Host frames already carry the live patrol point. Never add a
+    // per-frame offset: low-motion still has to show that true position.
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const poseTime = still ? 0 : time;
+    if (typeof hostTimeIndex === "number" && Number.isFinite(hostTimeIndex)) {
+      hostIndex = Math.trunc(hostTimeIndex);
+    }
+    // Sample in tile space so regional blends stay continuous while walking.
+    const sky = weatherAt(seed, x / WORLD_TILE_PX, y / WORLD_TILE_PX, hostIndex);
     const visible = (p: Point) => p.x * UNITS >= left - 70 && p.x * UNITS <= right + 70 &&
       p.y * UNITS >= top - 70 && p.y * UNITS <= bottom + 70;
     const actors: Point[] = [];
@@ -246,6 +401,12 @@ export function createLandscape(seed: string) {
       }
     }
     outpost ??= stationSprite();
+    glow ??= lanternSprite();
+    if (!vignette || vignetteW !== w || vignetteH !== h) {
+      vignette = vignetteSprite(w, h);
+      vignetteW = w;
+      vignetteH = h;
+    }
     for (const station of stations) {
       if (station.x < left - 160 || station.x > right + 160 || station.y < top - 180 || station.y > bottom + 80) continue;
       layers.push({ feet: station.y + 6, station });
@@ -254,6 +415,10 @@ export function createLandscape(seed: string) {
       if (!visible(wild)) continue;
       layers.push({ feet: wild.y * UNITS + 22, wild });
       actors.push(wild);
+    }
+    for (const node of nodes) {
+      if (!visible(node)) continue;
+      layers.push({ feet: node.y * UNITS + 10, node });
     }
     for (const player of players) {
       if (!visible(player)) continue;
@@ -311,10 +476,12 @@ export function createLandscape(seed: string) {
           ctx.globalAlpha = Math.min(ctx.globalAlpha, Math.max(.34, (distance - 52) / 28));
         }
         ctx.drawImage(outpost!, station.x - 140, station.y - 196);
-        lanternGlow(ctx, station.x + 44, station.y - 31, time);
+        lanternGlow(ctx, glow!, station.x + 44, station.y - 31, time);
       } else if ("wild" in layer) {
         const { wild } = layer;
-        drawCreature(ctx, wild.element, wild.x * UNITS, wild.y * UNITS, 50, time);
+        drawCreature(ctx, wild.element, wild.x * UNITS, wild.y * UNITS, 50, poseTime);
+      } else if ("node" in layer) {
+        drawGatherNode(ctx, layer.node);
       } else {
         const { player, motion, swimming } = layer;
         ctx.translate(player.x * UNITS, player.y * UNITS);
@@ -334,8 +501,15 @@ export function createLandscape(seed: string) {
       ctx.strokeText(p.name, p.x * UNITS, p.y * UNITS - 44, 158);
       ctx.fillText(p.name, p.x * UNITS, p.y * UNITS - 44, 158);
     }
+    for (const wild of wilds) {
+      if (!visible(wild)) continue;
+      drawWildCaption(ctx, wild.name, wild.element, wild.x * UNITS, wild.y * UNITS);
+    }
     ctx.translate(left, top);
-    sunlight(ctx, left, top, w, h, time);
+    sunlight(ctx, left, top, w, h, poseTime, sky.sun, vignette);
+    // Low-motion freezes rain and wind particles. Rain, wind and sun stay.
+    paintWeather(ctx, w, h, sky, poseTime, still);
     ctx.restore();
+    publish();
   };
 }

@@ -30,6 +30,17 @@ Thumbs.db
 # Test / coverage
 coverage/
 .vitest/
+.next-e2e/
+apps/web/.next-e2e/
+.next-g04/
+apps/web/.next-g04/
+.next-g03/
+apps/web/.next-g03/
+apps/web/.next-*/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 
 # Prisma
 prisma/*.db
@@ -43,3 +54,4 @@ apps/gameserver/data/expedition/
 apps/gameserver/balance-b01.txt
 apps/gameserver/balance-matchups.json
 apps/gameserver/balance-uncertainty.json
+apps/gameserver/season-report.json

@@ -16,6 +16,12 @@
 .expedition header { justify-content: space-between; padding: 22px 3.5vw 0; }
 .expedition.playing header { padding: 18px; align-items: start; pointer-events: none; }
 .expedition header button { pointer-events: auto; }
+.expedition header .audio, .expedition header .audio * { pointer-events: auto; }
+.expedition .audio { gap: 8px; padding: 6px 12px; }
+.expedition .audio button { background: transparent; color: inherit; border: 0; box-shadow: none; padding: 4px 6px; font: inherit; }
+.expedition .audio label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.expedition .audio input[type=range] { width: 72px; accent-color: #ffdb7e; }
+.expedition .audio-cue { position: fixed; top: 86px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 6px 14px; font-size: 13px; }
 .expedition .brand { font: bold 34px/1 var(--serif); letter-spacing: -1.6px; color: var(--pine); background: #fff9e9ee; border-radius: 40px; padding: 4px 20px 4px 10px; }
 .expedition button, .expedition a { transition: transform .2s, background .2s, box-shadow .2s; }
 .expedition button:focus-visible, .expedition a:focus-visible, .expedition input:focus-visible { outline: 3px solid #efa42a; outline-offset: 3px; }
@@ -62,6 +68,7 @@
 .expedition .modal::backdrop { background: #06271e8c; backdrop-filter: blur(5px); }
 .expedition .modal { margin: auto; color: inherit; width: min(100%, 460px); max-width: calc(100vw - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; padding: 32px; text-align: left; }
 .expedition .modal:has(.battle) { width: min(100%,680px); padding: 22px 28px; }
+.expedition .modal:has(.team-preview) { width: min(100%, 860px); }
 .expedition .close { position: absolute; top: 8px; right: 10px; width: 38px; height: 38px; border-radius: 50%; font-size: 26px; }
 .expedition .close:hover, .expedition .entry button:hover { background: #e9e4d2; }
 .expedition .modal p { font-size: 15px; margin: 9px auto; }
@@ -89,6 +96,13 @@
 .expedition .journal-map .cell.water { background: #7eb4cc; }
 .expedition .journal-map .cell.explored.land { background: #8fbf6a; }
 .expedition .journal-map .cell.explored.water { background: #3d86a8; }
+.expedition .journal-map .cell.trail.land { background: #c9a56a; }
+.expedition .journal-map .cell.explored.trail.land { background: #b8924e; }
+.expedition .journal-map .cell.trail.water { background: #c9a56a; }
+.expedition .journal-map .cell.explored.trail.water { background: #b8924e; }
+.expedition .journal-map .cell.bridge { background: #8b5a32; }
+.expedition .journal-map .cell.explored.bridge { background: #6e4526; }
+.expedition .journal-map .cell.trail.bridge { background: #8b5a32; }
 .expedition .journal-map .cell.here { outline: 2px solid #fff9e9; outline-offset: -2px; z-index: 1; }
 .expedition .journal-map .cell i { position: absolute; inset: 22%; display: block; }
 .expedition .journal-map .cell .you { border-radius: 50%; background: #e4c467; box-shadow: 0 0 0 1px #5a3a16; }
@@ -104,6 +118,8 @@
 .expedition .journal-map .swatch.explored { background: #8fbf6a; }
 .expedition .journal-map .swatch.you { background: #e4c467; border-radius: 50%; }
 .expedition .journal-map .swatch.station { background: #c4482d; }
+.expedition .journal-map .swatch.trail { background: #c9a56a; }
+.expedition .journal-map .swatch.bridge { background: #8b5a32; }
 .expedition .journal-map small { text-align: center; }
 .expedition .modal a, .expedition .flee, .expedition .release { text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
 .expedition .primary { display: block; width: 100%; margin: 16px 0 8px; }
@@ -118,6 +134,9 @@
 .expedition .controls { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); left: 0; right: 0; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
 .expedition .controls .row { justify-content: center; flex-wrap: wrap; }
 .expedition .controls button { pointer-events: auto; }
+.expedition .pack-preview { text-align: left; margin: 8px 0 4px; }
+.expedition .modal:has(.pack-preview) { width: min(100%, 520px); }
+.expedition .modal:has(.pack-preview) .dark, .expedition .modal:has(.pack-preview) .flee { display: block; width: 100%; margin: 8px 0; }
 .expedition .controls small { font-size: 13px; padding: 6px 14px; font-weight: normal; }
 .expedition kbd { font-size: 12px; border: 1px solid; padding: 1px 6px; border-radius: 6px; }
 .expedition .location { border-radius: 18px; text-align: left; padding: 6px 16px 6px 6px; }
@@ -125,6 +144,33 @@
 .expedition .toast, .expedition .invite { position: fixed; top: 16%; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 95%; }
 .expedition .invite button { color: #ffdb7e; }
 .expedition .fighters, .expedition .moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+.expedition .combat-side { position: relative; min-width: 0; }
+.expedition .combat-side .fighter { height: 100%; }
+.expedition .combat-side.impulse.mine { animation: combat-impulse-right .42s ease-out; }
+.expedition .combat-side.impulse.theirs { animation: combat-impulse-left .42s ease-out; }
+.expedition .combat-shield, .expedition .combat-boost, .expedition .combat-delta { position: absolute; pointer-events: none; }
+.expedition .combat-shield {
+  inset: 10% 16% 28%; border: 3px solid #8ec8ea; border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff9e9aa, inset 0 0 12px #b6e7ff88;
+  animation: combat-shield .5s ease-out forwards;
+}
+.expedition .combat-boost {
+  inset: 0; border-radius: 18px;
+  background: radial-gradient(circle at 50% 34%, #ffe192cc, #ffdb7e55 38%, transparent 68%);
+  animation: combat-boost .5s ease-out forwards;
+}
+.expedition .combat-delta {
+  top: 16%; left: 50%; font: bold 18px/1 "Trebuchet MS", system-ui, sans-serif;
+  text-shadow: 0 1px 0 #fff9e9, 0 0 8px #fff9e9;
+  animation: combat-delta .52s ease-out forwards;
+}
+.expedition .combat-delta.hurt { color: #ae4120; }
+.expedition .combat-delta.heal { color: #287548; }
+@keyframes combat-impulse-right { 0% { transform: translateX(0); } 38% { transform: translateX(11px); } 100% { transform: translateX(0); } }
+@keyframes combat-impulse-left { 0% { transform: translateX(0); } 38% { transform: translateX(-11px); } 100% { transform: translateX(0); } }
+@keyframes combat-shield { from { transform: scale(.7); opacity: .95; } to { transform: scale(1.16); opacity: 0; } }
+@keyframes combat-boost { from { opacity: .95; transform: scale(.92); } to { opacity: 0; transform: scale(1.08); } }
+@keyframes combat-delta { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, -16px); } }
 .expedition .fighter { padding: 12px; background: linear-gradient(transparent,#fff9e9 94%), color-mix(in srgb, var(--wash) 58%, white); border-radius: 18px; overflow-wrap: anywhere; }
 .expedition .fighter h3 { margin-top: 0; }
 .expedition .fighter h3 small { display: inline; letter-spacing: 0; }
@@ -134,6 +180,17 @@
 .expedition .record { font-size: 14px; padding: 10px 14px; text-align: left; border-radius: 12px; background: #ebe9d6; max-height: 18dvh; overflow: auto; }
 .expedition .moves button { border-radius: 14px; font-size: 17px; padding: 9px 4px; text-transform: capitalize; }
 .expedition .moves small { color: #e4ebca; font-weight: 400; text-transform: none; }
+.expedition .bench { display: grid; gap: 8px; margin: 0 0 12px; }
+.expedition .bench p { margin: 0; font-size: 14px; }
+.expedition .bench button { background: #10372ff2; color: var(--cream); padding: 10px 14px; border-radius: 14px; border: 1px solid #fff4bf5e; font-size: 15px; font-weight: 600; }
+.expedition .bench button small { display: block; color: #e4ebca; font-weight: 400; }
+.expedition .bench .flee { background: none; color: inherit; border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .expedition .combat-side, .expedition .combat-shield, .expedition .combat-boost, .expedition .combat-delta {
+    animation: none !important;
+  }
+  .expedition .combat-shield, .expedition .combat-boost, .expedition .combat-delta { display: none; }
+}
 @media(max-width: 760px) {
   .expedition .brand { font-size: clamp(20px,6vw,26px); gap: 3px; padding: 4px 8px; }
   .expedition .brand svg { width: 30px; }
@@ -155,6 +212,9 @@
   .expedition .stats>span { grid-template-columns: 65px 1fr 17px; gap: 3px; }
   .expedition .pick { background: none; border: 0; box-shadow: none; font-size: 13px; justify-content: start; margin-top: 5px; padding: 0; color: var(--accent); }
   .expedition.playing header>.row { flex-direction: column-reverse; align-items: end; gap: 6px; }
+  .expedition .audio label { font-size: 0; }
+  .expedition .audio input[type=range] { width: 64px; }
+  .expedition .audio-cue { top: 108px; }
   .expedition.playing .server { max-width: 40vw; overflow-wrap: anywhere; }
   .expedition .location { padding: 6px 10px; }
   .expedition .location canvas, .expedition kbd { display: none; }
@@ -164,4 +224,68 @@
   .expedition .fighter h3 { font-size: 19px; }
   .expedition .fighter p, .expedition .fighter .details { font-size: 13px; }
   .expedition .toast, .expedition .invite { top: 22%; }
+}
+.expedition .loadout { text-align: left; }
+.expedition .loadout-presets { justify-content: start; flex-wrap: wrap; margin: 12px 0; }
+.expedition .loadout-list { padding-left: 18px; }
+.expedition .loadout-list li { margin: 8px 0; }
+.expedition .loadout-list button, .expedition .entry .loadout-open { margin-left: 8px; padding: 6px 12px; border-radius: 20px; background: #e2ead2; }
+.expedition .loadout-create { border: 1px solid #dbd5c3; border-radius: 12px; padding: 12px; margin: 12px 0; }
+.expedition .loadout-create select, .expedition .loadout-create input { display: block; width: 100%; margin-top: 4px; padding: 8px; }
+.expedition .loadout-note { font-size: 13px; }
+.expedition .loadout-menu { margin-top: 0; }
+.expedition .ecology-notebook { text-align: left; }
+.expedition .ecology-entry { margin: 10px 0; }
+.expedition .ecology-sources { padding-left: 18px; margin: 8px 0; }
+.expedition .ecology-sources a { overflow-wrap: anywhere; }
+.expedition .homestead { text-align: left; margin: 12px 0; padding: 12px; background: #e9efda; border-radius: 12px; }
+.expedition .homestead-actions { justify-content: start; flex-wrap: wrap; margin-top: 8px; }
+.expedition .homestead-actions button { padding: 8px 14px; border-radius: 20px; background: #e2ead2; }
+.expedition .station-job { text-align: left; margin: 12px 0; padding: 12px; background: #eef3e2; border-radius: 12px; }
+.expedition .station-job ol { margin: 8px 0; padding-left: 20px; }
+.expedition .modal:has(.replay-card), .expedition .replay-card { width: min(100%, 680px); text-align: left; }
+.expedition .replay-note, .expedition .replay-journal p { font-size: 14px; }
+.expedition .replay-steps { justify-content: center; margin: 12px 0; }
+.expedition .replay-team { padding-left: 18px; margin: 8px 0 0; font-size: 13px; text-align: left; }
+.expedition .replay-transcript { margin-top: 12px; }
+.expedition .replay-transcript ol { padding-left: 18px; max-height: 28dvh; overflow: auto; font-size: 14px; }
+.expedition .replay-transcript li { margin: 6px 0; }
+.expedition .replay-journal { margin-top: 16px; }
+.expedition .replay-recent { padding-left: 18px; }
+.expedition .replay-recent button, .expedition .replay-journal .dark { margin: 6px 0; }
+.expedition .account-link { margin-top: 22px; padding-top: 16px; border-top: 1px solid #d9d1bb; text-align: left; }
+.expedition .account-link h3 { font-size: 22px; margin: 0 0 8px; }
+.expedition .account-confirm { display: flex; gap: 8px; align-items: start; font-weight: 600; }
+.expedition .account-confirm input { width: auto; margin-top: 4px; }
+.expedition .account-preview { display: grid; gap: 12px; margin-top: 12px; }
+.expedition .account-card { background: #fff; border: 1px solid #bcbfae; border-radius: 12px; padding: 10px 12px; }
+.expedition .account-card h3 { font-size: 16px; margin: 0 0 6px; }
+.expedition .account-card ul { margin: 6px 0 0; padding-left: 18px; }
+.expedition .account-link .primary, .expedition .account-link .dark { margin-top: 10px; width: 100%; }
+.expedition .clocks {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px;
+  margin: 8px 0 4px; font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.expedition .training { text-align: left; }
+.expedition .training-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+.expedition .training-table th, .expedition .training-table td { padding: 6px 4px; text-align: left; border-bottom: 1px solid #dbd5c3; }
+.expedition .training-adjust { display: flex; gap: 6px; }
+.expedition .training-adjust button { min-width: 36px; padding: 4px 8px; border-radius: 16px; background: #e2ead2; }
+.expedition .training-actions { justify-content: start; flex-wrap: wrap; margin: 8px 0 12px; }
+.expedition .entry .training-open, .expedition .entry button + button { margin-left: 8px; }
+.expedition .team-preview { text-align: left; }
+.expedition .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.expedition .preview-card { text-align: left; width: 100%; }
+.expedition .preview-card.picked { box-shadow: 0 0 0 3px #ffdc82; }
+.expedition .preview-card small { display: block; margin-top: 4px; }
+@media(max-width: 760px) {
+  .expedition .preview-grid { grid-template-columns: 1fr; }
+}
+.expedition .arena { text-align: left; }
+.expedition .arena-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.expedition .arena-catalog button { justify-content: start; }
+.expedition .arena-train label { margin-top: 8px; }
+.expedition .modal:has(.arena) { width: min(100%, 560px); }
+@media(max-width: 760px) {
+  .expedition .arena-catalog { grid-template-columns: 1fr; }
 }

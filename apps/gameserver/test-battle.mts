@@ -4,10 +4,13 @@ import { test } from "node:test";
 import {
   ACTIONS, DAZE_MULT, ELEMENTS, MAX_TALENT_TOTAL, ONSHOT_CAP, OVERTIME_TURN,
   MEND_FRAC, POISON_FRAC, STATUS_FAMILY, activeOf, aiChooseAction, buildTeam, createBattle, maxHpFor,
-  previewOf, previewResponses, refStat, resolveStrike, resolveTurn, sanitizeSide, snapshotSide, typeMultiplier,
+  applyReplacement, defaultReplacementIndex, legalSwitchTarget, needsReplacement, previewOf, previewResponses, refStat, resolveStrike, resolveTurn, sanitizeSide, snapshotSide, typeMultiplier,
   type Action, type BattleState, type Creature, type Element,
 } from "./src/arcadeBattle.js";
 import { pulseArea } from "./src/arcadePhysics.js";
+import {
+  COUNTER_EFFECTS, COUNTERS, createCounterBattle, lintCounters, type CounterEntry,
+} from "./src/counters.js";
 
 function creature(name: string, element: Element = "Ember", level = 5): Creature {
   const ref = refStat(level);
@@ -350,4 +353,202 @@ test("preview HP matches resolveTurn for 100 deterministic examples", () => {
     checked++;
   }
   assert.equal(checked, 100);
+});
+
+const replayCounter = (entry: CounterEntry) => {
+  const battle = createCounterBattle(entry);
+  const outcomes = entry.sequence.turns.map(([a, d]) => resolveTurn(battle, a, d));
+  return { battle, outcomes };
+};
+
+test("counter registry lists a reachable answer for every action and status", () => {
+  lintCounters();
+  assert.deepEqual(COUNTERS.map(entry => entry.effect), [...COUNTER_EFFECTS]);
+  for (const entry of COUNTERS) {
+    assert.ok(ACTIONS.includes(entry.answer));
+    assert.ok(entry.timing.length > 0);
+    assert.equal(entry.turnPrice, 1);
+    assert.ok(entry.sequence.turns.length > 0);
+    const asked = entry.sequence.turns[entry.answerTurn]!;
+    assert.equal(entry.answerSide === "p1" ? asked[0] : asked[1], entry.answer);
+  }
+});
+
+test("counter registry fails if an effect lacks a reachable answer or cites a nonexistent action", () => {
+  assert.throws(
+    () => lintCounters(COUNTERS.filter(entry => entry.effect !== "daze")),
+    /effect daze lacks a reachable answer/,
+  );
+  const unknown = COUNTERS.map(entry =>
+    entry.effect === "strike" ? { ...entry, answer: "heal" as Action } : entry);
+  assert.throws(() => lintCounters(unknown), /cites a nonexistent action: heal/);
+  const cited = COUNTERS.map(entry =>
+    entry.effect === "setup"
+      ? { ...entry, sequence: { ...entry.sequence, turns: [["strike", "wait" as Action]] } }
+      : entry);
+  assert.throws(() => lintCounters(cited), /cites a nonexistent action: wait/);
+  const stranded = COUNTERS.map(entry =>
+    entry.effect === "poison"
+      ? { ...entry, sequence: { ...entry.sequence, p2: [{ name: "Two", element: "Tide" as const }] } }
+      : entry);
+  assert.throws(() => lintCounters(stranded), /effect poison lacks a reachable answer/);
+});
+
+test("each counter claim is witnessed by replaying its sequence", () => {
+  for (const entry of COUNTERS) {
+    const { battle, outcomes } = replayCounter(entry);
+    const last = outcomes[outcomes.length - 1]!;
+    assert.equal(last.turn, entry.sequence.turns.length);
+
+    if (entry.effect === "strike") {
+      const open = createCounterBattle(entry);
+      for (const [a, d] of entry.sequence.baseline!) resolveTurn(open, a, d);
+      assert.ok(activeOf(battle, "p2").hp > activeOf(open, "p2").hp);
+      assert.equal(battle.p2.lastAction, "guard");
+    } else if (entry.effect === "guard") {
+      assert.equal(battle.p1.boosts, 1);
+      assert.equal(battle.p1.lastAction, "setup");
+    } else if (entry.effect === "setup") {
+      assert.equal(battle.p2.boosts, 0);
+      assert.ok(outcomes[0]!.lines.some(line => line.includes("interrupts")));
+    } else if (entry.effect === "switch") {
+      assert.equal(battle.p2.activeIndex, 1);
+      assert.equal(battle.p2.team[0]!.hp, battle.p2.team[0]!.maxHp);
+      assert.ok(activeOf(battle, "p2").hp < activeOf(battle, "p2").maxHp);
+      assert.equal(battle.p1.lastAction, "strike");
+    } else if (entry.effect === "poison") {
+      const bench = battle.p2.team[0]!;
+      assert.equal(battle.p2.activeIndex, 1);
+      assert.ok(bench.statuses.some(status => status.kind === "poison"));
+      assert.deepEqual(activeOf(battle, "p2").statuses, []);
+      const paused = createCounterBattle(entry);
+      resolveTurn(paused, "strike", "setup");
+      resolveTurn(paused, "guard", "switch");
+      const hp = paused.p2.team[0]!.hp;
+      const left = paused.p2.team[0]!.statuses.find(status => status.kind === "poison")!.turnsLeft;
+      resolveTurn(paused, "guard", "guard");
+      assert.equal(paused.p2.team[0]!.hp, hp);
+      assert.equal(paused.p2.team[0]!.statuses.find(status => status.kind === "poison")!.turnsLeft, left);
+    } else if (entry.effect === "daze") {
+      assert.equal(battle.p2.activeIndex, 1);
+      assert.equal(snapshotSide(battle.p2).dazed, false);
+      assert.ok(battle.p2.team[0]!.statuses.some(status => status.kind === "daze"));
+    } else if (entry.effect === "sap") {
+      assert.equal(battle.p2.activeIndex, 1);
+      assert.deepEqual(activeOf(battle, "p2").statuses, []);
+      assert.ok(battle.p2.team[0]!.statuses.some(status => status.kind === "sap"));
+    } else if (entry.effect === "seal") {
+      const sealed = createCounterBattle(entry);
+      resolveTurn(sealed, "strike", "strike");
+      assert.ok(activeOf(sealed, "p2").statuses.some(status => status.kind === "seal"));
+      assert.equal(sealed.p2.lastAction, "strike");
+      const answered = resolveTurn(sealed, "setup", "guard");
+      assert.equal(sealed.p2.lastAction, "guard");
+      assert.equal(answered.lines.some(line => line.includes("seal locks")), false);
+    } else if (entry.effect === "mend") {
+      const open = createCounterBattle(entry);
+      for (const [a, d] of entry.sequence.baseline!) resolveTurn(open, a, d);
+      assert.deepEqual(activeOf(battle, "p1").statuses, []);
+      assert.ok(activeOf(open, "p1").statuses.some(status => status.kind === "mend"));
+      assert.equal(battle.p2.lastAction, "guard");
+    } else {
+      assert.fail(`no witness check for ${entry.effect}`);
+    }
+  }
+});
+
+const trio = (side: string) => [creature(`${side}1`), creature(`${side}2`), creature(`${side}3`)];
+
+test("directed switch validates live bench, resets boosts, and the incoming target takes the hit", () => {
+  const b = createBattle(11, "A", [creature("One")], "B", trio("B"));
+  b.p2.boosts = 3;
+  b.p2.guardStreak = 2;
+  assert.equal(legalSwitchTarget(b.p2, 2), true);
+  assert.equal(legalSwitchTarget(b.p2, 0), false);
+  assert.equal(legalSwitchTarget(b.p2, 9), false);
+  b.p2.team[1]!.hp = 0;
+  assert.equal(legalSwitchTarget(b.p2, 1), false);
+  const kept = b.p2.team[0]!.hp;
+  resolveTurn(b, "strike", { move: "switch", target: 2 });
+  assert.equal(b.p2.activeIndex, 2);
+  assert.equal(b.p2.team[0]!.hp, kept);
+  assert.equal(b.p2.team[1]!.hp, 0);
+  assert.ok(b.p2.team[2]!.hp < b.p2.team[2]!.maxHp);
+  assert.equal(b.p2.boosts, 0);
+  assert.equal(b.p2.guardStreak, 0);
+  assert.deepEqual(b.actionLog[0], ["strike", { move: "switch", target: 2 }]);
+  const replay = createBattle(11, "A", [creature("One")], "B", trio("B"));
+  replay.p2.boosts = 3;
+  replay.p2.guardStreak = 2;
+  replay.p2.team[1]!.hp = 0;
+  resolveTurn(replay, "strike", { move: "switch", target: 2 });
+  assert.deepEqual(b.p2, replay.p2);
+});
+
+test("illegal directed switch targets default to guard; omitted target still takes the next living ally", () => {
+  const illegal = createBattle(11, "A", [creature("One")], "B", trio("B"));
+  illegal.p2.team[1]!.hp = 0;
+  resolveTurn(illegal, "guard", { move: "switch", target: 0 });
+  assert.equal(illegal.p2.activeIndex, 0);
+  assert.equal(illegal.p2.lastAction, "guard");
+  resolveTurn(illegal, "guard", { move: "switch", target: 1 });
+  assert.equal(illegal.p2.activeIndex, 0);
+  resolveTurn(illegal, "guard", { move: "switch", target: 8 });
+  assert.equal(illegal.p2.activeIndex, 0);
+
+  const auto = createBattle(11, "A", [creature("One")], "B", trio("B"));
+  auto.p2.team[1]!.hp = 0;
+  auto.p2.boosts = 2;
+  resolveTurn(auto, "strike", "switch");
+  assert.equal(auto.p2.activeIndex, 2);
+  assert.equal(auto.p2.boosts, 0);
+  assert.ok(auto.p2.team[2]!.hp < auto.p2.team[2]!.maxHp);
+  assert.deepEqual(auto.actionLog[0], ["strike", "switch"]);
+});
+
+test("simultaneous KO replacements skip fainted bench and send a living ally", () => {
+  const b = createBattle(11, "A", trio("A"), "B", trio("B"));
+  b.p1.team[0]!.hp = 1;
+  b.p2.team[0]!.hp = 1;
+  b.p1.team[1]!.hp = 0;
+  b.p2.team[1]!.hp = 0;
+  resolveTurn(b, "strike", "strike");
+  assert.equal(b.p1.team[0]!.hp, 0);
+  assert.equal(b.p2.team[0]!.hp, 0);
+  assert.equal(b.p1.activeIndex, 2);
+  assert.equal(b.p2.activeIndex, 2);
+  assert.ok(b.p1.team[2]!.hp > 0);
+  assert.ok(b.p2.team[2]!.hp > 0);
+  assert.equal(b.over, false);
+});
+
+test("held KO replacements wait for a chosen living bench ally", () => {
+  const b = createBattle(11, "A", trio("A"), "B", trio("B"));
+  b.p1.team[0]!.hp = 1;
+  resolveTurn(b, "strike", "strike", { autoReplace: false });
+  assert.equal(b.p1.team[0]!.hp, 0);
+  assert.equal(b.p1.activeIndex, 0);
+  assert.equal(needsReplacement(b.p1), true);
+  assert.equal(defaultReplacementIndex(b.p1), 1);
+  assert.equal(applyReplacement(b.p1, 2), true);
+  assert.equal(b.p1.activeIndex, 2);
+  assert.equal(b.p1.boosts, 0);
+  assert.equal(needsReplacement(b.p1), false);
+  assert.equal(b.over, false);
+});
+
+test("simultaneous held KOs accept independent send-ins without deadlock", () => {
+  const b = createBattle(11, "A", trio("A"), "B", trio("B"));
+  b.p1.team[0]!.hp = 1;
+  b.p2.team[0]!.hp = 1;
+  resolveTurn(b, "strike", "strike", { autoReplace: false });
+  assert.equal(b.p1.activeIndex, 0);
+  assert.equal(b.p2.activeIndex, 0);
+  assert.equal(needsReplacement(b.p1), true);
+  assert.equal(needsReplacement(b.p2), true);
+  assert.equal(applyReplacement(b.p1, 2), true);
+  assert.equal(applyReplacement(b.p2, 1), true);
+  assert.equal(b.p1.activeIndex, 2);
+  assert.equal(b.p2.activeIndex, 1);
+  assert.equal(b.over, false);
 });

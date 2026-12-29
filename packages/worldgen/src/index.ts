@@ -314,3 +314,73 @@ export {
   type TileCoord,
   type WorldCoord,
 } from "./landmarks";
+
+export {
+  CAMP_TRUNK_CLEARANCE,
+  TRUNK_COLLISION_LIVE,
+  TRUNK_RADIUS,
+  WALKER_RADIUS,
+  auditCampWalk,
+  canMeetFromCamp,
+  createScenery,
+  decorativePropAt,
+  slideAlongTrunks,
+  trunkRadius,
+  walkablePointNear,
+  type CampWalkReport,
+  type DecorativeProp,
+  type SceneryKind,
+  type SceneryLeaves,
+  type SceneryMap,
+  type TrunkBase,
+  type WalkPoint,
+} from "./scenery";
+
+export {
+  WEATHER_INDEX_MS,
+  WEATHER_REGION_TILES,
+  weatherAt,
+  weatherTimeIndex,
+  type RegionalWeather,
+} from "./weather";
+
+export {
+  DAYTIME_COMMON_WEIGHT,
+  LIGHT_CYCLE,
+  MIN_RESIDENT_WEIGHT,
+  isDaytime,
+  localLight,
+  pickResident,
+  residentLineup,
+  residentWeightKey,
+  residentWeights,
+  skyLight,
+} from "./timeEcology";
+
+export {
+  PATH_REGION_TILES,
+  bridgeAt,
+  isDeepWater,
+  isTrailTile,
+  pathPassable,
+  pathRegionOf,
+  routeTrail,
+  sharedEdgePoint,
+  trailDistance,
+  trailNetwork,
+  trailTiles,
+  trailsForRegion,
+  type PathRegion,
+  type RegionTrails,
+  type SharedEdge,
+  type TrailNetwork,
+  type TrailSegment,
+} from "./paths";
+
+export {
+  MAX_BRIDGE_SPAN,
+  bridgeAxis,
+  bridgeTiles,
+  drySurfaceAt,
+  type BridgeAxis,
+} from "./bridges";

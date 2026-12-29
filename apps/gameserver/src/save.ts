@@ -1,31 +1,86 @@
-import { existsSync, readFileSync } from "node:fs";
-import { COLLECTION_SIZE, species, type Kind } from "@wildloom/protocol";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  COLLECTION_SIZE, GENERATION_VERSION, LEGACY_GENERATION_VERSION, RULESET_ID,
+  cloneLoadoutBook, readLoadoutBook, species, type ExpeditionLoadoutBook, type Kind,
+} from "@wildloom/protocol";
 import type { Identity } from "./ecology.js";
+import { cloneDiscovery, emptyDiscovery, readDiscovery, type DiscoveryBook } from "./discovery.js";
+import {
+  cloneLedger, defaultLedger, emptyLedger, readLedger, syncLedger, type TrainingLedger,
+} from "./training.js";
+import {
+  applyPriceRevision, cloneUnlocks, emptyUnlocks, readUnlocks, type UnlockLedger,
+} from "./unlocks.js";
+import {
+  cloneHomestead, emptyHomestead, readHomestead, type Homestead,
+} from "./homestead.js";
+import {
+  cloneGathering, emptyGathering, readGathering, type GatherBook,
+} from "./gathering.js";
+import { cloneJobs, emptyJobs, readJobs, type JobBook } from "./jobs.js";
+
+export type SaveWriter = (file: string, data: string) => void;
 
 export const SAVE_VERSION = 1;
 
 export type Save = {
   version: typeof SAVE_VERSION;
+  ruleset: string;
   name: string;
   level: number;
   xp: number;
   team: Identity[];
   visited: string[];
   seen: Kind[];
+  discovery: DiscoveryBook;
+  training: TrainingLedger;
+  loadouts: ExpeditionLoadoutBook;
+  unlocks: UnlockLedger;
+  homestead: Homestead;
+  gathering: GatherBook;
+  jobs: JobBook;
 };
 
-const invalid = () => {
+function invalid(): never {
   throw new Error("Invalid expedition save");
-};
+}
 
 export function emptySave(): Save {
-  return { version: SAVE_VERSION, name: "", level: 5, xp: 0, team: [], visited: [], seen: [] };
+  return {
+    version: SAVE_VERSION, ruleset: RULESET_ID, name: "", level: 5, xp: 0,
+    team: [], visited: [], seen: [], discovery: emptyDiscovery(),
+    training: emptyLedger(5), loadouts: {}, unlocks: emptyUnlocks(),
+    homestead: emptyHomestead(),
+    gathering: emptyGathering(),
+    jobs: emptyJobs(),
+  };
+}
+
+function recordedGeneration(value: unknown): number {
+  if (value === undefined) return LEGACY_GENERATION_VERSION;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) invalid();
+  if (value > GENERATION_VERSION) {
+    throw new Error("Unsupported companion generation");
+  }
+  return value;
 }
 
 function identity(value: unknown): value is Identity {
   if (!value || typeof value !== "object") return false;
   const unit = value as Identity;
   return Number.isInteger(unit.seed) && Object.hasOwn(species, unit.element);
+}
+
+function stampIdentity(value: unknown): Identity {
+  if (!identity(value)) invalid();
+  const unit = value as Identity;
+  return { seed: unit.seed, element: unit.element, generation: recordedGeneration(unit.generation) };
+}
+
+function stampRuleset(value: unknown): string {
+  if (value === undefined) return RULESET_ID;
+  if (typeof value === "string" && value.length > 0) return value;
+  invalid();
 }
 
 export function validate(raw: unknown): Save {
@@ -37,14 +92,28 @@ export function validate(raw: unknown): Save {
       !Array.isArray(s.team) || !s.team.length || s.team.length > COLLECTION_SIZE ||
       !s.team.every(identity) ||
       !Array.isArray(s.visited) || !Array.isArray(s.seen)) invalid();
+  const team = (s.team as unknown[]).map(stampIdentity);
+  const training = readLedger(s.training, team, s.level as number);
+  if (!training) invalid();
+  const unlocks = readUnlocks(s.unlocks);
+  if (!unlocks) invalid();
+  const revised = applyPriceRevision(unlocks, s.loadouts, team);
   return {
     version: SAVE_VERSION,
+    ruleset: stampRuleset(s.ruleset),
     name: s.name as string,
     level: s.level as number,
     xp: s.xp as number,
-    team: s.team as Identity[],
+    team,
     visited: s.visited as string[],
     seen: s.seen as Kind[],
+    discovery: readDiscovery(s.discovery),
+    training,
+    loadouts: revised.loadouts,
+    unlocks: revised.ledger,
+    homestead: readHomestead(s.homestead),
+    gathering: readGathering(s.gathering),
+    jobs: readJobs(s.jobs),
   };
 }
 
@@ -61,25 +130,99 @@ export function migrate(raw: unknown): Save {
   }
   return validate({
     version: SAVE_VERSION,
+    ruleset: s.ruleset,
     name: s.name,
     level: s.level,
     xp: s.xp,
     team: s.team,
     visited: s.visited,
     seen: s.seen,
+    discovery: s.discovery,
+    training: s.training,
+    loadouts: s.loadouts,
+    unlocks: s.unlocks,
+    homestead: s.homestead,
+    gathering: s.gathering,
+    jobs: s.jobs,
   });
 }
 
 export function serialize(save: Save): string {
   return JSON.stringify({
     version: SAVE_VERSION,
+    ruleset: save.ruleset || RULESET_ID,
     name: save.name,
     level: save.level,
     xp: save.xp,
-    team: save.team,
+    team: save.team.map(unit => ({
+      seed: unit.seed,
+      element: unit.element,
+      generation: unit.generation ?? GENERATION_VERSION,
+    })),
     visited: save.visited,
     seen: save.seen,
+    discovery: cloneDiscovery(save.discovery),
+    training: cloneLedger(save.training ?? defaultLedger(save.team, save.level)),
+    loadouts: cloneLoadoutBook(save.loadouts),
+    unlocks: cloneUnlocks(save.unlocks),
+    homestead: cloneHomestead(save.homestead),
+    gathering: cloneGathering(save.gathering),
+    jobs: cloneJobs(save.jobs),
   });
+}
+
+/** Deep copy so callers can stage mutations without touching live state. */
+export function cloneSave(save: Save): Save {
+  return {
+    version: SAVE_VERSION,
+    ruleset: save.ruleset || RULESET_ID,
+    name: save.name,
+    level: save.level,
+    xp: save.xp,
+    team: save.team.map(unit => ({
+      seed: unit.seed,
+      element: unit.element,
+      generation: unit.generation ?? GENERATION_VERSION,
+    })),
+    visited: [...save.visited],
+    seen: [...save.seen],
+    discovery: cloneDiscovery(save.discovery),
+    training: cloneLedger(save.training ?? defaultLedger(save.team, save.level)),
+    loadouts: cloneLoadoutBook(save.loadouts),
+    unlocks: cloneUnlocks(save.unlocks),
+    homestead: cloneHomestead(save.homestead),
+    gathering: cloneGathering(save.gathering),
+    jobs: cloneJobs(save.jobs),
+  };
+}
+
+/** Keep the ledger aligned with the current team and trainer level. */
+export function syncSaveTraining(save: Save): Save {
+  save.training = syncLedger(save.training, save.team, save.level);
+  return save;
+}
+
+/** Reprice stored loadouts when E10 rules change and keep the unlock ledger. */
+export function syncSaveUnlocks(save: Save): Save {
+  const revised = applyPriceRevision(save.unlocks ?? emptyUnlocks(), save.loadouts, save.team);
+  save.unlocks = revised.ledger;
+  save.loadouts = revised.loadouts;
+  return save;
+}
+
+export function syncSaveProgress(save: Save): Save {
+  return syncSaveUnlocks(syncSaveTraining(save));
+}
+
+export const defaultWrite: SaveWriter = (file, data) => {
+  writeFileSync(file, data, "utf8");
+};
+
+/** Write a sibling temp file, then rename over the save. Throws on failure. */
+export function writeAtomic(file: string, save: Save, write: SaveWriter = defaultWrite): void {
+  const tmp = `${file}.tmp`;
+  write(tmp, serialize(save));
+  renameSync(tmp, file);
 }
 
 export function load(file: string): Save {

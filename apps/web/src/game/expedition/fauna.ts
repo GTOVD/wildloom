@@ -17,7 +17,7 @@ class Brush {
   readonly lift: number;
   readonly blink: number;
 
-  constructor(readonly c: CanvasRenderingContext2D, readonly ink: string, t: number) {
+  constructor(readonly c: CanvasRenderingContext2D, readonly ink: string, t: number, readonly look: number) {
     this.sway = Math.sin(t * 2.2);
     this.lift = Math.sin(t * 2.9 + 0.8);
     this.blink = Math.min(1, Math.abs(Math.sin(t * 0.79 + 1.4)) * 15);
@@ -169,6 +169,7 @@ function ember(b: Brush) {
     b.eye(53, 82, 10.8, '#ff9d32', -0.12);
     b.eye(109, 82, 10.8, '#ff9d32', 0.12);
     b.smile(81, 101, 1.13);
+    marks(b, 'ember');
   });
 }
 
@@ -210,6 +211,7 @@ function tide(b: Brush) {
     b.eye(119, 81, 10.4, '#34e3dc');
     b.p('M80 105Q89 109 98 105Q89 126 80 105Z', '#f08a79', 2.2);
     b.smile(89, 97, 1.45);
+    marks(b, 'tide');
   });
   // Scallop shell nestled in the forepaws.
   b.p('M79 171C71 164 52 152 63 144Q60 133 73 134Q78 124 89 130Q101 124 105 134Q118 133 115 144C128 152 106 165 99 171Z',
@@ -265,6 +267,7 @@ function bloom(b: Brush) {
     }
     b.oval(103, 65, 7.2, 7.2, '#ffd94b', 2, 0, '#a85e31');
     b.oval(101, 63, 2.6, 2, '#fffde3');
+    marks(b, 'bloom');
   });
 }
 
@@ -309,6 +312,7 @@ function volt(b: Brush) {
     b.eye(109, 90, 10.4, '#38d5bb', 0.22);
     b.smile(82, 106);
     b.p('M86 113L92 110L89 118Z', '#fff', 1.4);
+    marks(b, 'volt');
   });
 }
 
@@ -352,6 +356,7 @@ function frost(b: Brush) {
     b.p('M100 5L106 22L118 30L105 39L100 57L94 39L82 30L94 22Z', '#67cbe7', 2.8);
     b.p('M100 9V51L95 36L86 30L96 24Z', '#e0ffff');
     b.glint(102, 29, 9 + b.lift * 2);
+    marks(b, 'frost');
   });
 }
 
@@ -405,6 +410,7 @@ function stone(b: Brush) {
     b.line('M31 144Q45 155 60 142', b.ink, 2.8);
     b.oval(39, 133, 1.7, 2.2, b.ink);
     b.oval(49, 133, 1.7, 2.2, b.ink);
+    marks(b, 'stone');
   });
 }
 
@@ -446,6 +452,7 @@ function zephyr(b: Brush) {
     b.eye(49, 86, 9.2, '#60e7ce');
     b.eye(99, 86, 9.2, '#60e7ce');
     b.smile(74, 104, 1.07);
+    marks(b, 'zephyr');
   });
 }
 
@@ -487,6 +494,7 @@ function umbra(b: Brush) {
     b.p('M85 109L94 111L91 119ZM115 109L106 111L109 119Z', '#fffbe5', 1.6);
     b.p('M104 55C88 66 103 78 113 68C107 88 78 73 92 59Q97 55 104 55Z', '#ffdc86');
     b.glint(113, 58, 5 + b.lift);
+    marks(b, 'umbra');
   });
 }
 
@@ -533,6 +541,7 @@ function lux(b: Brush) {
     b.eye(122, 93, 11.3, '#ffc145');
     b.line('M94 108Q100 115 106 108', '#fff2ca', 2.5);
     b.glint(100, 69, 13 + b.lift * 1.4);
+    marks(b, 'lux');
   });
   b.glint(15, 24 + b.sway * 4, 8, '#ffcd53');
   b.glint(197, 152 - b.sway * 5, 6.5, '#ffce50');
@@ -580,7 +589,80 @@ function ferro(b: Brush) {
     b.oval(12, 139, 12.5, 9.5, '#382b39', 2.6, -0.18);
     b.oval(9, 135, 5, 2.4, '#ffecd1aa', 0, -0.17);
     b.line('M30 151Q45 156 57 145', b.ink, 2.5);
+    marks(b, 'ferro');
   });
+}
+
+/** Bounded cosmetic marks. Look 0 keeps the original illustration.
+ *  Spots and crests stay large enough to read at journal size (~40 px). */
+function marks(b: Brush, kind: string) {
+  const v = b.look;
+  if (!v) return;
+  const spot = v === 1 || v === 3;
+  const crest = v === 2 || v === 3;
+  switch (kind) {
+    case 'ember':
+      if (spot) b.pair(81, () => b.oval(44, 66, 11, 7, '#ffe7a4', 2.2, -0.38, '#8a3328'));
+      if (crest) b.p('M68 42Q81 4 94 42Q81 30 68 42Z', '#ffd36a', 2.6, '#8a3328');
+      break;
+    case 'tide':
+      if (spot) b.pair(89, () => {
+        b.oval(48, 68, 8.5, 6.5, '#e9fff8', 2, -0.2, '#1d6a82');
+        b.oval(64, 58, 6, 4.6, '#e9fff8', 1.8, 0.3, '#1d6a82');
+      });
+      if (crest) b.p('M74 38Q89 2 104 38Q89 24 74 38Z', '#c3ffe9', 2.5, '#1d6a82');
+      break;
+    case 'bloom':
+      if (spot) b.pair(98, () => {
+        b.oval(54, 90, 7.2, 5.4, '#e8a05a', 1.8, 0, '#8a4a28');
+        b.oval(66, 82, 5.4, 4.1, '#e8a05a', 1.6, 0, '#8a4a28');
+      });
+      if (crest) {
+        b.p('M86 30Q98 -2 112 28Q98 18 86 30Z', '#9fd45a', 2.4, '#365f38');
+        b.line('M98 24V6', '#e7f7a0', 2.4);
+      }
+      break;
+    case 'volt':
+      if (spot) b.pair(82, () => b.p('M28 74L48 68L38 84L54 80L34 100L40 86Z', '#fff4a8', 2, '#8a3d18'));
+      if (crest) b.p('M70 40L82 4L88 36L100 8L94 44Z', '#fff191', 2.5, '#8a3d18');
+      break;
+    case 'frost':
+      if (spot) b.pair(100, () => b.oval(50, 68, 10, 7, '#ffffff', 2, -0.2, '#3d6a9a'));
+      if (crest) {
+        b.p('M100 -2L114 24L100 18L86 24Z', '#9aebff', 2.5, '#3d6a9a');
+        b.line('M100 2V16', '#e0ffff', 2.4);
+      }
+      break;
+    case 'stone':
+      if (spot) {
+        b.oval(116, 46, 8.5, 6, '#f6ed91', 1.8, 0.2, '#365f38');
+        b.oval(136, 56, 6.8, 4.8, '#d7ea78', 1.7, -0.3, '#365f38');
+      }
+      if (crest) b.p('M104 24Q114 -4 126 22Q114 14 104 24Z', '#c6ea62', 2.4, '#365f38');
+      break;
+    case 'zephyr':
+      if (spot) b.pair(74, () => b.oval(44, 70, 8.2, 5.8, '#fff6d2', 1.9, -0.3, '#a34e38'));
+      if (crest) b.p('M58 50Q74 8 92 48Q74 32 58 50Z', '#ffe0a8', 2.5, '#a34e38');
+      break;
+    case 'umbra':
+      if (spot) b.pair(100, () => b.oval(56, 76, 9, 6.5, '#f3d7ff', 2, -0.25, '#743f83'));
+      if (crest) b.p('M86 50Q100 6 114 50Q100 32 86 50Z', '#e4c8f8', 2.5, '#743f83');
+      break;
+    case 'lux':
+      if (spot) b.pair(100, () => {
+        b.oval(68, 76, 7.2, 5.4, '#ffe9a0', 1.8, 0.2, '#986020');
+        b.oval(80, 68, 5.4, 4, '#fff6c8', 1.6, 0, '#986020');
+      });
+      if (crest) b.p('M88 54Q100 14 112 54Q100 38 88 54Z', '#ffe08a', 2.5, '#986020');
+      break;
+    case 'ferro':
+      if (spot) {
+        b.oval(110, 46, 7.2, 7.2, '#ffe4a7', 2.1, 0, '#9f4e3c');
+        b.oval(94, 58, 5.6, 5.6, '#ffe4a7', 1.9, 0, '#9f4e3c');
+      }
+      if (crest) b.p('M96 30L114 -2L124 32Z', '#ea9950', 2.5, '#9f4e3c');
+      break;
+  }
 }
 
 const species: Record<string, [ink: string, paint: (brush: Brush) => void]> = {
@@ -596,6 +678,32 @@ const species: Record<string, [ink: string, paint: (brush: Brush) => void]> = {
   ferro: ['#332e3a', ferro],
 };
 
+type BoundLook = { x: number; y: number; look: number };
+let boundLooks: BoundLook[] = [];
+
+function clampLook(variant: number | undefined) {
+  if (variant === undefined || !Number.isFinite(variant)) return 0;
+  return Math.max(0, Math.min(3, variant | 0));
+}
+
+/** Map draws omit variant; scenery binds the current wilds in draw space. */
+export function bindCreatureLooks(wilds: readonly BoundLook[]) {
+  boundLooks = wilds.map(w => ({ x: w.x, y: w.y, look: clampLook(w.look) }));
+}
+
+function resolveLook(x: number, y: number, variant: number | undefined) {
+  if (variant !== undefined) return clampLook(variant);
+  let best = 0, dist = 2;
+  for (const item of boundLooks) {
+    const d = Math.hypot(item.x - x, item.y - y);
+    if (d < dist) {
+      dist = d;
+      best = item.look;
+    }
+  }
+  return best;
+}
+
 /** Draw a centred creature at CSS pixel size; time is in seconds. */
 export function drawCreature(
   ctx: CanvasRenderingContext2D,
@@ -604,12 +712,13 @@ export function drawCreature(
   y: number,
   size: number,
   time: number,
+  variant?: number,
 ): void {
   if (!(size > 0)) return;
   const key = element.toLowerCase();
   const [ink, paint] = Object.hasOwn(species, key) ? species[key]! : species.ember!;
   const flying = paint === lux || paint === umbra;
-  const b = new Brush(ctx, ink, time);
+  const b = new Brush(ctx, ink, time, resolveLook(x, y, variant));
   ctx.save();
   try {
     ctx.translate(x, y);
@@ -633,4 +742,26 @@ export function drawCreature(
   } finally {
     ctx.restore();
   }
+}
+
+/** Map caption so a wild is named in text, not illustration only. */
+export function drawWildCaption(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  family: string,
+  x: number,
+  y: number,
+): void {
+  const label = family ? `${name} · ${family}` : name;
+  ctx.save();
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+  ctx.fillStyle = "#fffde9";
+  ctx.strokeStyle = "#162c36";
+  ctx.strokeText(label, x, y - 40, 176);
+  ctx.fillText(label, x, y - 40, 176);
+  ctx.restore();
 }

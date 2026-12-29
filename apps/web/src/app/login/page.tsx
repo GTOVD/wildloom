@@ -4,7 +4,13 @@ import { env, hasGoogleOAuth } from "@/lib/env";
 
 import { GoogleSignInButton, DevBypassButton } from "./buttons";
 
-export default function LoginPage() {
+function safeCallback(raw: string | undefined) {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/app";
+  return raw;
+}
+
+export default function LoginPage({ searchParams }: { searchParams: { callbackUrl?: string } }) {
+  const callbackUrl = safeCallback(searchParams.callbackUrl);
   return (
     <main className="flex min-h-screen items-center justify-center bg-wild-ink px-6">
       <div className="w-full max-w-md rounded-2xl border border-wild-parch/15 bg-[#15102a] p-8 shadow-2xl">
@@ -18,7 +24,7 @@ export default function LoginPage() {
 
         <div className="mt-8 flex flex-col gap-3">
           {hasGoogleOAuth ? (
-            <GoogleSignInButton />
+            <GoogleSignInButton callbackUrl={callbackUrl} />
           ) : (
             <p className="rounded-md border border-wild-parch/15 bg-wild-parch/5 p-3 text-xs text-wild-parch/70">
               Google OAuth is not configured for this build. Set
@@ -36,7 +42,7 @@ export default function LoginPage() {
                 or
                 <div className="h-px flex-1 bg-wild-parch/15" />
               </div>
-              <DevBypassButton />
+              <DevBypassButton callbackUrl={callbackUrl} />
               <p className="text-center text-[10px] text-wild-parch/40">
                 Dev bypass is enabled (NODE_ENV ≠ production). Disable by
                 unsetting <code>AUTH_DEV_BYPASS</code>.

@@ -1,0 +1,243 @@
+/* G02 readability: family marks, live regions, zoom, 320px, long names, keyboard. */
+
+.expedition .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.expedition .skip {
+  position: absolute;
+  left: 10px;
+  top: -48px;
+  z-index: 12;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #10372f;
+  color: #fff9e9;
+  font-weight: 700;
+  text-decoration: none;
+}
+.expedition .skip:focus {
+  top: 10px;
+}
+
+.expedition .family-mark,
+.expedition .status-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 100%;
+}
+.expedition .family-glyph {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  overflow: visible;
+}
+.expedition .family-label {
+  overflow-wrap: anywhere;
+}
+.expedition .tag .family-mark { color: inherit; gap: 0.22em; }
+.expedition .tag .family-glyph { width: 0.95em; height: 0.95em; }
+.expedition .trait .status-mark { color: inherit; text-transform: capitalize; }
+.expedition .fighter .family-mark,
+.expedition .fighter .status-mark { font-size: 13px; }
+.expedition .entry .family-mark { font-size: 14px; }
+
+.expedition .family-legend { margin: 12px 0 4px; }
+.expedition .family-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.expedition .family-legend li {
+  background: #efe8d4;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.expedition .choice strong,
+.expedition .fighter h3,
+.expedition .location b,
+.expedition .location small,
+.expedition .entry b,
+.expedition .entry .row,
+.expedition .controls button,
+.expedition .invite,
+.expedition .modal h2,
+.expedition .modal h3 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.expedition .location { max-width: min(100%, 28rem); }
+.expedition .location span { min-width: 0; }
+.expedition .controls button { max-width: min(100%, 96vw); }
+.expedition .entry .row { flex-wrap: wrap; }
+.expedition .fighter h3 { line-height: 1.15; }
+
+.expedition summary:focus-visible,
+.expedition select:focus-visible,
+.expedition .skip:focus-visible {
+  outline: 3px solid #efa42a;
+  outline-offset: 3px;
+}
+
+.expedition .meter[data-low="1"] i {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent,
+    transparent 3px,
+    #163c3240 3px,
+    #163c3240 6px
+  );
+}
+
+.expedition .journal-map .cell.water {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent,
+    transparent 3px,
+    #1d4f6680 3px,
+    #1d4f6680 5px
+  );
+}
+.expedition .journal-map .cell.explored.land {
+  background-image: radial-gradient(#2f6a3a55 0.7px, transparent 0.8px);
+  background-size: 4px 4px;
+}
+.expedition .journal-map .swatch.water {
+  background-image: repeating-linear-gradient(
+    -32deg,
+    transparent,
+    transparent 2px,
+    #1d4f6680 2px,
+    #1d4f6680 3px
+  );
+}
+.expedition .journal-map .cell.bridge,
+.expedition .journal-map .swatch.bridge {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 3px,
+    #3a2414aa 3px,
+    #3a2414aa 5px
+  );
+}
+
+.expedition .combat-delta.hurt { text-decoration: underline; text-underline-offset: 2px; }
+.expedition .combat-delta.heal { text-decoration: none; font-style: italic; }
+
+.expedition .battle-keys {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #3d5a50;
+}
+
+.expedition.playing header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.expedition.playing header > .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.expedition .location {
+  min-width: min(100%, 12rem);
+  max-width: min(100%, 28rem);
+}
+.expedition .location small {
+  display: block;
+  overflow: visible;
+}
+
+.expedition .nearby-wilds {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  max-width: min(96vw, 42rem);
+  max-height: 28vh;
+  overflow: hidden;
+  pointer-events: none;
+}
+.expedition .nearby-wilds li {
+  background: #10372fe6;
+  color: #fff9e9;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.expedition .nearby-wilds .family-mark,
+.expedition .controls .gold .family-mark { color: inherit; }
+.expedition .loadout .battle-keys { color: #3d5a50; }
+
+@media (max-width: 360px) {
+  .expedition header,
+  .expedition.playing header { padding: 8px; gap: 6px; flex-wrap: wrap; }
+  .expedition.playing header > .row { width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
+  .expedition .starter { padding: 12px 8px 20px; }
+  .expedition h1 { font-size: 28px; }
+  .expedition .choice { grid-template-columns: 38% 1fr; }
+  .expedition .choice strong { font-size: 18px; }
+  .expedition .tag { max-width: calc(100% - 52px); }
+  .expedition .stats > span { grid-template-columns: 58px 1fr 18px; }
+  .expedition .modal,
+  .expedition .modal:has(.battle) {
+    width: calc(100vw - 12px);
+    max-width: calc(100vw - 12px);
+    padding: 16px 8px 14px;
+  }
+  .expedition .fighters { grid-template-columns: 1fr; }
+  .expedition .moves { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .expedition .moves button { font-size: 15px; padding: 8px 4px; }
+  .expedition .fighter canvas { height: 72px; }
+  .expedition .record { max-height: 22dvh; }
+  .expedition .controls { bottom: max(10px, env(safe-area-inset-bottom)); }
+  .expedition .family-legend li { padding: 3px 8px; }
+  .expedition .bench button { width: 100%; }
+  .expedition .nearby-wilds { max-width: calc(100vw - 12px); }
+  .expedition .nearby-wilds li { border-radius: 12px; }
+}
+
+@media (max-height: 540px) {
+  .expedition.playing {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+  }
+  .expedition .fighter canvas { height: 64px; }
+  .expedition .record { max-height: 16dvh; }
+  .expedition .modal,
+  .expedition .modal:has(.battle) { max-height: calc(100dvh - 12px); }
+}
+
+@media (prefers-contrast: more) {
+  .expedition .family-glyph { stroke-width: 2.2; }
+  .expedition .tag { outline: 2px solid #fff9e9; }
+  .expedition .fighter { outline: 2px solid var(--accent, #123f35); }
+}
+
+@media (forced-colors: active) {
+  .expedition .family-glyph { forced-color-adjust: none; }
+  .expedition .tag,
+  .expedition .pick { border: 1px solid CanvasText; }
+  .expedition .meter i { background: Highlight; }
+}

@@ -1,10 +1,13 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Intent, Kind, Point } from "@wildloom/protocol";
-import { drawCreature } from "./fauna";
+import { bindCreatureLooks, drawCreature } from "./fauna";
 import { createLandscape } from "./landscape";
+import { TILE } from "./terrain";
 import type { Scene } from "./connection";
 
-export function Portrait({ element, size = 170 }: { element: Kind; size?: number }) {
+const UNITS = TILE / 16;
+
+export function Portrait({ element, size = 170, variant = 0 }: { element: Kind; size?: number; variant?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current!.getContext("2d")!;
@@ -16,11 +19,11 @@ export function Portrait({ element, size = 170 }: { element: Kind; size?: number
       last = now;
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, size * 1.35, size * 1.2);
-      drawCreature(ctx, element, size * .675, size * .6, size, now / 1000);
+      drawCreature(ctx, element, size * .675, size * .6, size, now / 1000, variant);
     }
     paint(0);
     return () => cancelAnimationFrame(frame);
-  }, [element, size]);
+  }, [element, size, variant]);
   return <canvas aria-hidden ref={ref} width={size * 2.7} height={size * 2.4} style={{ width: size * 1.35 }} />;
 }
 
@@ -58,13 +61,17 @@ export function Valley() {
   </svg>;
 }
 
-export function Landscape({ scene, id, seed, paused, send, interact }: {
+export function Landscape({ scene, id, seed, paused, send, interact, gather }: {
   scene: MutableRefObject<Scene>; id: string; seed: string; paused: boolean;
-  send: (msg: Intent) => void; interact: () => void;
+  send: (msg: Intent) => void; interact: () => void; gather?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const action = useRef(interact);
   action.current = interact;
+  const forage = useRef(gather);
+  forage.current = gather;
+  const post = useRef(send);
+  post.current = send;
   useEffect(() => {
     const canvas = ref.current!, ctx = canvas.getContext("2d")!;
     const draw = createLandscape(seed);
@@ -80,7 +87,8 @@ export function Landscape({ scene, id, seed, paused, send, interact }: {
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
       }
-      const { players, wilds } = scene.current;
+      const { players, wilds, nodes } = scene.current;
+      bindCreatureLooks(wilds.map(w => ({ x: w.x * UNITS, y: w.y * UNITS, look: w.variant ?? 0 })));
       for (const key of positions.keys()) if (!players.some(p => p.id === key)) positions.delete(key);
       const smooth = players.map(p => {
         const prev = positions.get(p.id) ?? p;
@@ -91,7 +99,7 @@ export function Landscape({ scene, id, seed, paused, send, interact }: {
       const me = positions.get(id);
       if (!me || !width || !height) return;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      draw(ctx, width, height, me.x, me.y, now / 1000, smooth, wilds, id);
+      draw(ctx, width, height, me.x, me.y, now / 1000, smooth, wilds, id, scene.current.timeIndex, nodes ?? []);
     }
     frame = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(frame);
@@ -107,20 +115,21 @@ export function Landscape({ scene, id, seed, paused, send, interact }: {
     function walk() {
       const x = drag?.x ?? axis("d", "arrowright") - axis("a", "arrowleft");
       const y = drag?.y ?? axis("s", "arrowdown") - axis("w", "arrowup");
-      if (x || y || moving) send({ t: "walk", x, y });
+      if (x || y || moving) post.current({ t: "walk", x, y });
       moving = !!(x || y);
     }
     function reset() { drag = undefined; held.clear(); walk(); }
     function key(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (!["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","e"," "].includes(k)) return;
+      if (!["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","e","g"," "].includes(k)) return;
       if (k === " " && e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
       if (e.repeat) return;
       if (e.type === "keyup") held.delete(k);
       else if (k === "e") action.current();
-      else if (k === " ") send({ t: "swim" });
+      else if (k === "g") forage.current?.();
+      else if (k === " ") post.current({ t: "swim" });
       else held.add(k);
       walk();
     }
@@ -151,6 +160,6 @@ export function Landscape({ scene, id, seed, paused, send, interact }: {
       canvas.removeEventListener("pointermove", steer);
       canvas.removeEventListener("lostpointercapture", reset);
     };
-  }, [paused, send]);
+  }, [paused]);
   return <canvas ref={ref} tabIndex={-1} className="world" aria-label="Explore with the arrow keys, WASD, or hold a direction on the map" />;
 }

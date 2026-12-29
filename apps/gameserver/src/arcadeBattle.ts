@@ -48,7 +48,7 @@ export const STATUS_S = 7;        // status strength
 export const STATUS_R = 8;        // either resistance or Ward is sufficient
 export const WARD_W = 8;
 export const STATUS_LAND = 0.5;   // strength threshold to land
-export const DAZE_MULT = 0.7;     // -30% action value while Dazed
+export const DAZE_MULT = 0.78;    // -22% action value while Dazed
 export const SAP_STEP = 0.14;
 export const POISON_FRAC = 0.03;
 export const MEND_FRAC = 0.03;
@@ -57,6 +57,15 @@ export const GUARD_DECAY = 0.25;  // consecutive-guard weakening
 export const OVERTIME_TURN = 40;  // last turn without arena damage
 export const OVERTIME_STEP = 0.1; // +10% max HP per turn past the limit
 export const MAX_TALENT_TOTAL = 20;
+
+// E12 channel-guard experiment. Live defaults stay on current soft cover.
+export type ChannelGuardMode = "soft" | "strict";
+export const LIVE_CHANNEL_GUARDS: ChannelGuardMode = "soft";
+export const LIVE_ABSORB_HEAL = false;
+/** Statuses do not penetrate zero rounded Strike damage. */
+export const LIVE_STATUS_THROUGH_ZERO = false;
+export const SOFT_GUARD_COVER = { match: 1, mismatch: 0.7, ward: 0.6 } as const;
+export const STRICT_GUARD_COVER = { match: 1, mismatch: 0, ward: 0.6 } as const;
 
 // Centers, not individual rolls.
 export const refStat = (level: number): number => 10 + level;
@@ -100,6 +109,18 @@ export interface Talents {
 
 export type GuardType = "physical" | "special" | "ward";
 
+/** Physical covers physical, special covers elemental, ward covers both. */
+export const guardCover = (
+  guardType: GuardType,
+  physical: boolean,
+  mode: ChannelGuardMode = LIVE_CHANNEL_GUARDS,
+): number => {
+  if (guardType === "ward") return mode === "strict" ? STRICT_GUARD_COVER.ward : SOFT_GUARD_COVER.ward;
+  const matches = guardType === (physical ? "physical" : "special");
+  if (matches) return mode === "strict" ? STRICT_GUARD_COVER.match : SOFT_GUARD_COVER.match;
+  return mode === "strict" ? STRICT_GUARD_COVER.mismatch : SOFT_GUARD_COVER.mismatch;
+};
+
 // An active status on a creature: fixed duration, diminishing stacks (§4.6).
 export interface ActiveStatus {
   kind: StatusKind;
@@ -121,6 +142,8 @@ export interface Creature {
   guardType: GuardType;
   statusFamily: StatusKind;
   statuses: ActiveStatus[];
+  /** Cosmetic look copied onto public snapshots. Never used in combat math. */
+  variant?: number;
 }
 
 // Two fair draws per unordered pair. Each point goes to exactly one stat,
@@ -191,6 +214,24 @@ export const buildTeam = (
 // --- §4.4 turn structure -----------------------------------------------------
 export type Action = "strike" | "guard" | "setup" | "switch";
 export const ACTIONS: Action[] = ["strike", "guard", "setup", "switch"];
+/** Directed switch. A bare Action keeps the old next-bench default. */
+export type CustomMoveMods = {
+  move_id: string;
+  title: string;
+  liveAction: Action;
+  channel: "physical" | "elemental" | null;
+  strikeScale: number;
+  pierce: number;
+  powerRatio: number;
+  hit: number;
+  guardScale: number;
+};
+export type ActionChoice = Action | {
+  move: Action;
+  target?: number;
+  custom?: CustomMoveMods;
+  sealFallback?: CustomMoveMods;
+};
 
 export interface SideState {
   name: string; // trainer name, used for narration
@@ -199,14 +240,27 @@ export interface SideState {
   boosts: number;          // Setup stages on the active creature (§4.7)
   guardStreak: number;     // consecutive Guard uses, weakens G (§4.9)
   lastAction: Action | null;
+  lastMoveId?: string | null;
   timeBank: number;        // seconds banked from unused turn time (§4.9)
 }
 
 // Optional match rules. Omitted fields keep live defaults; statuses stay on
-// unless a caller explicitly sets statuses: false.
+// unless a caller explicitly sets statuses: false. E12 switches stay off
+// unless a caller opts in: live Guard remains soft cover with no absorb-heal,
+// and statuses still need positive rounded Strike damage.
 export interface BattleRules {
   statuses: boolean;
+  channelGuards?: ChannelGuardMode;
+  absorbHeal?: boolean;
+  statusThroughZero?: boolean;
 }
+
+export const normalizeBattleRules = (rules?: Partial<BattleRules>): BattleRules => ({
+  statuses: rules?.statuses !== false,
+  channelGuards: rules?.channelGuards === "strict" ? "strict" : LIVE_CHANNEL_GUARDS,
+  absorbHeal: rules?.absorbHeal === true,
+  statusThroughZero: rules?.statusThroughZero === true,
+});
 
 export interface BattleState {
   seed: number;
@@ -216,7 +270,7 @@ export interface BattleState {
   p2: SideState;
   over: boolean;
   result: "p1" | "p2" | "draw" | null;
-  actionLog: [Action, Action][]; // replay: seed + action log (§7)
+  actionLog: [ActionChoice, ActionChoice][]; // replay: seed + action log (§7)
   rules: BattleRules;
 }
 
@@ -259,12 +313,12 @@ export const createBattle = (
   seed,
   seedHash: battleSeedHash(seed),
   turn: 0,
-  p1: { name: p1Name, team: p1Team, activeIndex: 0, boosts: 0, guardStreak: 0, lastAction: null, timeBank: 10 },
-  p2: { name: p2Name, team: p2Team, activeIndex: 0, boosts: 0, guardStreak: 0, lastAction: null, timeBank: 10 },
+  p1: { name: p1Name, team: p1Team, activeIndex: 0, boosts: 0, guardStreak: 0, lastAction: null, lastMoveId: null, timeBank: 10 },
+  p2: { name: p2Name, team: p2Team, activeIndex: 0, boosts: 0, guardStreak: 0, lastAction: null, lastMoveId: null, timeBank: 10 },
   over: false,
   result: null,
   actionLog: [],
-  rules: { statuses: rules?.statuses !== false },
+  rules: normalizeBattleRules(rules),
 });
 
 // --- stat snapshot (§4.4 phase 3: simultaneous resolution from one snapshot) -
@@ -322,6 +376,8 @@ export interface StrikeResolution {
   channel: "physical" | "elemental";
   A: number;        // raw attack value before guard/mitigation
   damage: number;   // post-mitigation, before rounding, turn cap and remaining HP
+  unguardedDamage: number; // same pulse with G = 0, before rounding and HP limits
+  cover: number;    // 0 when the defender did not Guard
   counter: number;  // counter damage to the attacker when G > A
   guarded: boolean;
   statusLand: boolean;
@@ -351,37 +407,52 @@ const channelOf = (c: Creature): StrikeResolution["channel"] =>
 
 // Pure prediction: use the streak *before* this guard. Both sides plan from
 // the same snapshots; even the first lethal hit cannot cancel the other hit.
+/** Extra pierce swing in percent of H, matching E10 `PRICE_PIERCE_SWING`. */
+export const CUSTOM_PIERCE_SWING = 8;
+
 export const resolveStrike = (
   att: Snapshot,
   defSide: SideState,
   defAction: Action,
   defSnap: Snapshot,
   statuses = true,
+  rules?: Partial<BattleRules>,
+  attCustom?: CustomMoveMods,
+  defCustom?: CustomMoveMods,
 ): StrikeResolution => {
   const lines: string[] = [];
   const c = att.creature;
   const d = defSnap.creature;
-  const channel = channelOf(c);
+  const channel = attCustom?.channel ?? channelOf(c);
   const physical = channel === "physical";
   const offense = (physical ? att.atkEff : att.spAtkEff) / refStat(c.level);
   const defense = (physical ? defSnap.defEff : defSnap.spDefEff) / refStat(d.level);
   const { multiplier, reason } = matchup(c.element, d.element);
-  const A = maxHpFor(c.level) * (STRIKE_VALUE / 100) * offense * (physical ? 1 : AFFINITY)
-    * multiplier * (att.dazed ? DAZE_MULT : 1);
+  const daze = att.dazed ? DAZE_MULT : 1;
+  const baseA = maxHpFor(c.level) * (STRIKE_VALUE / 100) * offense * (physical ? 1 : AFFINITY)
+    * multiplier * daze;
+  const pierceA = attCustom
+    ? maxHpFor(c.level) * (CUSTOM_PIERCE_SWING / 100) * attCustom.pierce * attCustom.powerRatio
+      * attCustom.hit * offense * multiplier * daze
+    : 0;
+  const A = attCustom ? baseA * attCustom.strikeScale + pierceA : baseA;
   const pulse = pulseResponse(d.element, physical, defense);
   const guarded = defAction === "guard";
-  const matches = d.guardType === (physical ? "physical" : "special");
-  const cover = matches ? 1 : d.guardType === "ward" ? 0.6 : 0.7;
+  const mode = rules?.channelGuards === "strict" ? "strict" : LIVE_CHANNEL_GUARDS;
+  const cover = guarded ? guardCover(d.guardType, physical, mode) : 0;
   // Seal can force a Strike user to brace. Treat that brace as fatigued
   // instead of handing out a free full-strength counter to the sealed side.
   const fatigued = defSide.guardStreak + (statuses && hasStatus(d, "seal") ? 1 : 0);
   const G = guarded ? maxHpFor(d.level) * (GUARD_VALUE / 100) * defense * cover
-    * (1 - GUARD_DECAY) ** fatigued * (defSnap.dazed ? DAZE_MULT : 1) : 0;
+    * (1 - GUARD_DECAY) ** fatigued * (defSnap.dazed ? DAZE_MULT : 1)
+    * (defCustom?.guardScale ?? 1) : 0;
   // The same damping applies to leakage as to unguarded hits. A weak guard
   // therefore never increases incoming damage.
+  const unguardedDamage = A * pulse.relative;
   const damage = Math.max(0, A - G) * pulse.relative;
   const counter = COUNTER_R * Math.min(G / 3, Math.max(0, G - A));
-  lines.push(`${c.name} → ${d.name}: ${channel} ${c.element} vs ${d.element} ×${multiplier} — ${reason}.`);
+  const named = attCustom?.title ? `${c.name} ${attCustom.title}` : c.name;
+  lines.push(`${named} → ${d.name}: ${channel} ${c.element} vs ${d.element} ×${multiplier} — ${reason}.`);
   const brace = guarded ? ` − ${fmt(G)} ${fatigued ? "tired " : ""}${d.guardType} guard` : "";
   const analogy = physical ? "Force fades like a damped impact" : "Current fades like a draining capacitor";
   lines.push(`${fmt(A)} power${att.dazed ? " (dazed)" : ""}${brace}. ${analogy}: ` +
@@ -390,15 +461,50 @@ export const resolveStrike = (
   const kind = c.statusFamily;
   const R = statusResistance(kind, d.element) ? STATUS_R : 0;
   const W = guarded && d.guardType === "ward" ? WARD_W : 0;
-  const connects = Math.round(damage) > 0;
+  // Live rule: only positive rounded Strike damage carries status. The E12
+  // switch can let a Guard-to-zero still count as a connecting hit.
+  const dealt = Math.round(damage) > 0;
+  const blockedConnect = rules?.statusThroughZero === true && guarded && Math.round(unguardedDamage) > 0;
+  const connects = dealt || blockedConnect;
   const statusLand = statuses && connects && (kind === "mend" || STATUS_S / (STATUS_S + R + W) >= STATUS_LAND);
   if (statuses && connects && !statusLand) lines.push(`${d.name}'s ${W ? "ward" : "element"} resists ${kind}.`);
-  return { channel, A, damage, counter, guarded, statusLand, lines };
+  return { channel, A, damage, unguardedDamage, cover, counter, guarded, statusLand, lines };
 };
 
 // --- Full turn resolution ---------------------------------------------------
 
-const findReplacement = (side: SideState): number => {
+export const actionMove = (input: ActionChoice): Action =>
+  typeof input === "string" ? input : input.move;
+
+export const actionTarget = (input: ActionChoice): number | undefined =>
+  typeof input === "string" ? undefined : input.target;
+
+export const actionCustom = (input: ActionChoice): CustomMoveMods | undefined =>
+  typeof input === "string" ? undefined : input.custom;
+
+export const actionSealFallback = (input: ActionChoice): CustomMoveMods | undefined =>
+  typeof input === "string" ? undefined : input.sealFallback;
+
+export const legalSwitchTarget = (side: SideState, target: unknown): target is number =>
+  Number.isInteger(target) && (target as number) >= 0 && (target as number) < side.team.length
+  && (target as number) !== side.activeIndex && at(side.team, target as number).hp > 0;
+
+const loggedChoice = (input: ActionChoice): ActionChoice => {
+  const move = actionMove(input);
+  const target = actionTarget(input);
+  const custom = actionCustom(input);
+  const sealFallback = actionSealFallback(input);
+  if (move === "switch" && target !== undefined) return { move, target };
+  if (!custom && !sealFallback) return move;
+  return {
+    move,
+    ...(custom ? { custom } : {}),
+    ...(sealFallback ? { sealFallback } : {}),
+  };
+};
+
+const findReplacement = (side: SideState, target?: number): number => {
+  if (target !== undefined) return legalSwitchTarget(side, target) ? target : -1;
   for (let i = 1; i < side.team.length; i++) {
     const idx = (side.activeIndex + i) % side.team.length;
     if (at(side.team, idx).hp > 0) return idx;
@@ -406,49 +512,96 @@ const findReplacement = (side: SideState): number => {
   return -1;
 };
 
-const doSwitch = (side: SideState): boolean => {
-  const idx = findReplacement(side);
+const doSwitch = (side: SideState, target?: number): boolean => {
+  const idx = findReplacement(side, target);
   if (idx < 0) return false;
   side.activeIndex = idx;
   side.boosts = 0;
   side.guardStreak = 0;
   side.lastAction = null;
+  side.lastMoveId = null;
   return true;
 };
 
-export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): TurnOutcome => {
+/** True when the active creature has fainted and a living bench ally remains. */
+export const needsReplacement = (side: SideState): boolean =>
+  at(side.team, side.activeIndex).hp <= 0 && findReplacement(side) >= 0;
+
+/** Next living bench index, wrapping from the fainted active. -1 if none. */
+export const defaultReplacementIndex = (side: SideState): number => findReplacement(side);
+
+/** Send in a living bench ally. Omitted target uses the next-living default. */
+export const applyReplacement = (side: SideState, target?: number): boolean => doSwitch(side, target);
+
+export type ResolveTurnOptions = {
+  /** When false, fainted actives stay out until applyReplacement. Default true. */
+  autoReplace?: boolean;
+};
+
+export const resolveTurn = (
+  battle: BattleState, a1In: ActionChoice, a2In: ActionChoice, options?: ResolveTurnOptions,
+): TurnOutcome => {
   if (battle.over) return outcomeOf(battle, []);
   battle.turn += 1;
-  battle.actionLog.push([a1In, a2In]);
+  battle.actionLog.push([loggedChoice(a1In), loggedChoice(a2In)]);
   const lines: string[] = [];
   const overtime = Math.max(0, battle.turn - OVERTIME_TURN) * OVERTIME_STEP;
 
   // Validate before switching; an impossible switch cannot bypass a sealed Guard.
-  const prepare = (side: SideState, act: Action): Action => {
+  const prepare = (side: SideState, input: ActionChoice): { act: Action; custom?: CustomMoveMods } => {
+    let act = actionMove(input);
+    let custom = actionCustom(input);
+    const target = act === "switch" ? actionTarget(input) : undefined;
     const c = at(side.team, side.activeIndex);
-    if (act === "switch" && findReplacement(side) < 0) {
-      lines.push(`${side.name} has no replacement; defaults to guard.`);
+    if (act === "switch" && findReplacement(side, target) < 0) {
+      lines.push(target === undefined
+        ? `${side.name} has no replacement; defaults to guard.`
+        : `${side.name} cannot switch to that ally; defaults to guard.`);
       act = "guard";
+      custom = undefined;
     }
-    if (battle.rules?.statuses !== false && hasStatus(c, "seal") && act === side.lastAction) {
-      const fallback = act === "guard" ? "setup" : "guard";
-      lines.push(`${c.name}: seal locks ${act}; uses ${fallback} instead.`);
-      act = fallback;
+    if (battle.rules?.statuses !== false && hasStatus(c, "seal")) {
+      const lockedCustom = !!(custom && side.lastMoveId && custom.move_id === side.lastMoveId);
+      const lockedLive = !custom && act === side.lastAction;
+      if (lockedCustom || lockedLive) {
+        const fallbackMove = actionSealFallback(input);
+        if (fallbackMove) {
+          lines.push(`${c.name}: seal locks ${custom?.title ?? act}; uses ${fallbackMove.title} instead.`);
+          act = fallbackMove.liveAction;
+          custom = fallbackMove;
+        } else {
+          const fallback = act === "guard" ? "setup" : "guard";
+          lines.push(`${c.name}: seal locks ${act}; uses ${fallback} instead.`);
+          act = fallback;
+          custom = undefined;
+        }
+      }
     }
     if (act === "switch") {
-      doSwitch(side);
+      doSwitch(side, target);
       lines.push(`${side.name} switches to ${at(side.team, side.activeIndex).name}!`);
     }
-    return act;
+    return custom ? { act, custom } : { act };
   };
   const statuses = battle.rules?.statuses !== false;
-  const act1 = prepare(battle.p1, a1In);
-  const act2 = prepare(battle.p2, a2In);
+  const rules = normalizeBattleRules(battle.rules);
+  const prep1 = prepare(battle.p1, a1In);
+  const prep2 = prepare(battle.p2, a2In);
+  const act1 = prep1.act;
+  const act2 = prep2.act;
   const snap1 = snapshotSide(battle.p1, statuses);
   const snap2 = snapshotSide(battle.p2, statuses);
-  const hit1 = act1 === "strike" ? resolveStrike(snap1, battle.p2, act2, snap2, statuses) : null;
-  const hit2 = act2 === "strike" ? resolveStrike(snap2, battle.p1, act1, snap1, statuses) : null;
+  const hit1 = act1 === "strike"
+    ? resolveStrike(snap1, battle.p2, act2, snap2, statuses, rules, prep1.custom, act2 === "guard" ? prep2.custom : undefined)
+    : null;
+  const hit2 = act2 === "strike"
+    ? resolveStrike(snap2, battle.p1, act1, snap1, statuses, rules, prep2.custom, act1 === "guard" ? prep1.custom : undefined)
+    : null;
   const taken = new Map<Creature, number>();
+  const hpBefore1 = snap1.creature.hp;
+  const hpBefore2 = snap2.creature.hp;
+  const takenBefore1 = 0;
+  const takenBefore2 = 0;
 
   const hurt = (c: Creature, amount: number, source: string): void => {
     const dealt = applyDamage(c, amount, taken);
@@ -465,6 +618,25 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
   hit(hit1, snap1.creature, snap2.creature);
   hit(hit2, snap2.creature, snap1.creature);
 
+  // Paid absorb-heal converts actual Guard prevention into HP, never more.
+  // Live default leaves absorbHeal off, so Guard still does not heal.
+  const absorb = (
+    defender: Creature, incoming: StrikeResolution | null, hpBefore: number, takenBefore: number,
+  ): void => {
+    if (!rules.absorbHeal || !incoming?.guarded || defender.hp <= 0 || overtime) return;
+    const cap = Math.floor(ONSHOT_CAP * defender.maxHp);
+    const allowed = (amount: number) =>
+      Math.min(hpBefore, Math.round(amount), Math.max(0, cap - takenBefore));
+    const guardedDealt = Math.max(0, hpBefore - defender.hp);
+    const prevention = Math.max(0, allowed(incoming.unguardedDamage) - guardedDealt);
+    const heal = Math.min(prevention, defender.maxHp - defender.hp);
+    if (heal <= 0) return;
+    defender.hp += heal;
+    lines.push(`${defender.name} absorbs ${heal} HP.`);
+  };
+  absorb(snap2.creature, hit1, hpBefore2, takenBefore2);
+  absorb(snap1.creature, hit2, hpBefore1, takenBefore1);
+
   // Tick only old effects. Damage precedes healing regardless of array order;
   // arena pressure cannot be guarded or avoided by cycling through the bench.
   const finish = (
@@ -474,6 +646,9 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
     const c = at(side.team, side.activeIndex);
     side.guardStreak = act === "guard" ? side.guardStreak + 1 : 0;
     side.lastAction = act;
+    side.lastMoveId = (act === "strike" || act === "guard")
+      ? ((side === battle.p1 ? prep1.custom : prep2.custom)?.move_id ?? null)
+      : null;
     if (act === "setup") {
       if (incoming) lines.push(`${foe.name} interrupts ${c.name}'s setup!`);
       else {
@@ -507,11 +682,12 @@ export const resolveTurn = (battle: BattleState, a1In: Action, a2In: Action): Tu
     const c = at(side.team, side.activeIndex);
     if (c.hp > 0) return false;
     lines.push(`${c.name} fainted!`);
-    if (doSwitch(side)) {
+    if (findReplacement(side) < 0) return true; // the last creature fell
+    if (options?.autoReplace !== false) {
+      doSwitch(side);
       lines.push(`${side.name} sends out ${at(side.team, side.activeIndex).name}!`);
-      return false;
     }
-    return true; // the last creature fell
+    return false;
   };
   const p1Down = handleFaint(battle.p1);
   const p2Down = handleFaint(battle.p2);
@@ -587,6 +763,14 @@ export const parseAction = (v: unknown): Action | null => {
   return null;
 };
 
+export const parseActionChoice = (move: unknown, target?: unknown): ActionChoice | null => {
+  const act = parseAction(move);
+  if (!act) return null;
+  if (target === undefined || act !== "switch") return act;
+  if (!Number.isInteger(target)) return null;
+  return { move: act, target: target as number };
+};
+
 // Team preview: every creature's stats and talents are visible before the
 // first turn (§4.1 "all visible at team preview").
 export const previewOf = (side: SideState): Record<string, unknown>[] =>
@@ -608,6 +792,7 @@ export const previewOf = (side: SideState): Record<string, unknown>[] =>
     boosts: i === side.activeIndex ? side.boosts : 0,
     guardStreak: i === side.activeIndex ? side.guardStreak : 0,
     active: i === side.activeIndex,
+    variant: c.variant ?? 0,
   }));
 
 // Public combat fields only. Pending locks live on the guest, never here.
@@ -627,11 +812,13 @@ export const sanitizeSide = (side: SideState): SideState => ({
     guardType: c.guardType,
     statusFamily: c.statusFamily,
     statuses: c.statuses.map((s) => ({ ...s })),
+    variant: c.variant,
   })),
   activeIndex: side.activeIndex,
   boosts: side.boosts,
   guardStreak: side.guardStreak,
   lastAction: side.lastAction,
+  lastMoveId: side.lastMoveId ?? null,
   timeBank: side.timeBank,
 });
 
@@ -665,6 +852,7 @@ const rotateActive = (side: SideState): void => {
       side.boosts = 0;
       side.guardStreak = 0;
       side.lastAction = null;
+      side.lastMoveId = null;
       return;
     }
   }
@@ -682,10 +870,10 @@ const preparePreview = (side: SideState, act: Action, statuses: boolean): Action
 const battleFromPublic = (
   mine: SideState,
   theirs: SideState,
-  statuses: boolean,
+  rules: Partial<BattleRules>,
   turn: number,
 ): BattleState => {
-  const battle = createBattle(0, mine.name, mine.team, theirs.name, theirs.team, { statuses });
+  const battle = createBattle(0, mine.name, mine.team, theirs.name, theirs.team, rules);
   battle.turn = turn;
   battle.p1 = mine;
   battle.p2 = theirs;
@@ -698,10 +886,14 @@ export const previewResponses = (
   mine: SideState,
   theirs: SideState,
   myAction: Action,
-  options: { statuses?: boolean; turn?: number } = {},
+  options: { statuses?: boolean; turn?: number; custom?: CustomMoveMods; sealFallback?: CustomMoveMods } & Partial<BattleRules> = {},
 ): StrikeForecast[] => {
-  const statuses = options.statuses !== false;
+  const rules = normalizeBattleRules(options);
+  const statuses = rules.statuses;
   const turn = options.turn ?? 0;
+  const mineChoice: ActionChoice = options.custom || options.sealFallback
+    ? { move: myAction, custom: options.custom, sealFallback: options.sealFallback }
+    : myAction;
   return PREVIEW_RESPONSES.map((response) => {
     const planMine = sanitizeSide(mine);
     const planTheirs = sanitizeSide(theirs);
@@ -710,11 +902,11 @@ export const previewResponses = (
     const act2 = preparePreview(planTheirs, response, statuses);
     const snap1 = snapshotSide(planMine, statuses);
     const snap2 = snapshotSide(planTheirs, statuses);
-    const hit = act1 === "strike" ? resolveStrike(snap1, planTheirs, act2, snap2, statuses) : null;
-    const incoming = act2 === "strike" ? resolveStrike(snap2, planMine, act1, snap1, statuses) : null;
+    const hit = act1 === "strike" ? resolveStrike(snap1, planTheirs, act2, snap2, statuses, rules, options.custom) : null;
+    const incoming = act2 === "strike" ? resolveStrike(snap2, planMine, act1, snap1, statuses, rules) : null;
     const resolved = resolveTurn(
-      battleFromPublic(sanitizeSide(mine), sanitizeSide(theirs), statuses, turn),
-      myAction,
+      battleFromPublic(sanitizeSide(mine), sanitizeSide(theirs), rules, turn),
+      mineChoice,
       response,
     );
     return {

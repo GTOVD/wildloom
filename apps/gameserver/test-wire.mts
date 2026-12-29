@@ -80,6 +80,10 @@ test("real /expedition upgrade: guest pair → invitation → secret actions →
   a.send({ t: "challenge", id: b.id });
   assert.equal((await b.take("invite")).from, a.id);
   b.send({ t: "accept", id: a.id });
+  const lineupId = (await a.take("lineup")).lineup.id;
+  assert.equal((await b.take("lineup")).lineup.id, lineupId);
+  a.send({ t: "ready", id: lineupId });
+  b.send({ t: "ready", id: lineupId });
   const { id } = (await a.take("duel")).duel;
   assert.equal((await b.take("duel")).duel.id, id);
   b.send({ t: "act", id, turn: 0, move: "setup" });
@@ -96,7 +100,12 @@ test("real /expedition upgrade: guest pair → invitation → secret actions →
   const resumed = await resume("b");
   assert.equal(resumed.id, b.id);
   assert.equal(resumed.journal.roster.length, 1);
-  assert.equal((await resumed.take("duel")).duel.id, id);
+  const restored = (await resumed.take("duel")).duel;
+  assert.equal(restored.id, id);
+  assert.equal(restored.turn, 1);
+  assert.equal(restored.waiting, false);
+  assert.equal(restored.result, undefined);
+  assert.ok(restored.seconds > 0);
   const together = await a.take("frame", f => f.players.length === 2);
   assert.equal(together.players.some(p => p.id === b.id), true);
 });

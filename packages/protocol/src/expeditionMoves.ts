@@ -1,7 +1,8 @@
 /** Versioned Expedition move draft (E09). Live battles still use
  * `Move = "strike" | "guard" | "setup" | "switch"` from expedition.ts.
- * This module is not wired into intents, saves, UI, or the composer.
- * E10 prices these drafts in `expeditionMovePricing.ts`; loadouts stay E11.
+ * E10 prices these drafts in `expeditionMovePricing.ts`. E11 equips them
+ * through `expeditionLoadout.ts`. Custom Slam/Blast/Brace map onto the live
+ * Strike/Guard resolver when `EXPEDITION_CUSTOM_MOVES_LIVE` is on.
  *
  * V2 §§8–10 describe a full composer MoveInstance (eight frames, payload
  * split, outcome budget, twelve affinities). The old composer still authors

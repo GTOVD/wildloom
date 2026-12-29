@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
+export { PrismaClient };
+
 declare global {
   // eslint-disable-next-line no-var
   var __wildloom_prisma: PrismaClient | undefined;
@@ -20,6 +22,8 @@ export type {
   MoveInstance,
   WorldSession,
   BattleLog,
+  LadderRating,
+  RatingMatchResult,
 } from "@prisma/client";
 
 export { Prisma } from "@prisma/client";
