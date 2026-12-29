@@ -11,12 +11,13 @@ import {
 } from "@wildloom/worldgen";
 import { createExpedition } from "./src/expedition.js";
 import { ecology, inspect } from "./src/ecology.js";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -75,8 +76,8 @@ test("common species remain available in daytime surveys", () => {
     for (const timeIndex of [0, 1, 2, 3, 9, 10, 11, 12]) {
       assert.equal(isDaytime(timeIndex), true);
       const sightings = map.survey(camp, 5, timeIndex);
-      assert.ok(sightings.some(w => w.element === "Bloom"), `${seed} daytime ${timeIndex} Bloom`);
-      assert.ok(sightings.some(w => w.element === "Tide"), `${seed} daytime ${timeIndex} Tide`);
+      assert.ok(sightings.some(w => w.element === "FL"), `${seed} daytime ${timeIndex} Bloom`);
+      assert.ok(sightings.some(w => w.element === "AQ"), `${seed} daytime ${timeIndex} Tide`);
       for (const wild of sightings) {
         assert.ok(habitats[map.biomeAt(wild)]!.kinds.includes(wild.element));
       }
@@ -117,7 +118,7 @@ test("a resident already in battle is never swapped mid-fight", t => {
   a.request({ t: "choose", name: "Reed", index: 2 });
   tick();
   const wild = a.last("frame").wilds!.find(w => w.id === "-24:56")
-    ?? a.last("frame").wilds!.find(w => w.element !== "Tide");
+    ?? a.last("frame").wilds!.find(w => w.element !== "AQ");
   assert.ok(wild, "expected a land resident near camp");
   a.request({ t: "meet", id: wild!.id });
   const opened = a.last("duel").duel;
@@ -142,7 +143,7 @@ test("a resident already in battle is never swapped mid-fight", t => {
 });
 
 test("time and weather do not change companion combat stats", () => {
-  const identity = { seed: 42, element: "Bloom" as const, generation: 1 };
+  const identity = { seed: 42, element: "FL" as const, generation: 1 };
   const noon = inspect(identity, 5);
   const night = inspect(identity, 5);
   assert.equal(noon.atk, night.atk);

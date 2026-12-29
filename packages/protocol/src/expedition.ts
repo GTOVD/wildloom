@@ -1,22 +1,18 @@
 /** JSON contract for the public browser game at /expedition. Positions are in
  * world pixels, never CSS pixels. Only the host picks positions and rolls. */
-export const species = {
-  Ember: "Cinderkit", Tide: "Rillfin", Bloom: "Sprigbun", Volt: "Arclynx",
-  Frost: "Rimebell", Stone: "Cairnback", Zephyr: "Plumhart", Umbra: "Vesperwing",
-  Lux: "Glimmersilk", Ferro: "Rivetroll",
-} as const;
-export type Kind = keyof typeof species;
+import { AFFINITY_IDS, type Kind } from "./expeditionAffinity";
+export type { Kind };
 export const habitats: Record<string, { name: string; kinds: Kind[]; note: string }> = {
-  neutral_arena: { name: "Clover Downs", kinds: ["Bloom", "Zephyr", "Volt", "Lux"], note: "Open grassland gets plenty of light. Grasses grow back from near their base after grazing." },
-  ancient_rainforest: { name: "Elderwood", kinds: ["Bloom", "Umbra", "Lux"], note: "Leaves return water vapor to the air through tiny pores. This is called transpiration." },
-  deep_ocean_trench: { name: "Bluewater", kinds: ["Tide"], note: "Water is much denser than air. Drag rises with speed, so swimming fast costs extra energy." },
-  prismatic_salt_flat: { name: "Pearl Sands", kinds: ["Stone", "Ferro", "Lux"], note: "When mineral-rich water evaporates, dissolved salts can crystallize on the surface." },
-  magma_chamber: { name: "Ember Basin", kinds: ["Ember", "Stone"], note: "Molten rock is magma below ground and lava once it reaches the surface." },
-  volcanic_rift: { name: "Cinder Rift", kinds: ["Ember", "Ferro", "Stone"], note: "Cooling lava can contract and fracture into columns. The cracks release stress." },
-  crystalline_cavern: { name: "Glass Hollow", kinds: ["Ferro", "Lux", "Umbra"], note: "A crystal's repeating atomic structure shapes the angles between its faces." },
-  thunderhead_storm: { name: "Storm Ridge", kinds: ["Volt", "Zephyr", "Frost"], note: "Ice particles collide inside storm clouds, helping separate electric charge." },
-  tundra_shelf: { name: "Rime Shelf", kinds: ["Frost", "Zephyr", "Umbra"], note: "Fresh snow reflects much of the sunlight that reaches it, limiting surface heating." },
-  near_vacuum_expanse: { name: "High Aerie", kinds: ["Zephyr", "Frost", "Lux"], note: "Air pressure falls with altitude because less air sits above you." },
+  neutral_arena: { name: "Neutral Arena", kinds: [...AFFINITY_IDS], note: "Open grassland gets plenty of light. Grasses grow back from near their base after grazing." },
+  ancient_rainforest: { name: "Ancient Rainforest", kinds: ["FL", "AQ", "LU", "AE", "GA"], note: "Leaves return water vapor to the air through tiny pores. This is called transpiration." },
+  deep_ocean_trench: { name: "Deep Ocean Trench", kinds: ["AQ", "SO", "GA", "CY"], note: "Water is much denser than air. Drag rises with speed, so swimming fast costs extra energy." },
+  prismatic_salt_flat: { name: "Prismatic Salt Flat", kinds: ["LU", "CR", "MI", "GA"], note: "When mineral-rich water evaporates, dissolved salts can crystallize on the surface." },
+  magma_chamber: { name: "Magma Chamber", kinds: ["TH", "PL", "MI", "CR"], note: "Molten rock is magma below ground and lava once it reaches the surface." },
+  volcanic_rift: { name: "Volcanic Rift", kinds: ["TH", "PL", "MI", "CR"], note: "Cooling lava can contract and fracture into columns. The cracks release stress." },
+  crystalline_cavern: { name: "Crystalline Cavern", kinds: ["MI", "SO", "LU", "GA"], note: "A crystal's repeating atomic structure shapes its preferred faces." },
+  thunderhead_storm: { name: "Thunderhead Storm", kinds: ["GA", "AE", "SO", "PL", "LU"], note: "Ice particles collide inside storm clouds, helping separate electric charge." },
+  tundra_shelf: { name: "Tundra Shelf", kinds: ["CY", "MI", "AQ", "AE", "SO"], note: "Fresh snow reflects much of the sunlight that reaches it, limiting surface heating." },
+  near_vacuum_expanse: { name: "Near-Vacuum Expanse", kinds: ["VO", "LU", "MI", "CY", "PL"], note: "Air pressure falls with altitude because less air sits above you." },
 };
 export const WATER = "deep_ocean_trench";
 export const REACH = 39;
@@ -25,13 +21,13 @@ export const PARTY_SIZE = 3;
 export const TEAM_PREVIEW_SIZE = 6;
 /** Ready-stage window after a duel is accepted. Decline or timeout cancels before turn 1. */
 export const PREVIEW_MS = 20_000;
-/** Status families each element resists. Host copies this onto team-preview candidates. */
+/** Status families each affinity resists. Host copies this onto team-preview candidates. */
 export const STATUS_RESISTED_BY: Record<string, readonly Kind[]> = {
-  poison: ["Stone", "Frost"],
-  daze: ["Lux", "Volt"],
-  sap: ["Ember", "Ferro"],
-  seal: ["Bloom", "Zephyr"],
-  mend: ["Umbra", "Tide"],
+  poison: ["MI", "CY"],
+  daze: ["LU", "GA"],
+  sap: ["TH", "PL"],
+  seal: ["FL", "AE"],
+  mend: ["VO", "AQ"],
 };
 export function resistancesOf(element: Kind): string[] {
   return Object.entries(STATUS_RESISTED_BY)
@@ -40,9 +36,9 @@ export function resistancesOf(element: Kind): string[] {
 }
 export const COLLECTION_SIZE = 30;
 /** Immutable combat-rules identifier. Bump only when live battle math changes. */
-export const RULESET_ID = "expedition-1";
+export const RULESET_ID = "expedition-2";
 /** Current identity-generation algorithm. Old companions keep the version they were recorded with. */
-export const GENERATION_VERSION = 1;
+export const GENERATION_VERSION = 2;
 /** Saves and identities written before generation was recorded used this algorithm. */
 export const LEGACY_GENERATION_VERSION = 1;
 /** Client idle keepalive interval. Host drops a guest after PRESENCE_TIMEOUT_MS without a message. */
@@ -76,7 +72,10 @@ export const APPEARANCE_VARIANTS = 4;
 export function appearanceVariant(seed: number): number {
   return (Math.imul(seed >>> 0, 0x9e3779b1) >>> 0) % APPEARANCE_VARIANTS;
 }
-export type Sighting = Point & { id: string; element: Kind; name: string; level: number; variant: number };
+export type Sighting = Point & {
+  id: string; element: Kind; name: string; level: number; variant: number;
+  speciesId?: string; stage?: 1 | 2 | 3; secondary?: Kind;
+};
 export type Move = "strike" | "guard" | "setup" | "switch";
 export type Companion = {
   name: string; element: Kind; level: number; hp: number; maxHp: number;
@@ -86,6 +85,10 @@ export type Companion = {
   statuses: { kind: string; turnsLeft: number; stacks: number }[];
   active: boolean; boosts: number; guardStreak: number;
   variant: number;
+  speciesId?: string;
+  stage?: 1 | 2 | 3;
+  secondary?: Kind;
+  moves?: { title: string; category: string; affinity?: Kind; kineticShare: number }[];
   /** Present on host inspect previews. Combat snapshots may omit these IDs. */
   ruleset?: string;
   generation?: number;
@@ -100,6 +103,8 @@ export type HomesteadView = {
 export type Journal = {
   name: string; level: number; xp: number; needed: number; roster: Companion[];
   seen: Kind[]; visited: string[];
+  /** Species catalog ids already recruited or met. */
+  seenSpecies?: string[];
   /** Tile keys `x,y` explored on this world seed. Host-authored and bounded. */
   explored?: string[];
   /** Parallel to `roster`. Missing entries mean the beginner preset. */
@@ -113,6 +118,8 @@ export type Journal = {
   marks?: number;
   cosmetics?: string[];
   sidegrades?: string[];
+  /** Parallel to `roster`. Null means the first unlocked catalog entry. */
+  traitChoices?: (string | null)[];
   /** Noncombat forage satchel. Never required for duel eligibility. */
   satchel?: {
     capacity: number;
@@ -139,7 +146,7 @@ export type StrikePreview = {
 export type Duel = {
   id: string; turn: number; rival: string; wild: boolean; waiting: boolean;
   mine: Companion[]; theirs: Companion[]; lines: string[]; seconds: number;
-  last: Move[]; result?: string; previewMove?: Move; preview?: StrikePreview[];
+  last: Move[]; result?: string; previewMove?: Move; previewMoveId?: string; preview?: StrikePreview[];
   /** True while the match clock is frozen for a resume-grace seat. */
   paused?: boolean;
   /** Shared decision-window seconds left. Friendly duels only. */
@@ -163,6 +170,18 @@ export type Duel = {
   rematchThem?: boolean;
   /** True for isolated Open Arena practice. No XP or recruitment. */
   arena?: boolean;
+  /** True when this friendly duel uses live commit-reveal. */
+  commitReveal?: boolean;
+  /** This seat in the commitment hash. Friendly commit-reveal only. */
+  seat?: "p1" | "p2";
+  /** Commit or reveal phase. Openings stay off this snapshot. */
+  fairnessPhase?: "commit" | "reveal" | "complete" | "rejected";
+  /** This seat has published a commitment. */
+  committed?: boolean;
+  rivalCommitted?: boolean;
+  /** Public commitment hashes. Never a move or nonce. */
+  commitment?: string;
+  rivalCommitment?: string;
 };
 /** Optional sidegrade shown on a team-preview card when the host recorded one. */
 export type PreviewTrait = { id: string; name: string; benefit: string; drawback: string };
@@ -192,8 +211,17 @@ export type Experiment = {
   attacker: Kind; defender: Kind; multiplier: number; reason: string;
   physical: number; elemental: number;
 };
+/** Open integrity review item listed to moderators. Never a ban. */
+export type IntegrityReviewItem = {
+  id: string; source: "integrity"; kind: string; status: "open"; disposition: "review";
+  playerIds: [string, string]; matchIds: string[]; reason: string; at: number;
+};
+/** Recent guest report listed to moderators. Digests only; never a guest key. */
+export type ModerationReportItem = {
+  id: string; at: number; from: string; target: string; reason: string;
+};
 export type ExpeditionEvent =
-  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[]; timeIndex?: number }
+  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[]; timeIndex?: number; commitReveal?: boolean; moderation?: boolean; moderator?: boolean; ranked?: boolean; rankedRequested?: boolean }
   | { t: "journal"; journal: Journal }
   | { t: "frame"; players: Explorer[]; guests: number; biome: string; swimming: boolean; shore: boolean; wilds?: Sighting[]; nodes?: GatherSighting[]; timeIndex?: number }
   | { t: "duel"; duel: Duel }
@@ -206,7 +234,11 @@ export type ExpeditionEvent =
   | { t: "retry"; line: string }
   | { t: "link"; code: string; until: number }
   | { t: "watch"; duel: Duel }
-  | { t: "arena"; arena: import("./expeditionArena").ArenaView | null };
+  | { t: "arena"; arena: import("./expeditionArena").ArenaView | null }
+  | { t: "queue"; preview: import("./expeditionQueue").RankedQueuePreview | import("./expeditionQueue").RankedMatchPreview }
+  | { t: "moderation"; moderator: true; muted: string[]; banned: string[]; reviews?: IntegrityReviewItem[]; reports?: ModerationReportItem[] }
+  | { t: "flags"; items: IntegrityReviewItem[] }
+  | { t: "reports"; items: ModerationReportItem[] };
 export type Intent =
   | { t: "enter"; key: string }
   | { t: "roll" }
@@ -217,12 +249,15 @@ export type Intent =
   | { t: "meet" | "challenge" | "accept"; id: string }
   | { t: "lead" | "release"; index: number }
   | { t: "act"; move: Move; id: string; turn: number; target?: number; move_id?: string }
+  | { t: "commit"; id: string; turn: number; commitment: string }
+  | { t: "reveal"; id: string; turn: number; move: Move; nonce: string; target?: number; move_id?: string }
   | { t: "flee"; id: string }
   | { t: "preview"; id: string; turn: number; move?: Move; move_id?: string }
   | { t: "heartbeat" }
   | { t: "retry" }
   | { t: "discover"; seed: string; pages: DiscoveryPage[] }
   | { t: "loadout"; index: number; preset: "beginner" | "custom"; moves?: unknown[]; total?: number; absorbHeal?: boolean }
+  | { t: "compose"; index: number; slot: number; move: unknown }
   | { t: "train"; op: import("./expeditionTraining").ExpeditionTrainOp; index: number; revision: number; level: number; trained?: unknown; unspent?: unknown }
   | { t: "mint" }
   | { t: "redeem"; code: string }
@@ -232,8 +267,17 @@ export type Intent =
   | { t: "ready"; id: string }
   | { t: "garden"; action: string }
   | { t: "unlock"; kind: "cosmetic" | "sidegrade"; id: string }
+  | { t: "trait"; index: number; trait: string | null }
   | { t: "respec"; index: number }
   | { t: "packPreview" | "packStart" | "packCancel"; id: string }
   | { t: "lock"; id: string; slots: number[] }
   | { t: "gather"; id: string }
-  | import("./expeditionArena").ArenaIntent;
+  | { t: "report"; id: string; reason?: string }
+  | { t: "modauth"; secret?: string }
+  | { t: "flags"; secret?: string }
+  | { t: "reports"; secret?: string }
+  | { t: "dismiss"; id: string; secret?: string }
+  | { t: "mute" | "kick" | "ban"; id: string; secret?: string }
+  | { t: "unmute" | "unban"; id?: string; digest?: string; secret?: string }
+  | import("./expeditionArena").ArenaIntent
+  | import("./expeditionQueue").RankedQueueIntent;

@@ -1,6 +1,6 @@
 /** Expedition move pricing (E10). Pure functions over E09 drafts.
  * E11 loadouts call these prices on the host. Equipped drafts scale the live
- * Strike/Guard amplitudes; beginner Strike/Guard/Setup/Switch stay unchanged.
+ * Strike/Guard amplitudes and status families; beginner Strike/Guard/Setup/Switch stay unchanged.
  *
  * Units
  * - `expected_swing`: expected HP change as a percent of level-reference HP
@@ -17,7 +17,7 @@
  * Legal example
  *   Slam + Blast + Brace templates. Each template stays inside its comfort
  *   band, so convex and synergy terms are 0. The three-move total sits under
- *   `EXPEDITION_BUILD_BUDGET`.
+ *   `EXPEDITION_BUILD_BUDGET`. Status templates price from family swing.
  *
  * Rejection example
  *   A drafted Slam with `base_power` 160, `accuracy` 100 and `pierce` 0.95.
@@ -26,13 +26,13 @@
  */
 
 import {
-  GUARD_BRACE_TEMPLATE,
-  PHYSICAL_SLAM_TEMPLATE,
-  PULSE_BLAST_TEMPLATE,
+  EXPEDITION_MOVE_TEMPLATES,
   cloneMove,
   parseExpeditionMove,
+  statusFamilyForMove,
   type ExpeditionMoveDraft,
   type ExpeditionMoveKind,
+  type ExpeditionStatusFamily,
 } from "./expeditionMoves";
 
 export const EXPEDITION_PRICE_RULES = "expedition.move.price.v1" as const;
@@ -48,6 +48,15 @@ export const PRICE_TEMPLATE_POWER = 55;
 export const PRICE_TEMPLATE_ACCURACY = 90;
 export const PRICE_TEMPLATE_GUARD = 38;
 export const PRICE_MODALITY_BAND = 0.8;
+
+/** Family swing in percent of H, from live status fractions and durations. */
+export const PRICE_STATUS_SWING: Record<ExpeditionStatusFamily, number> = {
+  poison: 9,
+  daze: 5.72,
+  sap: 7.28,
+  seal: 10,
+  mend: 6,
+};
 
 /** Extra expected swing at pierce = 1 and template power, in % of H. */
 export const PRICE_PIERCE_SWING = 8;
@@ -133,11 +142,8 @@ export class ExpeditionMovePriceError extends Error {
   }
 }
 
-const TEMPLATE_BY_KIND: Record<ExpeditionMoveKind, ExpeditionMoveDraft> = {
-  physical: PHYSICAL_SLAM_TEMPLATE,
-  pulse: PULSE_BLAST_TEMPLATE,
-  guard: GUARD_BRACE_TEMPLATE,
-};
+const templateFor = (move: ExpeditionMoveDraft): ExpeditionMoveDraft =>
+  EXPEDITION_MOVE_TEMPLATES[move.template_id];
 
 const ceilCents = (n: number): number => Math.ceil(n * 100 - 1e-9) / 100;
 const roundCents = (n: number): number => Math.round(n * 100) / 100;
@@ -153,6 +159,10 @@ export function expectedExpeditionMoveSwing(move: ExpeditionMoveDraft): number {
   if (move.kind === "guard") {
     return hit * move.guard_value;
   }
+  if (move.kind === "status") {
+    const family = statusFamilyForMove(move);
+    return family ? hit * PRICE_STATUS_SWING[family] : 0;
+  }
   const powerRatio = move.base_power / PRICE_TEMPLATE_POWER;
   const channel = move.kind === "pulse" ? PRICE_PULSE_CHANNEL : 1;
   const pierceSwing = move.pierce * PRICE_PIERCE_SWING * powerRatio;
@@ -160,19 +170,19 @@ export function expectedExpeditionMoveSwing(move: ExpeditionMoveDraft): number {
 }
 
 function convexCost(move: ExpeditionMoveDraft): number {
-  const template = TEMPLATE_BY_KIND[move.kind];
+  const template = templateFor(move);
   let cost = 0;
 
   if (move.kind !== "guard" && move.accuracy > PRICE_TEMPLATE_ACCURACY) {
     const x = (move.accuracy - PRICE_TEMPLATE_ACCURACY) / (100 - PRICE_TEMPLATE_ACCURACY);
     cost += PRICE_CONVEX_ACCURACY * x * x;
   }
-  if (move.kind !== "guard" && move.pierce > template.pierce) {
+  if (move.kind !== "guard" && move.kind !== "status" && move.pierce > template.pierce) {
     const span = 1 - template.pierce;
     const x = span > 0 ? (move.pierce - template.pierce) / span : 0;
     cost += PRICE_CONVEX_PIERCE * x * x;
   }
-  if (move.kind !== "guard" && move.base_power > PRICE_TEMPLATE_POWER) {
+  if (move.kind !== "guard" && move.kind !== "status" && move.base_power > PRICE_TEMPLATE_POWER) {
     const x = (move.base_power - PRICE_TEMPLATE_POWER) / PRICE_TEMPLATE_POWER;
     cost += PRICE_CONVEX_POWER * x * x;
   }
@@ -189,15 +199,16 @@ function convexCost(move: ExpeditionMoveDraft): number {
 }
 
 function synergyCost(move: ExpeditionMoveDraft): number {
-  const template = TEMPLATE_BY_KIND[move.kind];
-  const exPower = move.kind === "guard"
-    ? 0
-    : Math.max(0, (move.base_power - PRICE_TEMPLATE_POWER) / PRICE_TEMPLATE_POWER);
+  const template = templateFor(move);
+  const powered = move.kind === "physical" || move.kind === "pulse";
+  const exPower = powered
+    ? Math.max(0, (move.base_power - PRICE_TEMPLATE_POWER) / PRICE_TEMPLATE_POWER)
+    : 0;
   const exAcc = move.kind === "guard"
     ? 0
     : Math.max(0, (move.accuracy - PRICE_TEMPLATE_ACCURACY) / (100 - PRICE_TEMPLATE_ACCURACY));
   const pierceSpan = 1 - template.pierce;
-  const exPierce = move.kind === "guard" || pierceSpan <= 0
+  const exPierce = !powered || pierceSpan <= 0
     ? 0
     : Math.max(0, (move.pierce - template.pierce) / pierceSpan);
   const exGuard = move.kind === "guard"
@@ -217,7 +228,7 @@ function synergyCost(move: ExpeditionMoveDraft): number {
 }
 
 function drawbackRefund(move: ExpeditionMoveDraft, actualSwing: number, positive: number): number {
-  const template = TEMPLATE_BY_KIND[move.kind];
+  const template = templateFor(move);
   // Extra rebate is only for accuracy below the template. Lower power, pierce
   // or guard_value already reduce expected swing, so splitting those knobs
   // cannot mint a fresh refund.
@@ -316,6 +327,9 @@ export function splitExpeditionMoveComponents(
     throw new ExpeditionMovePriceError("parts must be an integer >= 2");
   }
 
+  if (move.kind === "status") {
+    throw new ExpeditionMovePriceError("cannot split a status move");
+  }
   const field = move.kind === "guard" ? "guard_value" : "base_power";
   const amount = move[field];
   if (amount <= 0) {
@@ -350,6 +364,8 @@ export function expeditionMoveDrawbackCoupon(value: unknown): ExpeditionMoveDraf
   draft.move_id = `${move.move_id}.drawback`;
   if (move.kind === "guard") {
     draft.guard_value = Math.min(move.guard_value, 1);
+  } else if (move.kind === "status") {
+    draft.accuracy = 0;
   } else {
     draft.base_power = 0;
     draft.pierce = 0;

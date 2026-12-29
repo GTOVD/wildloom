@@ -58,10 +58,9 @@ export function rollAffinityEmphasis(
     return out;
   }
 
-  // Sample Dirichlet across MVP affinities only (engine supports 12; spawn
-  // pipeline only seeds the 9 MVP). Non-MVP get tiny baseline so emphasis is
-  // never strictly zero.
-  const ids = MVP_AFFINITY_IDS;
+  // Sample Dirichlet across all 12 scientific affinities. Biome alpha tables
+  // already carry Sonic, Corrosive and Plasmic weights.
+  const ids = AFFINITY_IDS;
   const alphas = ids.map((id) => biome.dirichlet_alpha[id] ?? 0.1);
   const samples = dirichletSample(rng, alphas);
 

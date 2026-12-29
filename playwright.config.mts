@@ -100,5 +100,14 @@ export default defineConfig({
         viewport: { width: 320, height: 640 },
       },
     },
+    {
+      name: "journal",
+      testMatch: chromiumReady ? /journal\.spec\.mts/ : missingBrowser,
+      use: {
+        ...devices["Desktop Chrome"],
+        browserName: "chromium",
+        viewport: desktopViewport,
+      },
+    },
   ],
 });

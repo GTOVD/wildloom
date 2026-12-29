@@ -41,6 +41,7 @@ export function AccountLink({ worldUrl, onLinked }: { worldUrl?: string; onLinke
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const signedIn = !!session?.user;
 
   async function handoffToken() {
@@ -74,6 +75,26 @@ export function AccountLink({ worldUrl, onLinked }: { worldUrl?: string; onLinke
       setPreview(await post("preview"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not preview collections.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteAccountCollection() {
+    setBusy(true); setError(""); setDone("");
+    try {
+      if (!worldUrl) throw new Error("Join a world before deleting a linked account collection.");
+      if (!deleteConfirm) throw new Error("Confirm deletion of this host account collection.");
+      const handoff = await handoffToken();
+      const res = await fetch(`${hostOrigin(worldUrl)}/expedition/account/delete`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handoff, confirm: true }),
+      });
+      const body = await res.json() as { error?: string };
+      if (!res.ok) throw new Error(body.error || "Host could not delete this account collection.");
+      setDone("This host deleted the linked account collection. Guest keys and guest saves stay.");
+      onLinked?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete this account collection.");
     } finally { setBusy(false); }
   }
 
@@ -111,6 +132,13 @@ export function AccountLink({ worldUrl, onLinked }: { worldUrl?: string; onLinke
             <button type="button" className="dark" disabled={busy} onClick={() => attach("account")}>Keep account collection</button>
           </> : <button type="button" className="primary" disabled={busy} onClick={() => attach()}>Attach this guest</button>}
       </div>}
+      <label className="account-confirm">
+        <input type="checkbox" checked={deleteConfirm} onChange={e => setDeleteConfirm(e.target.checked)}/>
+        Delete this host's linked account collection. Guest keys and guest saves stay.
+      </label>
+      <button type="button" className="dark" disabled={!deleteConfirm || busy} onClick={deleteAccountCollection}>
+        Delete linked account collection
+      </button>
     </>}
     {error && <p role="alert">{error}</p>}
     {done && <p role="status">{done}</p>}

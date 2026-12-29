@@ -7,7 +7,7 @@ review. **It is not a legal opinion, trademark search, privacy assessment,
 or completed IP review.** Public launch still requires those reviews.
 
 Related: [README](../README.md) · [current game](EXPEDITION.md) ·
-[queue](EXPEDITION-QUEUE.md) · [project license](../LICENSE)
+[queue](EXPEDITION-QUEUE.md) · [privacy notice](PRIVACY.md) · [project license](../LICENSE)
 
 ## Scope and rules
 
@@ -76,26 +76,20 @@ TypeScript, Canvas 2D paths and inline SVG in this repository.
 | Family and status marks | `apps/web/src/game/expedition/families.tsx` | Original inline SVG symbols plus the family name; not franchise type icons |
 | Ecology notebook | `apps/web/src/game/expedition/EcologyNotebook.tsx` | Original observation prompts; science claims cite public USGS, NOAA, NPS, NASA, NSIDC and university pages listed in `docs/ECOLOGY-NOTEBOOK.md` |
 
-Creature names used by Expedition, from `packages/protocol/src/expedition.ts`:
+Creature names used by Expedition come from `packages/data/json/species_catalog.json`
+plus the dominant scientific affinity, for example `Felidis Thermal`. The 12
+affinities are Thermal, Cryo, Aqueous, Galvanic, Mineral, Flora, Aero,
+Luminous, Void, Sonic, Corrosive and Plasmic.
 
-| Element | Species name |
-|---|---|
-| Ember | Cinderkit |
-| Tide | Rillfin |
-| Bloom | Sprigbun |
-| Volt | Arclynx |
-| Frost | Rimebell |
-| Stone | Cairnback |
-| Zephyr | Plumhart |
-| Umbra | Vesperwing |
-| Lux | Glimmersilk |
-| Ferro | Rivetroll |
+Habitat display names follow the worldgen biome ids (Neutral Arena, Ancient
+Rainforest, Deep Ocean Trench, Prismatic Salt Flat, Magma Chamber, Volcanic
+Rift, Crystalline Cavern, Thunderhead Storm, Tundra Shelf, Near-Vacuum
+Expanse). A later trademark or similarity review still needs to check
+species and habitat names against existing games, books and marks. This
+file does not perform that check.
 
-Habitat display names in the same file (Clover Downs, Elderwood, Bluewater,
-Pearl Sands, Ember Basin, Cinder Rift, Glass Hollow, Storm Ridge, Rime Shelf,
-High Aerie) are original labels over worldgen biome ids. A later trademark
-or similarity review still needs to check those names against existing
-games, books and marks. This file does not perform that check.
+Old Expedition saves map Ember→TH, Tide→AQ, Frost→CY, Volt→GA, Stone→MI,
+Bloom→FL, Zephyr→AE, Lux→LU, Umbra→VO, Ferro→MI.
 
 Queue ticket X03 describes this as an original illustrated ten-creature
 cast, animated explorer and environment. Git history shows those art files
@@ -310,13 +304,15 @@ These items are open. Completing G07 documentation does not close them.
 ## Remaining privacy review items (before public launch)
 
 Expedition is a trusted-host guest prototype. `docs/EXPEDITION.md` already
-warns that guest keys and the save folder must not be published. A privacy
-review is still outstanding.
+warns that guest keys and the save folder must not be published.
+`docs/PRIVACY.md` and the web route `/privacy` are the player-facing
+notice. **That notice is not a completed legal privacy review.**
 
 Current Expedition data handling, from code:
 
 - The browser stores a 64-hex guest key in `localStorage` under
   `wildloom.guest.<endpoint>`, plus the last host in `wildloom.host`.
+  Preference keys also cover audio, reduced motion, and recent replay ids.
 - The host hashes that key with SHA-256 and stores one JSON save per
   digest under `EXPEDITION_SAVES` (default `data/expedition`). Saves hold
   trainer **name**, level, XP, team identities, visited habitats and seen
@@ -329,20 +325,53 @@ Current Expedition data handling, from code:
 - The default page still mounts Auth.js `SessionProvider`. Classic routes
   can use Google OAuth, Prisma/Postgres sessions and a credentials dev
   bypass when configured.
-- There is no published privacy notice, retention schedule, deletion
-  request path, cookie/storage disclosure, or children's-privacy review.
+- Finished replays store trainer names and never store guest keys.
+  `GET /replays/:id` serves a redacted log by id.
+
+Implemented on this tree, with evidence:
+
+- Published notice and retention statement: `docs/PRIVACY.md`,
+  `apps/web/src/app/privacy/page.tsx`. No automatic expiry. Saves stay
+  until guest deletion or operator removal. Indexed replays can be
+  deleted by a participant; unindexed legacy replays stay until the
+  operator removes them. Backup copies can survive live deletion.
+- Operator contact placeholders: `docs/HOSTING.md` requires a public
+  host to fill operator name, location, and contact. `/privacy` shows
+  those values only when `NEXT_PUBLIC_OPERATOR_*` is set. This
+  repository still names no operator.
+- Cookie/storage disclosure: Expedition guest play uses `localStorage`
+  and does not set its own cookies. Auth.js `SessionProvider` is still
+  mounted site-wide. See `PRIVACY.md` § Cookies and other site storage.
+- Deletion path: Server menu `GuestPrivacy.tsx` posts the guest key to
+  `POST /expedition/delete`. Host `guestDelete.ts` hashes the key, calls
+  `forgetGuest` so a live session cannot rewrite the file, deletes
+  `<digest>.json`, unbinds `bindings.json`, and deletes the account save
+  when no other guest remains bound. The browser then drops the local
+  key. `test-privacy-delete.mts` covers confirm, redaction, live drop,
+  and linked unbind.
+- Children's privacy: `PRIVACY.md` states the current limitation. There
+  is no age gate, parental-consent flow, or completed children's-privacy
+  review.
+- Classic Auth.js / Prisma deletion: signed-in `/app` can delete the
+  Prisma user. Guest play does not need that path. Linked Expedition
+  account collections can be deleted with a signed handoff. Guest keys
+  stay.
 
 Open privacy questions for launch review:
 
-- Lawful basis and notice for localStorage guest keys and host save files.
+- Lawful basis for localStorage guest keys and host save files.
 - Whether trainer names are personal data on a public or LAN host.
-- Who operates a public host, where save files live, and how long they
-  are kept.
+- A filled operator contact for this host. Placeholders exist in
+  `HOSTING.md`; this repository still names no public operator.
 - Logging of IPs or keys by the host, reverse proxy or tunnel.
 - Whether classic Google OAuth / Prisma data can be reached on the same
   public origin as Expedition.
 - Age gating and parental consent if the game is offered to children.
-- A player-facing way to delete a guest save.
+- Backup copies after a live save, replay, or classic account is
+  deleted. Live deletion does not erase backups, and a restore can
+  revive deleted files.
+- Classic leftovers after account deletion: Google's OAuth grant,
+  opponent match-history rows, and unreachable Expedition account saves.
 
 ## What to do before public launch
 

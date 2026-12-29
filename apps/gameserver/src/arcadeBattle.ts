@@ -3,7 +3,7 @@
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 
 export const ELEMENTS = [
-  "Ember", "Tide", "Bloom", "Volt", "Frost", "Stone", "Zephyr", "Umbra", "Lux", "Ferro",
+  "TH", "CY", "AQ", "GA", "MI", "FL", "AE", "LU", "VO", "SO", "CR", "PL",
 ] as const;
 export type Element = (typeof ELEMENTS)[number];
 
@@ -19,20 +19,20 @@ export type StatusKind = "poison" | "daze" | "sap" | "seal" | "mend";
 
 // Element -> status family carried by that element's strikes.
 export const STATUS_FAMILY: Record<Element, StatusKind> = {
-  Ember: "poison", Ferro: "poison",
-  Volt: "daze", Zephyr: "daze",
-  Tide: "sap", Bloom: "sap",
-  Umbra: "seal", Lux: "seal",
-  Frost: "mend", Stone: "mend",
+  TH: "poison", PL: "poison", CR: "poison",
+  GA: "daze", AE: "daze", SO: "daze",
+  AQ: "sap", FL: "sap",
+  VO: "seal", LU: "seal",
+  CY: "mend", MI: "mend",
 };
 
-// Elements that resist each status family (R term in S/(S+R+W)).
+// Affinities that resist each status family (R term in S/(S+R+W)).
 const FAMILY_RESIST: Record<StatusKind, Element[]> = {
-  poison: ["Stone", "Frost"],
-  daze: ["Lux", "Volt"],
-  sap: ["Ember", "Ferro"],
-  seal: ["Bloom", "Zephyr"],
-  mend: ["Umbra", "Tide"],
+  poison: ["MI", "CY"],
+  daze: ["LU", "GA"],
+  sap: ["TH", "PL"],
+  seal: ["FL", "AE"],
+  mend: ["VO", "AQ"],
 };
 
 export const statusResistance = (kind: StatusKind, el: Element): boolean =>
@@ -225,6 +225,8 @@ export type CustomMoveMods = {
   powerRatio: number;
   hit: number;
   guardScale: number;
+  /** Chosen status family. Omitted on Slam/Blast/Brace and beginner Setup. */
+  statusFamily?: StatusKind | null;
 };
 export type ActionChoice = Action | {
   move: Action;
@@ -252,15 +254,36 @@ export interface BattleRules {
   statuses: boolean;
   channelGuards?: ChannelGuardMode;
   absorbHeal?: boolean;
+  /** Paid absorb-heal for seat p1 only. Omitted keeps the battle-wide flag. */
+  p1AbsorbHeal?: boolean;
+  /** Paid absorb-heal for seat p2 only. Omitted keeps the battle-wide flag. */
+  p2AbsorbHeal?: boolean;
+  /** Per-companion paid absorb-heal for seat p1. Index matches team order. */
+  p1AbsorbHeals?: boolean[];
+  /** Per-companion paid absorb-heal for seat p2. Index matches team order. */
+  p2AbsorbHeals?: boolean[];
   statusThroughZero?: boolean;
 }
 
-export const normalizeBattleRules = (rules?: Partial<BattleRules>): BattleRules => ({
-  statuses: rules?.statuses !== false,
-  channelGuards: rules?.channelGuards === "strict" ? "strict" : LIVE_CHANNEL_GUARDS,
-  absorbHeal: rules?.absorbHeal === true,
-  statusThroughZero: rules?.statusThroughZero === true,
-});
+const absorbHealSlots = (flags: boolean[] | undefined): boolean[] | undefined => {
+  if (!Array.isArray(flags) || !flags.length) return undefined;
+  return flags.map(flag => flag === true);
+};
+
+export const normalizeBattleRules = (rules?: Partial<BattleRules>): BattleRules => {
+  const p1AbsorbHeals = absorbHealSlots(rules?.p1AbsorbHeals);
+  const p2AbsorbHeals = absorbHealSlots(rules?.p2AbsorbHeals);
+  return {
+    statuses: rules?.statuses !== false,
+    channelGuards: rules?.channelGuards === "strict" ? "strict" : LIVE_CHANNEL_GUARDS,
+    absorbHeal: rules?.absorbHeal === true,
+    statusThroughZero: rules?.statusThroughZero === true,
+    ...(rules?.p1AbsorbHeal === true ? { p1AbsorbHeal: true } : {}),
+    ...(rules?.p2AbsorbHeal === true ? { p2AbsorbHeal: true } : {}),
+    ...(p1AbsorbHeals ? { p1AbsorbHeals } : {}),
+    ...(p2AbsorbHeals ? { p2AbsorbHeals } : {}),
+  };
+};
 
 export interface BattleState {
   seed: number;
@@ -334,6 +357,19 @@ export interface Snapshot {
 
 const hasStatus = (c: Creature, kind: StatusKind): ActiveStatus | undefined =>
   c.statuses.find((s) => s.kind === kind && s.turnsLeft > 0);
+
+const STATUS_KIND_SET = new Set<string>(["poison", "daze", "sap", "seal", "mend"]);
+
+const customStatusFamily = (custom?: CustomMoveMods): StatusKind | undefined => {
+  const kind = custom?.statusFamily;
+  return typeof kind === "string" && STATUS_KIND_SET.has(kind) ? kind : undefined;
+};
+
+const statusMoveLands = (kind: StatusKind, foe: Creature, foeAct: Action): boolean => {
+  const R = statusResistance(kind, foe.element) ? STATUS_R : 0;
+  const W = foeAct === "guard" && foe.guardType === "ward" ? WARD_W : 0;
+  return kind === "mend" || STATUS_S / (STATUS_S + R + W) >= STATUS_LAND;
+};
 
 export const snapshotSide = (side: SideState, statuses = true): Snapshot => {
   const c = at(side.team, side.activeIndex);
@@ -621,9 +657,15 @@ export const resolveTurn = (
   // Paid absorb-heal converts actual Guard prevention into HP, never more.
   // Live default leaves absorbHeal off, so Guard still does not heal.
   const absorb = (
+    seat: "p1" | "p2",
     defender: Creature, incoming: StrikeResolution | null, hpBefore: number, takenBefore: number,
   ): void => {
-    if (!rules.absorbHeal || !incoming?.guarded || defender.hp <= 0 || overtime) return;
+    const slots = seat === "p1" ? rules.p1AbsorbHeals : rules.p2AbsorbHeals;
+    const index = seat === "p1" ? battle.p1.activeIndex : battle.p2.activeIndex;
+    const enabled = rules.absorbHeal
+      || (seat === "p1" ? rules.p1AbsorbHeal === true : rules.p2AbsorbHeal === true)
+      || slots?.[index] === true;
+    if (!enabled || !incoming?.guarded || defender.hp <= 0 || overtime) return;
     const cap = Math.floor(ONSHOT_CAP * defender.maxHp);
     const allowed = (amount: number) =>
       Math.min(hpBefore, Math.round(amount), Math.max(0, cap - takenBefore));
@@ -634,23 +676,27 @@ export const resolveTurn = (
     defender.hp += heal;
     lines.push(`${defender.name} absorbs ${heal} HP.`);
   };
-  absorb(snap2.creature, hit1, hpBefore2, takenBefore2);
-  absorb(snap1.creature, hit2, hpBefore1, takenBefore1);
+  absorb("p2", snap2.creature, hit1, hpBefore2, takenBefore2);
+  absorb("p1", snap1.creature, hit2, hpBefore1, takenBefore1);
 
   // Tick only old effects. Damage precedes healing regardless of array order;
   // arena pressure cannot be guarded or avoided by cycling through the bench.
   const finish = (
     side: SideState, act: Action, own: StrikeResolution | null,
     incoming: StrikeResolution | null, foe: Creature,
+    custom: CustomMoveMods | undefined, foeAct: Action,
   ): void => {
     const c = at(side.team, side.activeIndex);
+    const statusFamily = customStatusFamily(custom);
     side.guardStreak = act === "guard" ? side.guardStreak + 1 : 0;
     side.lastAction = act;
-    side.lastMoveId = (act === "strike" || act === "guard")
-      ? ((side === battle.p1 ? prep1.custom : prep2.custom)?.move_id ?? null)
+    side.lastMoveId = custom && (act === "strike" || act === "guard" || (act === "setup" && statusFamily))
+      ? custom.move_id
       : null;
     if (act === "setup") {
-      if (incoming) lines.push(`${foe.name} interrupts ${c.name}'s setup!`);
+      if (statusFamily) {
+        if (incoming) lines.push(`${foe.name} interrupts ${c.name}'s ${custom?.title ?? "status"}!`);
+      } else if (incoming) lines.push(`${foe.name} interrupts ${c.name}'s setup!`);
       else {
         side.boosts++;
         lines.push(`${c.name} sets up — boost stage ${side.boosts}!`);
@@ -670,13 +716,24 @@ export const resolveTurn = (
       c.statuses = c.statuses.filter(s => s.turnsLeft > 0);
       if (own?.statusLand && c.statusFamily === "mend" && !overtime) applyStatus(c, "mend", lines);
       if (incoming?.statusLand && foe.statusFamily !== "mend") applyStatus(c, foe.statusFamily, lines);
+      if (statusFamily && act === "setup" && !incoming && (custom?.hit ?? 0) > 0) {
+        const land = statusMoveLands(statusFamily, foe, foeAct);
+        if (!land) {
+          const ward = foeAct === "guard" && foe.guardType === "ward";
+          lines.push(`${foe.name}'s ${ward ? "ward" : "element"} resists ${statusFamily}.`);
+        } else if (statusFamily === "mend") {
+          if (!overtime) applyStatus(c, "mend", lines);
+        } else {
+          applyStatus(foe, statusFamily, lines);
+        }
+      }
     } else if (overtime) {
       hurt(c, overtime * c.maxHp, "overtime");
     }
   };
   if (overtime) lines.push("Overtime: rising arena damage, no healing.");
-  finish(battle.p1, act1, hit1, hit2, snap2.creature);
-  finish(battle.p2, act2, hit2, hit1, snap1.creature);
+  finish(battle.p1, act1, hit1, hit2, snap2.creature, prep1.custom, act2);
+  finish(battle.p2, act2, hit2, hit1, snap1.creature, prep2.custom, act1);
 
   const handleFaint = (side: SideState): boolean => {
     const c = at(side.team, side.activeIndex);
@@ -903,7 +960,9 @@ export const previewResponses = (
     const snap1 = snapshotSide(planMine, statuses);
     const snap2 = snapshotSide(planTheirs, statuses);
     const hit = act1 === "strike" ? resolveStrike(snap1, planTheirs, act2, snap2, statuses, rules, options.custom) : null;
-    const incoming = act2 === "strike" ? resolveStrike(snap2, planMine, act1, snap1, statuses, rules) : null;
+    const incoming = act2 === "strike"
+      ? resolveStrike(snap2, planMine, act1, snap1, statuses, rules, undefined, act1 === "guard" ? options.custom : undefined)
+      : null;
     const resolved = resolveTurn(
       battleFromPublic(sanitizeSide(mine), sanitizeSide(theirs), rules, turn),
       mineChoice,

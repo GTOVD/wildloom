@@ -12,7 +12,7 @@ import {
 } from "../src/index";
 
 const SEEDS = ["willow-reach", "jade", "orion"] as const;
-const MEADOW = ["Bloom", "Zephyr", "Volt", "Lux"] as const;
+const MEADOW = ["FL", "AE", "GA", "LU"] as const;
 const DAY_INDICES = [0, 1, 2, 3, 9, 10, 11, 12] as const;
 const NIGHT_INDEX = 6;
 
@@ -61,7 +61,7 @@ describe("time ecology weights", () => {
         for (let roll = 0; roll < 400; roll++) {
           picks.add(pickResident(MEADOW, weights, roll * 2654435761));
         }
-        expect(picks.has("Bloom")).toBe(true);
+        expect(picks.has("FL")).toBe(true);
       }
     }
   });
@@ -70,7 +70,7 @@ describe("time ecology weights", () => {
     const seed = "willow-reach";
     const day = residentWeights(seed, 8, 4, 0, MEADOW);
     const night = residentWeights(seed, 8, 4, NIGHT_INDEX, MEADOW);
-    const lux = MEADOW.indexOf("Lux");
+    const lux = MEADOW.indexOf("LU");
     expect(day[lux]).toBeGreaterThan(night[lux]!);
     const dusk = residentWeights(seed, 8, 4, 4, MEADOW);
     expect(day).not.toEqual(dusk);

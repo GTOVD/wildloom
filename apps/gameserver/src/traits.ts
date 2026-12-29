@@ -1,15 +1,23 @@
-// E06 isolated trait catalog. Two visible sidegrades per element family, each
+// E06 trait catalog. Two visible sidegrades per element family, each
 // with a drawback, a reachable counter and a shared budget. Live Expedition
-// combat never imports this module; callers must pass `{ traits: true }`.
+// combat stays untraited unless a trainer has unlocked a family-matching
+// sidegrade. Callers that opt in still pass `{ traits: true }`.
+// When both family sidegrades are owned, live combat uses the trainer's
+// chosen trait. An unset choice keeps the first catalog entry.
 // Effects are deterministic. Combinations stay rejected until a later ticket.
 import {
-  ACTIONS, ELEMENTS, STATUS_FAMILY, activeOf, aiChooseAction, createBattle,
-  maxHpFor, OVERTIME_TURN, refStat, resolveTurn, statusResistance,
-  type Action, type BattleState, type Creature, type Element, type StatusKind,
-  type TurnOutcome,
+  ACTIONS, ELEMENTS, PREVIEW_RESPONSES, STATUS_FAMILY, actionMove,
+  activeOf, aiChooseAction, createBattle, maxHpFor,
+  normalizeBattleRules, OVERTIME_TURN, previewResponses, refStat, resolveStrike,
+  resolveTurn, sanitizeSide, snapshotSide, statusResistance,
+  type Action, type ActionChoice, type BattleRules, type BattleState,
+  type Creature, type CustomMoveMods, type Element, type ResolveTurnOptions,
+  type SideState, type StatusKind, type StrikeForecast, type TurnOutcome,
 } from "./arcadeBattle.js";
 
 export const LIVE_TRAITS_DEFAULT = false;
+/** Unlocked family-matching sidegrades may apply in live Expedition combat. */
+export const LIVE_UNLOCKED_TRAITS = true;
 export const TRAIT_BUDGET = 8;
 export const TRAIT_FAMILIES = ELEMENTS;
 
@@ -23,7 +31,10 @@ export type TraitId =
   | "zephyr.gale" | "zephyr.slipstream"
   | "umbra.veil" | "umbra.eclipse"
   | "lux.beacon" | "lux.afterimage"
-  | "ferro.temper" | "ferro.plate";
+  | "ferro.temper" | "ferro.plate"
+  | "sonic.echo" | "sonic.dampen"
+  | "corrosive.etch" | "corrosive.ward"
+  | "plasmic.arc" | "plasmic.screen";
 
 export interface TraitEffect {
   strikePower?: number;
@@ -101,7 +112,7 @@ const sidegrade = (
 
 export const TRAITS: TraitSpec[] = [
   sidegrade(
-    "ember.kindling", "Ember", "Kindling",
+    "ember.kindling", "TH", "Kindling",
     "A Strike still applies poison when Guard reduces the hit to zero.",
     "Open Strike power falls to 90%.",
     "switch",
@@ -109,7 +120,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, strikePower: 0.9 },
   ),
   sidegrade(
-    "ember.flare", "Ember", "Flare",
+    "ember.flare", "TH", "Flare",
     "A Strike used on the turn after a successful Setup deals 110% power.",
     "Guard power falls to 90%.",
     "strike",
@@ -117,7 +128,7 @@ export const TRAITS: TraitSpec[] = [
     { strikeAfterSetup: 1.1, guardPower: 0.9 },
   ),
   sidegrade(
-    "tide.undertow", "Tide", "Undertow",
+    "tide.undertow", "AQ", "Undertow",
     "Sap applied by this creature lasts one extra active turn.",
     "Open Strike power falls to 90%.",
     "switch",
@@ -125,7 +136,7 @@ export const TRAITS: TraitSpec[] = [
     { extraStatusTurns: 1, strikePower: 0.9 },
   ),
   sidegrade(
-    "tide.breakwater", "Tide", "Breakwater",
+    "tide.breakwater", "AQ", "Breakwater",
     "Guard power rises to 112%.",
     "Open Strike power falls to 90%.",
     "setup",
@@ -133,7 +144,7 @@ export const TRAITS: TraitSpec[] = [
     { guardPower: 1.12, strikePower: 0.9 },
   ),
   sidegrade(
-    "bloom.rootbind", "Bloom", "Rootbind",
+    "bloom.rootbind", "FL", "Rootbind",
     "A Strike still applies sap when Guard reduces the hit to zero.",
     "Guard power falls to 90%.",
     "switch",
@@ -141,7 +152,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, guardPower: 0.9 },
   ),
   sidegrade(
-    "bloom.canopy", "Bloom", "Canopy",
+    "bloom.canopy", "FL", "Canopy",
     "A successful Setup mends 3% of max HP.",
     "Open Strike power falls to 92%.",
     "strike",
@@ -149,7 +160,7 @@ export const TRAITS: TraitSpec[] = [
     { healOnSetup: 0.03, strikePower: 0.92 },
   ),
   sidegrade(
-    "volt.arc", "Volt", "Arc",
+    "volt.arc", "GA", "Arc",
     "A Strike still applies daze when Guard reduces the hit to zero.",
     "Open Strike power falls to 90%.",
     "switch",
@@ -157,7 +168,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, strikePower: 0.9 },
   ),
   sidegrade(
-    "volt.capacitor", "Volt", "Capacitor",
+    "volt.capacitor", "GA", "Capacitor",
     "A successful Setup grants two boost stages instead of one.",
     "Guard power falls to 88%.",
     "strike",
@@ -165,7 +176,7 @@ export const TRAITS: TraitSpec[] = [
     { setupStages: 2, guardPower: 0.88 },
   ),
   sidegrade(
-    "frost.rime", "Frost", "Rime",
+    "frost.rime", "CY", "Rime",
     "Mend applied by this creature lasts one extra active turn.",
     "Open Strike power falls to 90%.",
     "guard",
@@ -173,7 +184,7 @@ export const TRAITS: TraitSpec[] = [
     { extraStatusTurns: 1, strikePower: 0.9 },
   ),
   sidegrade(
-    "frost.hoarfrost", "Frost", "Hoarfrost",
+    "frost.hoarfrost", "CY", "Hoarfrost",
     "Guard power rises to 112%.",
     "A successful Setup grants zero boost stages.",
     "setup",
@@ -181,7 +192,7 @@ export const TRAITS: TraitSpec[] = [
     { guardPower: 1.12, setupStages: 0 },
   ),
   sidegrade(
-    "stone.bulwark", "Stone", "Bulwark",
+    "stone.bulwark", "MI", "Bulwark",
     "Guard power rises to 115%.",
     "Open Strike power falls to 88%.",
     "setup",
@@ -189,7 +200,7 @@ export const TRAITS: TraitSpec[] = [
     { guardPower: 1.15, strikePower: 0.88 },
   ),
   sidegrade(
-    "stone.masonry", "Stone", "Masonry",
+    "stone.masonry", "MI", "Masonry",
     "Guard mends 3% of max HP.",
     "Open Strike power falls to 92%.",
     "setup",
@@ -197,7 +208,7 @@ export const TRAITS: TraitSpec[] = [
     { healOnGuard: 0.03, strikePower: 0.92 },
   ),
   sidegrade(
-    "zephyr.gale", "Zephyr", "Gale",
+    "zephyr.gale", "AE", "Gale",
     "A Strike still applies daze when Guard reduces the hit to zero.",
     "Guard power falls to 90%.",
     "switch",
@@ -205,7 +216,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, guardPower: 0.9 },
   ),
   sidegrade(
-    "zephyr.slipstream", "Zephyr", "Slipstream",
+    "zephyr.slipstream", "AE", "Slipstream",
     "A voluntary Switch keeps the outgoing boost stages.",
     "Open Strike power falls to 90%.",
     "strike",
@@ -213,7 +224,7 @@ export const TRAITS: TraitSpec[] = [
     { keepBoostsOnSwitch: true, strikePower: 0.9 },
   ),
   sidegrade(
-    "umbra.veil", "Umbra", "Veil",
+    "umbra.veil", "VO", "Veil",
     "A Strike still applies seal when Guard reduces the hit to zero.",
     "Open Strike power falls to 90%.",
     "guard",
@@ -221,7 +232,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, strikePower: 0.9 },
   ),
   sidegrade(
-    "umbra.eclipse", "Umbra", "Eclipse",
+    "umbra.eclipse", "VO", "Eclipse",
     "Guard power rises to 110%.",
     "Open Strike power falls to 92%.",
     "setup",
@@ -229,7 +240,7 @@ export const TRAITS: TraitSpec[] = [
     { guardPower: 1.1, strikePower: 0.92 },
   ),
   sidegrade(
-    "lux.beacon", "Lux", "Beacon",
+    "lux.beacon", "LU", "Beacon",
     "A Strike still applies seal when Guard reduces the hit to zero.",
     "Guard power falls to 90%.",
     "guard",
@@ -237,7 +248,7 @@ export const TRAITS: TraitSpec[] = [
     { statusThroughGuard: true, guardPower: 0.9 },
   ),
   sidegrade(
-    "lux.afterimage", "Lux", "Afterimage",
+    "lux.afterimage", "LU", "Afterimage",
     "Guard power rises to 112% on the turn after this creature was struck.",
     "Open Strike power falls to 92%.",
     "setup",
@@ -245,7 +256,7 @@ export const TRAITS: TraitSpec[] = [
     { guardAfterStruck: 1.12, strikePower: 0.92 },
   ),
   sidegrade(
-    "ferro.temper", "Ferro", "Temper",
+    "ferro.temper", "MI", "Temper",
     "Poison applied by this creature lasts one extra active turn.",
     "Guard power falls to 90%.",
     "switch",
@@ -253,12 +264,60 @@ export const TRAITS: TraitSpec[] = [
     { extraStatusTurns: 1, guardPower: 0.9 },
   ),
   sidegrade(
-    "ferro.plate", "Ferro", "Plate",
+    "ferro.plate", "MI", "Plate",
     "Guard power rises to 112%.",
     "Open Strike power falls to 90%.",
     "setup",
     "Setup on the Guard turn. Guard does not interrupt Setup.",
     { guardPower: 1.12, strikePower: 0.9 },
+  ),
+  sidegrade(
+    "sonic.echo", "SO", "Echo",
+    "A Strike still applies daze when Guard reduces the hit to zero.",
+    "Open Strike power falls to 90%.",
+    "switch",
+    "On the dazed turn, Switch before snapshots. The incoming creature is not dazed.",
+    { statusThroughGuard: true, strikePower: 0.9 },
+  ),
+  sidegrade(
+    "sonic.dampen", "SO", "Dampen",
+    "Guard power rises to 112%.",
+    "Open Strike power falls to 90%.",
+    "setup",
+    "Setup on the Guard turn. Guard does not interrupt Setup.",
+    { guardPower: 1.12, strikePower: 0.9 },
+  ),
+  sidegrade(
+    "corrosive.etch", "CR", "Etch",
+    "Poison applied by this creature lasts one extra active turn.",
+    "Guard power falls to 90%.",
+    "switch",
+    "After poison lands, Switch. Benched poison pauses and does not tick.",
+    { extraStatusTurns: 1, guardPower: 0.9 },
+  ),
+  sidegrade(
+    "corrosive.ward", "CR", "Ward",
+    "Guard power rises to 112%.",
+    "Open Strike power falls to 90%.",
+    "setup",
+    "Setup on the Guard turn. Guard does not interrupt Setup.",
+    { guardPower: 1.12, strikePower: 0.9 },
+  ),
+  sidegrade(
+    "plasmic.arc", "PL", "Arc",
+    "A Strike still applies poison when Guard reduces the hit to zero.",
+    "Open Strike power falls to 90%.",
+    "switch",
+    "After poison lands, Switch. Benched poison pauses and does not tick.",
+    { statusThroughGuard: true, strikePower: 0.9 },
+  ),
+  sidegrade(
+    "plasmic.screen", "PL", "Screen",
+    "Guard power rises to 110%.",
+    "Open Strike power falls to 92%.",
+    "setup",
+    "Setup on the Guard turn. Guard does not interrupt Setup.",
+    { guardPower: 1.1, strikePower: 0.92 },
   ),
 ];
 
@@ -294,7 +353,7 @@ export const traitById = (id: TraitId): TraitSpec => {
 export const lintTraits = (entries: readonly TraitSpec[] = TRAITS): void => {
   for (const family of TRAIT_FAMILIES) {
     const found = entries.filter((entry) => entry.family === family);
-    if (found.length !== 2) fail(`family ${family} lacks two sidegrades`);
+    if (found.length < 2) fail(`family ${family} lacks two sidegrades`);
   }
 
   const seen = new Set<string>();
@@ -522,11 +581,12 @@ const applyAfterTurn = (
 
 export const resolveTraitTurn = (
   battle: BattleState,
-  a1: Action,
-  a2: Action,
+  a1: ActionChoice,
+  a2: ActionChoice,
   options: TraitBattleOptions = {},
+  turnOptions?: ResolveTurnOptions,
 ): TurnOutcome => {
-  if (options.traits !== true) return resolveTurn(battle, a1, a2);
+  if (options.traits !== true) return resolveTurn(battle, a1, a2, turnOptions);
 
   const t1 = parseAssigned(options.p1, "p1");
   const t2 = parseAssigned(options.p2, "p2");
@@ -541,15 +601,17 @@ export const resolveTraitTurn = (
   const boosts2 = battle.p2.boosts;
   const active1 = battle.p1.activeIndex;
   const active2 = battle.p2.activeIndex;
+  const move1 = actionMove(a1);
+  const move2 = actionMove(a2);
 
-  scaleOffense(start1, strikeMult(t1, battle.p1, a1));
-  scaleOffense(start2, strikeMult(t2, battle.p2, a2));
-  scaleDefense(start1, guardMult(t1, battle.p2, a1));
-  scaleDefense(start2, guardMult(t2, battle.p1, a2));
+  scaleOffense(start1, strikeMult(t1, battle.p1, move1));
+  scaleOffense(start2, strikeMult(t2, battle.p2, move2));
+  scaleDefense(start1, guardMult(t1, battle.p2, move1));
+  scaleDefense(start2, guardMult(t2, battle.p1, move2));
 
   let outcome: TurnOutcome;
   try {
-    outcome = resolveTurn(battle, a1, a2);
+    outcome = resolveTurn(battle, a1, a2, turnOptions);
   } finally {
     restoreStats(start1, saved1);
     restoreStats(start2, saved2);
@@ -557,8 +619,8 @@ export const resolveTraitTurn = (
 
   const lines = outcome.lines;
   const statuses = battle.rules?.statuses !== false;
-  const act1 = battle.p1.lastAction ?? a1;
-  const act2 = battle.p2.lastAction ?? a2;
+  const act1 = battle.p1.lastAction ?? move1;
+  const act2 = battle.p2.lastAction ?? move2;
 
   maybeApplyThroughGuard(t1, start1, start2, act1, act2, statuses, lines);
   maybeApplyThroughGuard(t2, start2, start1, act2, act1, statuses, lines);
@@ -601,9 +663,161 @@ const simUnit = (name: string, element: Element): Creature => {
 };
 
 const SIM_FOE: Record<Element, Element> = {
-  Ember: "Tide", Ferro: "Tide", Volt: "Tide", Zephyr: "Tide",
-  Tide: "Volt", Bloom: "Volt", Umbra: "Tide", Lux: "Tide",
-  Frost: "Ember", Stone: "Ember",
+  TH: "AQ", PL: "AQ", CR: "AQ", GA: "MI", AE: "MI", SO: "MI",
+  AQ: "GA", FL: "GA", VO: "LU", LU: "VO",
+  CY: "TH", MI: "TH",
+};
+
+export const assignedLiveTrait = (
+  element: Element,
+  unlocked: readonly string[] | undefined,
+  chosen?: string | null,
+): TraitId | null => {
+  if (!LIVE_UNLOCKED_TRAITS || !unlocked?.length) return null;
+  if (typeof chosen === "string" && chosen) {
+    const spec = TRAIT_BY_ID.get(chosen as TraitId);
+    if (spec && spec.family === element && unlocked.includes(spec.id)) return spec.id;
+  }
+  return TRAITS.find((trait) => trait.family === element && unlocked.includes(trait.id))?.id ?? null;
+};
+
+export const assignedArenaTrait = (
+  element: Element,
+  trait: TraitId | null | undefined,
+): TraitId | null => {
+  if (!LIVE_UNLOCKED_TRAITS || !trait) return null;
+  const spec = TRAIT_BY_ID.get(trait);
+  if (!spec || spec.family !== element) return null;
+  return spec.id;
+};
+
+export const teamLiveTraits = (
+  team: readonly { element: Element }[],
+  unlocked: readonly string[] | undefined,
+  chosen?: readonly (string | null | undefined)[],
+): (TraitId | null)[] => team.map((unit, index) => assignedLiveTrait(unit.element, unlocked, chosen?.[index]));
+
+export const resolveAssignedTurn = (
+  battle: BattleState,
+  a1: ActionChoice,
+  a2: ActionChoice,
+  p1: TraitId | null,
+  p2: TraitId | null,
+  turnOptions?: ResolveTurnOptions,
+): TurnOutcome => {
+  if (!p1 && !p2) return resolveTurn(battle, a1, a2, turnOptions);
+  return resolveTraitTurn(battle, a1, a2, { traits: true, p1, p2 }, turnOptions);
+};
+
+const livingReplacement = (side: SideState): boolean => {
+  for (let i = 1; i < side.team.length; i++) {
+    if (side.team[(side.activeIndex + i) % side.team.length]!.hp > 0) return true;
+  }
+  return false;
+};
+
+const rotatePreview = (side: SideState): void => {
+  for (let i = 1; i < side.team.length; i++) {
+    const idx = (side.activeIndex + i) % side.team.length;
+    if (side.team[idx]!.hp > 0) {
+      side.activeIndex = idx;
+      side.boosts = 0;
+      side.guardStreak = 0;
+      side.lastAction = null;
+      side.lastMoveId = null;
+      return;
+    }
+  }
+};
+
+const preparePreview = (side: SideState, act: Action, statuses: boolean): Action => {
+  const creature = side.team[side.activeIndex]!;
+  if (act === "switch" && !livingReplacement(side)) act = "guard";
+  if (statuses && hasStatus(creature, "seal") && act === side.lastAction) {
+    act = act === "guard" ? "setup" : "guard";
+  }
+  if (act === "switch") rotatePreview(side);
+  return act;
+};
+
+const publicBattle = (
+  mine: SideState,
+  theirs: SideState,
+  rules: Partial<BattleRules>,
+  turn: number,
+): BattleState => {
+  const battle = createBattle(0, mine.name, mine.team, theirs.name, theirs.team, rules);
+  battle.turn = turn;
+  battle.p1 = mine;
+  battle.p2 = theirs;
+  return battle;
+};
+
+export const previewTraitResponses = (
+  mine: SideState,
+  theirs: SideState,
+  myAction: Action,
+  options: {
+    statuses?: boolean;
+    turn?: number;
+    custom?: CustomMoveMods;
+    sealFallback?: CustomMoveMods;
+  } & Partial<BattleRules> = {},
+  mineTrait: TraitId | null = null,
+  theirsTrait: TraitId | null = null,
+): StrikeForecast[] => {
+  if (!mineTrait && !theirsTrait) {
+    return previewResponses(mine, theirs, myAction, options);
+  }
+  const rules = normalizeBattleRules(options);
+  const statuses = rules.statuses;
+  const turn = options.turn ?? 0;
+  const mineChoice: ActionChoice = options.custom || options.sealFallback
+    ? { move: myAction, custom: options.custom, sealFallback: options.sealFallback }
+    : myAction;
+  const tMine = mineTrait ? traitById(mineTrait) : null;
+  const tTheirs = theirsTrait ? traitById(theirsTrait) : null;
+  return PREVIEW_RESPONSES.map((response) => {
+    const planMine = sanitizeSide(mine);
+    const planTheirs = sanitizeSide(theirs);
+    const guardStreak = planTheirs.guardStreak;
+    const startMine = planMine.team[planMine.activeIndex]!;
+    const startTheirs = planTheirs.team[planTheirs.activeIndex]!;
+    requireFamily(tMine, startMine, "p1");
+    requireFamily(tTheirs, startTheirs, "p2");
+    scaleOffense(startMine, strikeMult(tMine, planMine, myAction));
+    scaleOffense(startTheirs, strikeMult(tTheirs, planTheirs, response));
+    scaleDefense(startMine, guardMult(tMine, planTheirs, myAction));
+    scaleDefense(startTheirs, guardMult(tTheirs, planMine, response));
+    const act1 = preparePreview(planMine, myAction, statuses);
+    const act2 = preparePreview(planTheirs, response, statuses);
+    const snap1 = snapshotSide(planMine, statuses);
+    const snap2 = snapshotSide(planTheirs, statuses);
+    const hit = act1 === "strike"
+      ? resolveStrike(snap1, planTheirs, act2, snap2, statuses, rules, options.custom)
+      : null;
+    const incoming = act2 === "strike"
+      ? resolveStrike(snap2, planMine, act1, snap1, statuses, rules, undefined, act1 === "guard" ? options.custom : undefined)
+      : null;
+    const resolved = resolveTraitTurn(
+      publicBattle(sanitizeSide(mine), sanitizeSide(theirs), rules, turn),
+      mineChoice,
+      response,
+      { traits: true, p1: mineTrait, p2: theirsTrait },
+    );
+    return {
+      response,
+      myHp: resolved.p1Hp,
+      myMaxHp: resolved.p1MaxHp,
+      theirHp: resolved.p2Hp,
+      theirMaxHp: resolved.p2MaxHp,
+      damage: hit ? Math.round(hit.damage) : 0,
+      counter: hit ? Math.round(hit.counter) : 0,
+      incoming: incoming ? Math.round(incoming.damage) : 0,
+      guarded: act2 === "guard",
+      guardStreak,
+    };
+  });
 };
 
 // Mirrored single-trait self-play. One side holds the named trait; the other

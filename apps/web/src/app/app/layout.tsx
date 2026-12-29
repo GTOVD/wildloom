@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { auth, signOut } from "@/lib/auth";
 
+import { DeleteAccount } from "./DeleteAccount";
+
 export default async function AppLayout({
   children,
 }: {
@@ -30,6 +32,7 @@ export default async function AppLayout({
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span className="text-wild-parch/70">{name}</span>
+          <DeleteAccount />
           <form
             action={async () => {
               "use server";

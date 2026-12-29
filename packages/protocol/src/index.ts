@@ -1,12 +1,16 @@
 // @wildloom/protocol — Colyseus message names + lightweight DTOs shared
 // between web client and gameserver. Full schemas land alongside the rooms.
 
+export * from "./expeditionAffinity";
 export * from "./expedition";
 export * from "./expeditionMoves";
 export * from "./expeditionMovePricing";
 export * from "./expeditionLoadout";
 export * from "./expeditionTraining";
 export * from "./expeditionArena";
+export * from "./expeditionFairness";
+export * from "./expeditionQueue";
+export * from "./expeditionUnlocks";
 
 export const ROOM_NAMES = {
   WORLD: "world",

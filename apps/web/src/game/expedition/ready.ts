@@ -21,5 +21,10 @@ export function decodeReady(value: unknown): Ready | undefined {
   if (!value.options.length && !journal.roster.length) return;
   const ready: Ready = { t: "ready", id: value.id, seed: value.seed, host: value.host, journal, options: value.options as Companion[] };
   if (typeof value.timeIndex === "number" && Number.isFinite(value.timeIndex)) ready.timeIndex = Math.trunc(value.timeIndex);
+  if (value.commitReveal === true) ready.commitReveal = true;
+  if (value.moderation === true) ready.moderation = true;
+  if (value.moderator === true) ready.moderator = true;
+  if (typeof value.ranked === "boolean") ready.ranked = value.ranked;
+  if (typeof value.rankedRequested === "boolean") ready.rankedRequested = value.rankedRequested;
   return ready;
 }

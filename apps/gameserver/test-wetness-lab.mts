@@ -14,7 +14,7 @@ import {
   simulateWetnessLab, type WetnessLabOptions,
 } from "./src/wetnessLab.js";
 
-function creature(name: string, element: Element = "Ember", level = 5): Creature {
+function creature(name: string, element: Element = "TH", level = 5): Creature {
   const ref = refStat(level);
   return {
     ...buildTeam(17, "identity", level, [name], 1)[0]!,
@@ -50,10 +50,10 @@ const openDamage = (
 test("lab flag defaults off and omitted options match live resolveTurn", () => {
   assert.equal(LIVE_WETNESS_LAB_DEFAULT, false);
   assert.equal(DAZE_MULT, 0.78);
-  const live = createBattle(11, "A", [creature("One", "Volt")], "B", [creature("Two", "Tide")]);
-  const omitted = createWetnessLab(11, "A", [creature("One", "Volt")], "B", [creature("Two", "Tide")]);
+  const live = createBattle(11, "A", [creature("One", "GA")], "B", [creature("Two", "AQ")]);
+  const omitted = createWetnessLab(11, "A", [creature("One", "GA")], "B", [creature("Two", "AQ")]);
   const explicitOff = createWetnessLab(
-    11, "A", [creature("One", "Volt")], "B", [creature("Two", "Tide")],
+    11, "A", [creature("One", "GA")], "B", [creature("Two", "AQ")],
     { wetnessLab: false, humidity: 1, p1Wetness: 1, p2Wetness: 1 },
   );
   resolveTurn(live, "strike", "setup");
@@ -71,49 +71,49 @@ test("lab flag defaults off and omitted options match live resolveTurn", () => {
     assert.equal(source.includes("wetnessLab"), false);
     assert.equal(source.includes("resolveWetnessLabTurn"), false);
   }
-  assert.match(expedition, /resolveTurn\(state, a, b/);
+  assert.match(expedition, /resolveV2Turn\(state, a, b/);
 });
 
 test("dry is rejected unless the lab flag is on", () => {
-  const lab = createWetnessLab(11, "A", [creature("One", "Tide")], "B", [creature("Two", "Volt")]);
+  const lab = createWetnessLab(11, "A", [creature("One", "AQ")], "B", [creature("Two", "GA")]);
   assert.throws(() => resolveWetnessLabTurn(lab, "dry", "strike"), /dry is a lab action/);
 });
 
 test("ion-rich wetness raises Volt transfer and dry water does not", () => {
   assert.equal(ION_TRANSFER, 0.20);
-  assert.equal(electricalTransfer("Volt", 0, true), 1);
-  assert.equal(electricalTransfer("Volt", 1, true), 1.20);
-  assert.equal(electricalTransfer("Volt", 1, false), 1);
-  assert.equal(electricalTransfer("Tide", 1, true), 1);
-  assert.equal(ELECTRICAL_ELEMENT, "Volt");
+  assert.equal(electricalTransfer("GA", 0, true), 1);
+  assert.equal(electricalTransfer("GA", 1, true), 1.20);
+  assert.equal(electricalTransfer("GA", 1, false), 1);
+  assert.equal(electricalTransfer("AQ", 1, true), 1);
+  assert.equal(ELECTRICAL_ELEMENT, "GA");
 
-  const dry = openDamage("Volt", "Tide", {
+  const dry = openDamage("GA", "AQ", {
     wetnessLab: true, humidity: 0, ionRich: true, p1Wetness: 0, p2Wetness: 0,
   });
-  const wet = openDamage("Volt", "Tide", {
+  const wet = openDamage("GA", "AQ", {
     wetnessLab: true, humidity: 1, ionRich: true, p1Wetness: 1, p2Wetness: 1,
   });
   assert.ok(wet > dry, `wet Volt damage ${wet} should exceed dry ${dry}`);
 
-  const live = createBattle(11, "A", [creature("One", "Volt")], "B", [creature("Two", "Tide")]);
+  const live = createBattle(11, "A", [creature("One", "GA")], "B", [creature("Two", "AQ")]);
   const before = activeOf(live, "p2").hp;
   resolveTurn(live, "strike", "setup");
   assert.equal(dry, before - activeOf(live, "p2").hp);
 });
 
 test("pure water and non-Volt Strikes are exceptions", () => {
-  const pureDry = openDamage("Volt", "Tide", {
+  const pureDry = openDamage("GA", "AQ", {
     wetnessLab: true, humidity: 0, ionRich: false, p1Wetness: 0, p2Wetness: 0,
   });
-  const pureWet = openDamage("Volt", "Tide", {
+  const pureWet = openDamage("GA", "AQ", {
     wetnessLab: true, humidity: 1, ionRich: false, p1Wetness: 1, p2Wetness: 1,
   });
   assert.equal(pureWet, pureDry);
 
-  const tideDry = openDamage("Tide", "Ember", {
+  const tideDry = openDamage("AQ", "TH", {
     wetnessLab: true, humidity: 0, ionRich: true, p1Wetness: 0, p2Wetness: 0,
   });
-  const tideWet = openDamage("Tide", "Ember", {
+  const tideWet = openDamage("AQ", "TH", {
     wetnessLab: true, humidity: 1, ionRich: true, p1Wetness: 1, p2Wetness: 1,
   });
   assert.equal(tideWet, tideDry);
@@ -121,7 +121,7 @@ test("pure water and non-Volt Strikes are exceptions", () => {
 
 test("drying costs an action and lowers the next Volt Strike", () => {
   assert.equal(DRY_TARGET, 0);
-  const stayed = labDuel("Volt", "Tide", {
+  const stayed = labDuel("GA", "AQ", {
     wetnessLab: true, humidity: 0, ionRich: true, p1Wetness: 0, p2Wetness: 1,
   });
   const dried = cloneBattle(stayed);
@@ -143,7 +143,7 @@ test("drying costs an action and lowers the next Volt Strike", () => {
 });
 
 test("same-turn Dry does not erase the incoming Strike and Guard still braces", () => {
-  const wet = labDuel("Volt", "Tide", {
+  const wet = labDuel("GA", "AQ", {
     wetnessLab: true, humidity: 1, ionRich: true, p1Wetness: 1, p2Wetness: 1,
   });
   const drying = cloneBattle(wet);
@@ -165,10 +165,10 @@ test("seat mirror keeps the wet Volt damage gap on both sides", () => {
   const optionsDry: WetnessLabOptions = {
     wetnessLab: true, humidity: 0, ionRich: true, p1Wetness: 0, p2Wetness: 0,
   };
-  const p1Wet = openDamage("Volt", "Tide", optionsWet, "p1");
-  const p1Dry = openDamage("Volt", "Tide", optionsDry, "p1");
-  const p2Wet = openDamage("Volt", "Tide", optionsWet, "p2");
-  const p2Dry = openDamage("Volt", "Tide", optionsDry, "p2");
+  const p1Wet = openDamage("GA", "AQ", optionsWet, "p1");
+  const p1Dry = openDamage("GA", "AQ", optionsDry, "p1");
+  const p2Wet = openDamage("GA", "AQ", optionsWet, "p2");
+  const p2Dry = openDamage("GA", "AQ", optionsDry, "p2");
   assert.equal(p1Wet, p2Wet);
   assert.equal(p1Dry, p2Dry);
   assert.equal(p1Wet - p1Dry, p2Wet - p2Dry);
@@ -196,7 +196,7 @@ test("mirrored always-strike sim quantifies that Volt benefits from ion-rich wet
 });
 
 test("lab resolution is deterministic and live AI never chooses Dry", () => {
-  const first = labDuel("Volt", "Tide", {
+  const first = labDuel("GA", "AQ", {
     wetnessLab: true, humidity: 1, ionRich: true, p1Wetness: 1, p2Wetness: 1,
   });
   const second = cloneBattle(first);

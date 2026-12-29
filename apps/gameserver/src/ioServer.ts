@@ -103,7 +103,7 @@ const MAX_LEVEL = 100;
 const TURN_BASE_MS = 15000; // base PvP turn window
 const BANK_CAP = 30; // max seconds banked per player
 const TEAM_SIZE = 3; // creatures per team
-const PLAYER_NAME_POOL = ["Pyre", "Rill", "Bram", "Fen", "Gale", "Mote", "Thorn", "Ash", "Ember", "Tide"];
+const PLAYER_NAME_POOL = ["Pyre", "Rill", "Bram", "Fen", "Gale", "Mote", "Thorn", "Ash", "TH", "AQ"];
 const WILD_NAME_POOL = ["Rust Mite", "Bog Wisp", "Thorn Hound", "Ash Beetle", "Mire Lurker", "Gloom Moth", "Stone Craw"];
 
 // Deterministic, non-repeating name picks for a team (§7: same seed -> same team).

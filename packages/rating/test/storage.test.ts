@@ -7,8 +7,11 @@ import {
   eloUpdate,
   emptyLedger,
   emptyRatedPlayer,
+  loadLedger,
+  ratingKey,
   settleLedger,
   settleMatch,
+  snapshotLedger,
   type EstablishedPlayer,
   type MatchResult,
 } from "../src/index";
@@ -105,6 +108,77 @@ describe("F08 unique match result id", () => {
     });
   });
 
+  it("settles a published calibration-bot rating without storing the bot as a player", async () => {
+    const store = createMemoryRatingStore();
+    const receipt = await store.settlePublishedOpponent(
+      result({ id: "bot-1", opponentId: "cal-1800", outcome: "loss" }),
+      1800,
+    );
+    expect(receipt.applied).toBe(true);
+    expect(await store.getRating("alice", GAME, FORMAT)).toEqual({
+      phase: "placement",
+      games: [{ opponentRating: 1800, outcome: "loss" }],
+    });
+    expect(receipt.opponentBefore).toEqual({ phase: "established", rating: 1800 });
+    expect(receipt.opponentAfter).toEqual({ phase: "established", rating: 1800 });
+    expect(await store.getRating("cal-1800", GAME, FORMAT)).toEqual(emptyRatedPlayer());
+  });
+
+  it("drops leftover calibration-bot player rows on load and inspect", async () => {
+    const leftover = {
+      ratings: [
+        {
+          playerId: "alice",
+          game: GAME,
+          format: FORMAT,
+          player: { phase: "placement" as const, games: [{ opponentRating: 1800, outcome: "loss" as const }] },
+        },
+        {
+          playerId: "cal-1800",
+          game: GAME,
+          format: FORMAT,
+          player: { phase: "established" as const, rating: 1420 },
+        },
+      ],
+      settled: [],
+    };
+
+    const loaded = loadLedger(leftover);
+    expect(loaded.ratings.has(ratingKey("cal-1800", GAME, FORMAT))).toBe(false);
+    expect(loaded.ratings.has(ratingKey("alice", GAME, FORMAT))).toBe(true);
+    expect(snapshotLedger(loaded).ratings.some((row) => row.playerId === "cal-1800")).toBe(false);
+
+    const seeded = emptyLedger();
+    seeded.ratings.set(
+      ratingKey("alice", GAME, FORMAT),
+      { phase: "placement", games: [{ opponentRating: 1800, outcome: "loss" }] },
+    );
+    seeded.ratings.set(ratingKey("cal-1800", GAME, FORMAT), { phase: "established", rating: 1420 });
+    const store = createMemoryRatingStore(seeded);
+    expect(await store.getRating("cal-1800", GAME, FORMAT)).toEqual(emptyRatedPlayer());
+    expect(await store.getRating("alice", GAME, FORMAT)).toEqual({
+      phase: "placement",
+      games: [{ opponentRating: 1800, outcome: "loss" }],
+    });
+    expect(seeded.ratings.has(ratingKey("cal-1800", GAME, FORMAT))).toBe(false);
+
+    const receipt = await store.settlePublishedOpponent(
+      result({ id: "bot-after-leftover", opponentId: "cal-1800", outcome: "win" }),
+      1800,
+    );
+    expect(receipt.applied).toBe(true);
+    expect(receipt.opponentBefore).toEqual({ phase: "established", rating: 1800 });
+    expect(receipt.opponentAfter).toEqual({ phase: "established", rating: 1800 });
+    expect(await store.getRating("alice", GAME, FORMAT)).toEqual({
+      phase: "placement",
+      games: [
+        { opponentRating: 1800, outcome: "loss" },
+        { opponentRating: 1800, outcome: "win" },
+      ],
+    });
+    expect(await store.getRating("cal-1800", GAME, FORMAT)).toEqual(emptyRatedPlayer());
+  });
+
   it("rejects guest keys as player ids or match ids", async () => {
     const store = createMemoryRatingStore();
     const guest = "a".repeat(64);
@@ -166,5 +240,101 @@ describe("F08 ledger settlement math", () => {
     if (before.phase === "established" && after.phase === "established") {
       expect(after.rating).toBeGreaterThan(before.rating + 10);
     }
+  });
+});
+
+describe("F08 placement formula through the store", () => {
+  const SCALE = 400;
+
+  function publishedPlacement(
+    games: Array<{ opponentRating: number; outcome: "win" | "draw" | "loss" }>,
+  ): number {
+    const n = games.length;
+    let opponentSum = 0;
+    let score = 0;
+    for (const game of games) {
+      opponentSum += game.opponentRating;
+      score += game.outcome === "win" ? 1 : game.outcome === "draw" ? 0.5 : 0;
+    }
+    return opponentSum / n + SCALE * ((2 * score - n) / n);
+  }
+
+  async function establish(
+    store: ReturnType<typeof createMemoryRatingStore>,
+    playerId: string,
+    dummyId: string,
+  ): Promise<EstablishedPlayer> {
+    for (let i = 0; i < 10; i++) {
+      await store.settle(result({
+        id: `seed-${playerId}-${i}`,
+        playerId,
+        opponentId: dummyId,
+        outcome: "draw",
+      }));
+    }
+    const player = await store.getRating(playerId, GAME, FORMAT);
+    expect(player.phase).toBe("established");
+    return player as EstablishedPlayer;
+  }
+
+  it("publishes the stored opponent mean after ten draws", async () => {
+    const store = createMemoryRatingStore();
+    const helper = await establish(store, "helper", "dummy");
+    expect(helper.rating).toBe(1500);
+
+    const recorded = [];
+    for (let i = 0; i < 10; i++) {
+      const receipt = await store.settle(result({
+        id: `place-draw-${i}`,
+        playerId: "placer",
+        opponentId: "helper",
+        outcome: "draw",
+      }));
+      recorded.push({ opponentRating: helper.rating, outcome: "draw" as const });
+      if (i < 9) expect(receipt.playerAfter.phase).toBe("placement");
+    }
+
+    const placer = await store.getRating("placer", GAME, FORMAT);
+    expect(placer.phase).toBe("established");
+    if (placer.phase === "established") {
+      expect(placer.rating).toBeCloseTo(publishedPlacement(recorded), 12);
+      expect(placer.rating).toBeCloseTo(1500, 12);
+    }
+    expect(await store.getRating("helper", GAME, FORMAT)).toEqual(helper);
+  });
+
+  it("adds 400 after a 10-0 sweep against a stored established rating", async () => {
+    const store = createMemoryRatingStore();
+    await establish(store, "helper", "dummy-a");
+    await establish(store, "mover", "dummy-b");
+    await store.settle(result({
+      id: "elo-helper-mover",
+      playerId: "helper",
+      opponentId: "mover",
+      outcome: "win",
+    }));
+    const helper = await store.getRating("helper", GAME, FORMAT);
+    expect(helper.phase).toBe("established");
+    if (helper.phase !== "established") throw new Error("helper should be established");
+    expect(helper.rating).toBeCloseTo(eloUpdate(1500, 1500, "win"), 12);
+
+    const recorded = [];
+    for (let i = 0; i < 10; i++) {
+      await store.settle(result({
+        id: `place-sweep-${i}`,
+        playerId: "placer",
+        opponentId: "helper",
+        outcome: "win",
+      }));
+      recorded.push({ opponentRating: helper.rating, outcome: "win" as const });
+    }
+
+    const placer = await store.getRating("placer", GAME, FORMAT);
+    expect(placer.phase).toBe("established");
+    if (placer.phase === "established") {
+      expect(placer.rating).toBeCloseTo(publishedPlacement(recorded), 12);
+      expect(placer.rating).toBeCloseTo(helper.rating + 400, 12);
+    }
+    expect(await store.getRating("helper", GAME, FORMAT)).toEqual(helper);
   });
 });

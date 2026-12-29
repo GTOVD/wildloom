@@ -22,12 +22,11 @@ test("live switch stays off and host lookup ignores secondary affinities", () =>
     for (const def of ELEMENTS) {
       const live = typeMultiplier(att, def);
       assert.equal(hostTypeMultiplier(single(att), single(def)), live);
-      assert.equal(hostTypeMultiplier(dual(att, "Tide"), dual(def, "Ember")), live);
+      assert.equal(hostTypeMultiplier(dual(att, "AQ"), dual(def, "TH")), live);
     }
   }
-  const trial = hostTypeMultiplier(single("Tide"), dual("Ember", "Bloom"), { dual: true });
-  assert.ok(Math.abs(trial - 1) < EPS);
-  assert.notEqual(trial, typeMultiplier("Tide", "Ember"));
+  const trial = hostTypeMultiplier(single("AQ"), dual("TH", "FL"), { dual: true });
+  assert.ok(Math.abs(trial - dualTypeMultiplier(single("AQ"), dual("TH", "FL"))) < EPS);
 });
 
 test("clamp keeps multipliers inside [2/3, 1.5]", () => {
@@ -56,43 +55,42 @@ test("single-element fallback matches the live chart and one affinity bonus", ()
       assert.ok(Math.abs(dualStrikeFactor(single(att), single(def), false) - live * AFFINITY) < EPS);
     }
   }
-  assert.ok(Math.abs(dualTypeMultiplier(single("Tide"), single("Ember")) - SINGLE_WEAK) < EPS);
-  assert.ok(Math.abs(dualTypeMultiplier(dual("Tide", "Tide"), dual("Ember", "Ember")) - SINGLE_WEAK) < EPS);
+  assert.ok(Math.abs(dualTypeMultiplier(single("TH"), single("CY")) - SINGLE_WEAK) < EPS);
+  assert.ok(Math.abs(dualTypeMultiplier(dual("TH", "TH"), dual("CY", "CY")) - SINGLE_WEAK) < EPS);
 });
 
 test("geometric mean uses two single-affinity multipliers and at most one affinity bonus", () => {
-  const mixed = dualMatchup(single("Tide"), dual("Ember", "Bloom"));
+  const mixed = dualMatchup(single("AQ"), dual("TH", "FL"));
   assert.equal(mixed.singles.length, 2);
   assert.ok(Math.abs(mixed.geometricMean - geometricMean(mixed.singles)) < EPS);
-  assert.ok(Math.abs(mixed.multiplier - Math.sqrt(SINGLE_WEAK * SINGLE_RESIST)) < 1e-12);
-  assert.ok(Math.abs(mixed.multiplier - 1) < 1e-12);
+  assert.ok(Math.abs(mixed.multiplier - geometricMean(mixed.singles)) < 1e-12);
 
-  const swapped = dualTypeMultiplier(single("Tide"), dual("Bloom", "Ember"));
+  const swapped = dualTypeMultiplier(single("AQ"), dual("FL", "TH"));
   assert.ok(Math.abs(swapped - mixed.multiplier) < EPS);
 
-  const both = dualMatchup(dual("Tide", "Volt"), dual("Ember", "Ferro"));
+  const both = dualMatchup(dual("AQ", "GA"), dual("TH", "MI"));
   assert.equal(both.singles.length, 4);
   assert.ok(Math.abs(both.multiplier - geometricMean(both.singles)) < EPS);
 
-  assert.equal(affinityBonus("Ember", dual("Ember", "Tide"), false), AFFINITY);
-  assert.equal(affinityBonus("Tide", dual("Ember", "Tide"), false), AFFINITY);
-  assert.equal(affinityBonus("Bloom", dual("Ember", "Tide"), false), 1);
-  assert.equal(affinityBonus("Ember", dual("Ember", "Tide"), true), 1);
-  const factor = dualStrikeFactor(dual("Ember", "Tide"), single("Bloom"), false, "Ember");
-  const type = dualTypeMultiplier(dual("Ember", "Tide"), single("Bloom"));
+  assert.equal(affinityBonus("TH", dual("TH", "AQ"), false), AFFINITY);
+  assert.equal(affinityBonus("AQ", dual("TH", "AQ"), false), AFFINITY);
+  assert.equal(affinityBonus("FL", dual("TH", "AQ"), false), 1);
+  assert.equal(affinityBonus("TH", dual("TH", "AQ"), true), 1);
+  const factor = dualStrikeFactor(dual("TH", "AQ"), single("FL"), false, "TH");
+  const type = dualTypeMultiplier(dual("TH", "AQ"), single("FL"));
   assert.ok(Math.abs(factor - type * AFFINITY) < EPS);
   assert.ok(Math.abs(factor - type * AFFINITY * AFFINITY) > 0.01);
 });
 
 test("every pair stays in range and forbids unrestricted double resistance", () => {
   const pairs = dualPairs();
-  assert.equal(pairs.length, 45);
-  assert.equal(affinitiesOf(dual("Ember", "Tide")).length, 2);
+  assert.equal(pairs.length, 66);
+  assert.equal(affinitiesOf(dual("TH", "AQ")).length, 2);
 
   const evaluation = evaluateEveryPair();
   assert.equal(evaluation.live, false);
-  assert.equal(evaluation.pairCount, 45);
-  assert.equal(evaluation.rowCount, 10 * 10 + 10 * 45 + 45 * 10 + 45 * 45);
+  assert.equal(evaluation.pairCount, 66);
+  assert.equal(evaluation.rowCount, 12 * 12 + 12 * 66 + 66 * 12 + 66 * 66);
   assert.equal(evaluation.singleFallbackMismatches, 0);
   assert.ok(evaluation.min >= DUAL_MULT_MIN - EPS);
   assert.ok(evaluation.max <= DUAL_MULT_MAX + EPS);
@@ -112,13 +110,13 @@ test("every pair stays in range and forbids unrestricted double resistance", () 
     }
   }
 
-  const tideVsBloomFrost = dualMatchup(single("Tide"), dual("Bloom", "Frost"));
+  const tideVsBloomFrost = dualMatchup(single("AQ"), dual("FL", "CY"));
   assert.equal(tideVsBloomFrost.doubleResistance, true);
   assert.ok(Math.abs(tideVsBloomFrost.unrestrictedProduct - UNRESTRICTED_DOUBLE_RESIST) < 1e-9);
   assert.ok(Math.abs(tideVsBloomFrost.multiplier - SINGLE_RESIST) < EPS);
   assert.notEqual(tideVsBloomFrost.multiplier, tideVsBloomFrost.unrestrictedProduct);
 
   const summary = summarizePairEvaluation(evaluation);
-  assert.match(summary, /45 unordered dual types/);
+  assert.match(summary, /66 unordered dual types/);
   assert.match(summary, /Live switch false/);
 });

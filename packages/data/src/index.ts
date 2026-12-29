@@ -204,4 +204,8 @@ export function getMvpSpawnSpecies(): SpeciesConfig[] {
   );
 }
 
+export function getAllSpecies(): SpeciesConfig[] {
+  return speciesCatalog.species as unknown as SpeciesConfig[];
+}
+
 export const DATA_PACKAGE_VERSION = "0.1.0";

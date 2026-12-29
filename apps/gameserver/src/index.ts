@@ -8,8 +8,16 @@ import type { Duplex } from "node:stream";
 import { startIoServer, type IoGateway } from "./ioServer";
 import { createExpedition } from "./expedition";
 import { rankedHealth } from "./rankedGate";
+import { fairnessLiveFromEnv } from "./fairness";
 import { mountReplayRoutes } from "./replayHttp";
+import { mountReplayDeleteRoutes } from "./replayDeleteHttp";
+import { configuredReplayDirectory } from "./replay";
 import { mountAccountRoutes } from "./accountHttp";
+import { mountGuestDeleteRoutes } from "./guestDeleteHttp";
+import { createFileRatingStore } from "./ratingStore";
+import { configuredRatingDirectory, mountRatingInspectRoutes } from "./ratingHttp";
+import { mountSeasonVoteRoutes } from "./seasonVoteHttp";
+import { placementPreviewRequested } from "./placementPreview";
 import { BattleRoom } from "./rooms/BattleRoom";
 import { WorldRoom } from "./rooms/WorldRoom";
 
@@ -74,7 +82,11 @@ const app = express();
 
 let expeditionSockets = 0;
 
-app.get("/health", (_req, res) => {
+app.get("/health", (req, res) => {
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.setHeader("Vary", "Origin");
   res.json({
     ok: true,
     ts: Date.now(),
@@ -85,11 +97,18 @@ app.get("/health", (_req, res) => {
     ranked: RANKED.ranked,
     rankedRequested: RANKED.rankedRequested,
     rankedGate: RANKED.rankedGate,
+    commitReveal: fairnessLiveFromEnv(),
+    ratingStore: "file",
+    placementPreview: placementPreviewRequested(),
   });
 });
 
+const expeditionSavesEarly = process.env.EXPEDITION_SAVES || "data/expedition";
+const expeditionReplays = configuredReplayDirectory(expeditionSavesEarly);
 // F02: read-only replay fetch by match id. Does not list saves or accept keys.
-mountReplayRoutes(app);
+mountReplayRoutes(app, expeditionReplays);
+// Participant replay deletion. Guest keys stay in the POST body.
+mountReplayDeleteRoutes(app, expeditionReplays);
 
 const httpServer = createServer(app);
 
@@ -126,14 +145,29 @@ if (gameServer) {
 const ioGateway: IoGateway | undefined = CLASSIC
   ? startIoServer(Number(process.env.IO_PORT ?? 2568))
   : undefined;
-const expedition = createExpedition({ capacity: CAPACITY });
+// F08: guest-file rating store. Settlement stays behind rankedLive().
+const ratingDirectory = configuredRatingDirectory();
+const ratingStore = createFileRatingStore(ratingDirectory);
+const expedition = createExpedition({ capacity: CAPACITY, ratingStore });
 const expeditionSaves = process.env.EXPEDITION_SAVES || "data/expedition";
 // F06: signed handoff attach. Guest keys stay in the POST body.
 mountAccountRoutes(app, {
   directory: expeditionSaves,
   beforeAttach: digest => expedition.assertAccountIdle(digest),
   afterAttach: digest => expedition.adoptAccount(digest),
+  beforeDelete: digest => expedition.assertAccountIdle(digest),
+  afterDelete: digest => expedition.adoptAccount(digest),
 });
+// Guest-key save deletion. Guest keys stay in the POST body.
+mountGuestDeleteRoutes(app, {
+  directory: expeditionSaves,
+  replayDirectory: expeditionReplays,
+  forgetGuest: digest => expedition.forgetGuest(digest),
+});
+// F08: read-only rating inspect. Does not settle, list the store, or accept keys.
+mountRatingInspectRoutes(app, expedition);
+// F11: read-only closed vote record. Does not open ballots or ranked.
+mountSeasonVoteRoutes(app);
 
 // Colyseus's ws server is a protected field — reach it structurally.
 const wss = (transport as unknown as {
@@ -218,7 +252,7 @@ httpServer.on("error", (err) => {
 function announce(): void {
   const address = httpServer.address();
   const port = address && typeof address !== "string" ? address.port : PORT;
-  const surface = CLASSIC ? "colyseus + /io + /expedition + /replays" : "/health + /expedition + /replays";
+  const surface = CLASSIC ? "colyseus + /io + /expedition + /replays + /ratings + /season-vote + /expedition/delete + /replays/:id/delete + /expedition/account/delete" : "/health + /expedition + /replays + /ratings + /season-vote + /expedition/delete + /replays/:id/delete + /expedition/account/delete";
   const origins = ORIGINS ? ORIGINS.join(",") : "any";
   // eslint-disable-next-line no-console
   console.log(

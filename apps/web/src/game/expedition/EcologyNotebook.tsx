@@ -19,7 +19,7 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
     id: "neutral_arena",
     prompt: "Why can grasses keep growing after grazers bite the blades, and why does open ground matter for that growth?",
     answer: "Open grassland gets abundant sunlight. Grass leaves are the surfaces that gather that light. During vegetative growth, the growing point of many grasses stays at or near the soil, and a growth zone sits at the base of each leaf. Grazing that removes upper leaf tissue can leave those growth zones intact, so the plant can keep extending leaves. Repeated close grazing can still weaken a stand if too little leaf area remains.",
-    assumptions: "This describes many forage grasses in vegetative growth, not every grassland plant. Enough leaf area, water and rest still matter. Clover Downs does not simulate grazing animals or a light meter.",
+    assumptions: "This describes many forage grasses in vegetative growth, not every grassland plant. Enough leaf area, water and rest still matter. The prairie page covers sunlight and grazing as a disturbance; the meristem account comes from the forage pages. Clover Downs does not simulate grazing animals or a light meter.",
     metaphorBreaks: "The protocol id neutral_arena is a combat label, not an ecological class. Bloom, Zephyr, Volt and Lux here are fictional spirits. Walking the meadow does not measure photosynthesis.",
     sources: [
       { title: "NPS · A Complex Prairie Ecosystem", href: "https://www.nps.gov/tapr/learn/nature/a-complex-prairie-ecosystem.htm" },
@@ -41,12 +41,13 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
   {
     id: "deep_ocean_trench",
     prompt: "Why does swimming fast cost more energy than moving at the same speed through air?",
-    answer: "Water is much denser than air. USGS gives liquid water a density of about 1 gram per cubic centimeter near 4 °C. NASA’s drag equation says drag rises with fluid density and with the square of speed. At the same size, shape and speed, denser water therefore produces much more drag than air, so swimming faster costs extra energy.",
-    assumptions: "The comparison assumes similar shape and speed. Real swimming also involves viscosity, buoyancy, waves at the surface, and how the body pushes water. Density also changes with temperature and dissolved salt.",
+    answer: "Water is much denser than air. USGS gives liquid water a density of about 1 gram per cubic centimeter near 4 °C. NASA gives sea-level air a standard density of 1.229 kilograms per cubic meter. NASA’s drag equation says drag rises with fluid density and with the square of speed. At the same size, shape and speed, denser water therefore produces much more drag than air, so swimming faster costs extra energy.",
+    assumptions: "The comparison assumes similar shape and speed. Real swimming also involves viscosity, buoyancy, waves at the surface, and how the body pushes water. Density also changes with temperature and dissolved salt. NASA’s standard air density is a sea-level value, not a measurement of Bluewater.",
     metaphorBreaks: "Bluewater is a swimable game river or lake, not a measured ocean trench. The protocol id deep_ocean_trench overstates depth. Swim speed is halved as a game rule, not a hydrodynamic simulation. Rillfin is fictional.",
     sources: [
       { title: "USGS · Water Density", href: "https://www.usgs.gov/water-science-school/science/water-density" },
       { title: "NASA Glenn · Drag Equation", href: "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/" },
+      { title: "NASA Glenn · Air Properties Definitions", href: "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/air-properties-definitions/" },
     ],
   },
   {
@@ -63,7 +64,7 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
   {
     id: "magma_chamber",
     prompt: "When is molten rock called magma, and when is it called lava?",
-    answer: "USGS uses magma for molten rock that is underground and lava for molten rock that breaks through Earth’s surface. Magma can contain crystals, rock fragments and dissolved gases. After lava cools, it solidifies into igneous rock.",
+    answer: "USGS uses magma for molten rock that is underground and lava for molten rock that breaks through Earth’s surface. Magma can contain crystals and dissolved gases. After lava cools, it solidifies into igneous rock.",
     assumptions: "The magma/lava distinction is about location, not a different substance family. Eruption style still depends on composition, gas and viscosity.",
     metaphorBreaks: "Ember Basin is walkable game terrain, not a magma chamber with measured temperature or pressure. Ember and Stone spirits are fictional. Standing here does not expose the explorer to molten rock.",
     sources: [
@@ -84,12 +85,12 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
   },
   {
     id: "crystalline_cavern",
-    prompt: "What sets the angles between a crystal’s faces?",
-    answer: "A mineral has an orderly internal atomic structure. USGS teaching material describes crystals as built from repeating atomic building blocks, and notes that preferred crystal shapes follow that arrangement. Crystal form is one of the physical properties controlled by atomic structure and composition.",
+    prompt: "What sets a crystal’s preferred shape?",
+    answer: "USGS defines a mineral as having an orderly internal structure and a characteristic crystal form. A USGS teacher’s guide describes crystals as made of tiny building blocks, or unit cells, made up of atoms. Different minerals form by different ways of building from those unit cells. When a crystal has room to grow, its faces can show that internal arrangement.",
     assumptions: "Well-formed faces need space to grow. Many mineral grains in rock never show textbook faces. Impurities, twinning and breakage can hide the ideal shape.",
     metaphorBreaks: "Glass Hollow is illustrated game scenery, not a mineral specimen drawer. Ferro, Lux and Umbra spirits are fictional. The cavern does not identify real minerals or measure interfacial angles.",
     sources: [
-      { title: "USGS · Minerals and Uses Activity", href: "https://www.usgs.gov/programs/mineral-resources-program/minerals-and-uses-activity" },
+      { title: "USGS · Minerals 101", href: "https://www.usgs.gov/science/science-explorer/minerals/minerals-101" },
       { title: "USGS · Teacher’s Guide, Little Spokane River area", href: "https://pubs.usgs.gov/of/1994/0636/report.pdf" },
     ],
   },
@@ -97,8 +98,8 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
     id: "thunderhead_storm",
     prompt: "How can ice particles inside a storm cloud help separate electric charge?",
     answer: "NOAA’s National Severe Storms Laboratory reports that graupel, a form of small hail, can collide with smaller ice particles. The particles can take opposite electric charges. Updrafts lift the lighter ice higher than the graupel, which helps separate charge regions. Lightning is the later discharge when the electric field overcomes air’s insulation. NSSL also notes that the exact charging details are still debated.",
-    assumptions: "Ice, supercooled water and strong updrafts are part of the usual thunderstorm picture. Not every cloud with ice produces lightning. Charge sign can change with temperature inside the storm.",
-    metaphorBreaks: "Storm Ridge weather is a host time-and-weather cosmetic, not a lightning simulation. Volt combat uses a game chart, not atmospheric electricity. Zephyr and Frost spirits are fictional.",
+    assumptions: "Ice, supercooled water and strong updrafts are part of the usual thunderstorm picture. Not every cloud with ice produces lightning. Charge sign can change with temperature inside the storm. JetStream’s teaching page uses a simpler charging story than NSSL’s temperature-dependent account.",
+    metaphorBreaks: "Storm Ridge weather is host rain, wind and sun, not a lightning simulation. Volt combat uses a game chart, not atmospheric electricity. Zephyr and Frost spirits are fictional.",
     sources: [
       { title: "NOAA NSSL · Lightning Basics", href: "https://www.nssl.noaa.gov/education/svrwx101/lightning/" },
       { title: "NOAA JetStream · How Lightning is Created", href: "https://www.noaa.gov/jetstream/lightning/how-lightning-is-created" },
@@ -107,8 +108,8 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
   {
     id: "tundra_shelf",
     prompt: "Why does fresh snow warm less in sunlight than bare ground?",
-    answer: "Fresh snow reflects much of the sunlight that reaches it. The National Snow and Ice Data Center reports that clean fresh snow can reflect about 80 to 90 percent of incoming sunlight, while trees, plants and soil typically reflect far less. Reflected sunlight does not heat the surface the way absorbed sunlight does.",
-    assumptions: "Albedo falls as snow ages, clumps, or collects dust and soot. The 80–90 percent figure is for clean fresh snow, not every snow surface. Air temperature and wind still matter.",
+    answer: "Fresh snow reflects much of the sunlight that reaches it. The National Snow and Ice Data Center reports that snow can reflect about 80 to 90 percent of incoming sunlight, while dirty or dust-covered snow can reflect much less. Trees, plants and soil typically reflect only 10 to 30 percent. Reflected sunlight does not heat the surface the way absorbed sunlight does.",
+    assumptions: "NSIDC’s 80–90 percent figure is for snow in general, not a measurement of every snow surface. Dirty or dust-covered snow reflects less. Air temperature and wind still matter.",
     metaphorBreaks: "Rime Shelf is a game tundra. Snow albedo is not a combat stat. Frost, Zephyr and Umbra spirits are fictional. The map does not compute a surface energy balance.",
     sources: [
       { title: "NSIDC · Why Snow Matters", href: "https://nsidc.org/learn/parts-cryosphere/snow/why-snow-matters" },
@@ -118,7 +119,7 @@ export const ECOLOGY_NOTEBOOK: NotebookEntry[] = [
   {
     id: "near_vacuum_expanse",
     prompt: "Why does air pressure fall as you climb?",
-    answer: "Air pressure comes from molecules striking a surface. NOAA explains that as elevation increases, the number of molecules above you decreases, air density falls, and air pressure decreases. About half of the atmosphere’s molecules sit within the first 18,000 feet.",
+    answer: "Air pressure comes from molecules striking a surface. NOAA explains that as elevation increases, the number of molecules decreases, air density falls, and air pressure decreases. About half of the atmosphere’s molecules sit within the first 18,000 feet.",
     assumptions: "Pressure also changes with weather and temperature, not only height. Station readings are often converted to sea-level equivalents so places at different elevations can be compared.",
     metaphorBreaks: "High Aerie is high ground in a game world, not a vacuum. The protocol id near_vacuum_expanse overstates the thin air. The explorer still walks and breathes with no hypoxia rule. Zephyr, Frost and Lux spirits are fictional.",
     sources: [
@@ -136,6 +137,7 @@ export function ecologyAnswerVisible(habitatId: string, visited: readonly string
 
 function localSpirits(kinds: Kind[] | undefined): string {
   return kinds?.map(kind => species[kind]).join(", ") ?? "";
+  // Affinity labels, not species names. Species rolls vary inside each habitat.
 }
 
 export function EcologyNotebook({ visited, biome, close }: {

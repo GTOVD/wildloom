@@ -164,8 +164,8 @@ function run(): void {
 
   // Replay check: same identities and seed reproduce the same result.
   {
-    const teams = liveWildTeams(7, "Bloom", 3, 5, "Tide", 0);
-    const paired = liveWildTeams(7, "Bloom", 3, 5, "Tide", 1);
+    const teams = liveWildTeams(7, "FL", 3, 5, "AQ", 0);
+    const paired = liveWildTeams(7, "FL", 3, 5, "AQ", 1);
     assert.equal(teams.player[0]!.talents.atk, paired.player[0]!.talents.atk);
     assert.equal(teams.wild[0]!.level, 5);
     assert.equal(paired.wild[0]!.level, 6);

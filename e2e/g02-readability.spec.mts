@@ -4,7 +4,7 @@ import {
 } from "./helpers.mts";
 import { readRuntime } from "./runtime.mts";
 
-const FAMILIES = ["Ember", "Tide", "Bloom", "Volt", "Frost", "Stone", "Zephyr", "Umbra", "Lux", "Ferro"];
+const FAMILIES = ["TH", "AQ", "FL", "GA", "CY", "MI", "AE", "VO", "LU", "MI"];
 const LONG_NAME = "WWWWWWWWWWWWWWWWWW";
 
 async function visible(page: Page, selector: string): Promise<boolean> {

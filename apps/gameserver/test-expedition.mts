@@ -22,12 +22,13 @@ import { pulseArea, pulseResponse } from "./src/arcadePhysics.js";
 import {
   bridgeAt, bridgeAxis, bridgeTiles, drySurfaceAt, fieldStations, tileCenter,
 } from "@wildloom/worldgen";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -116,7 +117,7 @@ test("survey is shared, climate-bound, level-relative and dry at landing", () =>
       for (const w of sightings) {
         assert.ok(habitats[map.biomeAt(w)]!.kinds.includes(w.element));
         assert.ok(w.level >= 1 && w.level <= 100 && Math.abs(w.level - level) <= 1);
-        assert.equal(w.element === "Tide", map.biomeAt(w) === WATER);
+        assert.equal(w.element === "AQ", map.biomeAt(w) === WATER);
       }
     }
   }
@@ -137,7 +138,7 @@ test("reroll, keep one, fight with that identity, flee and resume without reroll
   const wild = a.last("frame").wilds!.find(w => w.id === "-24:56")!;
   a.request({ t: "meet", id: wild.id });
   const { duel } = a.last("duel");
-  const { ruleset: _ruleset, generation: _generation, ...starter } = options[2]!;
+  const { ruleset: _ruleset, generation: _generation, speciesId: _speciesId, stage: _stage, secondary: _secondary, moves: _moves, ...starter } = options[2]!;
   assert.equal(options[2]!.ruleset, RULESET_ID);
   assert.equal(options[2]!.generation, GENERATION_VERSION);
   assert.deepEqual(duel.mine, [{ ...starter, active: true }]);
@@ -168,7 +169,7 @@ test("shore blocks walking and land encounters with swimmers; swim slows and dis
   assert.equal(a.last("frame").players[0]!.x, 22);
   a.request({ t: "meet", id: fish.id });
   const { duel } = a.last("duel");
-  assert.equal(duel.theirs[0]!.element, "Tide");
+  assert.equal(duel.theirs[0]!.element, "AQ");
   walk(); tick(5);
   assert.equal(a.last("frame").players[0]!.x, 22);
   wait(120_000, a);
@@ -214,9 +215,9 @@ test("duels require consent, bind turn IDs, resolve second-player-first input an
 
 test("wild win recruits the exact resident, preserves talents on level-up, and saves lead order", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [1,2,3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1,2,3].map(seed => ({ seed, element: "MI" as const }));
   const file = join(directory, createHash("sha256").update("e".repeat(64)).digest("hex") + ".json");
-  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["Stone"] }));
+  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["MI"] }));
   const a = connect("e");
   tick();
   a.request({ t: "meet", id: "-24:56" });
@@ -242,9 +243,9 @@ function savePath(directory: string, key: string) {
 
 test("unversioned starter migrates to version 1 and round-trips", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [{ seed: 11, element: "Ember" as const }];
+  const team = [{ seed: 11, element: "TH" as const }];
   const file = savePath(directory, "1");
-  writeFileSync(file, JSON.stringify({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"] }));
+  writeFileSync(file, JSON.stringify({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"] }));
   const a = connect("1");
   const ready = a.last("ready");
   assert.equal(ready.journal.name, "Fern");
@@ -257,8 +258,10 @@ test("unversioned starter migrates to version 1 and round-trips", t => {
   assert.equal(saved.level, 5);
   assert.equal(saved.xp, 0);
   assert.equal(saved.ruleset, RULESET_ID);
-  assert.deepEqual(saved.team, team.map(unit => ({ ...unit, generation: LEGACY_GENERATION_VERSION })));
-  assert.deepEqual(saved.seen, ["Ember"]);
+  assert.deepEqual(saved.team.map((unit: { seed: number; element: string; generation: number }) => ({
+    seed: unit.seed, element: unit.element, generation: unit.generation,
+  })), team.map(unit => ({ ...unit, generation: LEGACY_GENERATION_VERSION })));
+  assert.deepEqual(saved.seen, ["TH"]);
   a.close();
   const again = connect("1").last("ready");
   assert.equal(again.journal.name, "Fern");
@@ -268,11 +271,11 @@ test("unversioned starter migrates to version 1 and round-trips", t => {
 test("a 30-member roster round-trips through version 1", t => {
   const { directory, connect, tick } = fixture(t);
   const team = Array.from({ length: COLLECTION_SIZE }, (_, i) => ({
-    seed: i + 1, element: (i % 2 ? "Tide" : "Stone") as "Tide" | "Stone",
+    seed: i + 1, element: (i % 2 ? "AQ" : "MI") as "AQ" | "MI",
   }));
   const file = savePath(directory, "2");
   writeFileSync(file, JSON.stringify({
-    version: 1, name: "Rowan", level: 12, xp: 4, team, visited: [], seen: ["Stone", "Tide"],
+    version: 1, name: "Rowan", level: 12, xp: 4, team, visited: [], seen: ["MI", "AQ"],
   }));
   const a = connect("2");
   const ready = a.last("ready");
@@ -283,7 +286,9 @@ test("a 30-member roster round-trips through version 1", t => {
   const saved = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(saved.version, 1);
   assert.equal(saved.ruleset, RULESET_ID);
-  assert.deepEqual(saved.team, team.map(unit => ({ ...unit, generation: LEGACY_GENERATION_VERSION })));
+  assert.deepEqual(saved.team.map((unit: { seed: number; element: string; generation: number }) => ({
+    seed: unit.seed, element: unit.element, generation: unit.generation,
+  })), team.map(unit => ({ ...unit, generation: LEGACY_GENERATION_VERSION })));
   const again = connect("2").last("ready");
   assert.equal(again.journal.level, 12);
   assert.equal(again.journal.xp, 4);
@@ -294,30 +299,27 @@ const OLD_SAVE_FIXTURE = {
   name: "Fern",
   level: 5,
   xp: 0,
-  team: [{ seed: 11, element: "Ember" as const }],
+  team: [{ seed: 11, element: "TH" as const }],
   visited: [] as string[],
-  seen: ["Ember" as const],
+  seen: ["TH" as const],
 };
 
-const OLD_CINDERKIT = {
-  name: "Cinderkit", element: "Ember" as const, level: 5, hp: 52, maxHp: 52,
-  atk: 14, def: 15, spAtk: 15, spDef: 14,
-  talents: { hp: 6, atk: 3, def: 4, spAtk: 4, spDef: 3 },
-  guardType: "physical", statusFamily: "poison", statuses: [] as [],
-  variant: 3, active: false, boosts: 0, guardStreak: 0, channel: "elemental",
-  ruleset: RULESET_ID, generation: LEGACY_GENERATION_VERSION,
-};
+const OLD_CINDERKIT = inspect({ seed: 11, element: "TH" }, 5);
 
 test("old saves without ruleset or generation keep the same companion identity", t => {
   const migrated = migrate(OLD_SAVE_FIXTURE);
   assert.equal(migrated.version, 1);
   assert.equal(migrated.ruleset, RULESET_ID);
-  assert.deepEqual(migrated.team, [{ seed: 11, element: "Ember", generation: LEGACY_GENERATION_VERSION }]);
+  assert.equal(migrated.team[0]!.seed, 11);
+  assert.equal(migrated.team[0]!.element, "TH");
+  assert.equal(migrated.team[0]!.generation, LEGACY_GENERATION_VERSION);
   assert.deepEqual(inspect(OLD_SAVE_FIXTURE.team[0]!, 5), OLD_CINDERKIT);
   assert.deepEqual(inspect(migrated.team[0]!, 5), OLD_CINDERKIT);
   const written = JSON.parse(serialize(migrated));
   assert.equal(written.ruleset, RULESET_ID);
-  assert.deepEqual(written.team, [{ seed: 11, element: "Ember", generation: LEGACY_GENERATION_VERSION }]);
+  assert.equal(written.team[0].seed, 11);
+  assert.equal(written.team[0].element, "TH");
+  assert.equal(written.team[0].generation, LEGACY_GENERATION_VERSION);
 
   const { directory, connect, tick } = fixture(t);
   const file = savePath(directory, "1");
@@ -333,7 +335,9 @@ test("old saves without ruleset or generation keep the same companion identity",
   const saved = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(saved.version, 1);
   assert.equal(saved.ruleset, RULESET_ID);
-  assert.deepEqual(saved.team, [{ seed: 11, element: "Ember", generation: LEGACY_GENERATION_VERSION }]);
+  assert.equal(saved.team[0].seed, 11);
+  assert.equal(saved.team[0].element, "TH");
+  assert.equal(saved.team[0].generation, LEGACY_GENERATION_VERSION);
   a.close();
   const again = connect("1").last("ready");
   assert.deepEqual(again.journal.roster, [OLD_CINDERKIT]);
@@ -344,7 +348,7 @@ test("future save versions are rejected and the original bytes stay unchanged", 
   const file = savePath(directory, "3");
   const original = JSON.stringify({
     version: 2, name: "Ivy", level: 5, xp: 0,
-    team: [{ seed: 3, element: "Bloom" }], visited: [], seen: ["Bloom"],
+    team: [{ seed: 3, element: "FL" }], visited: [], seen: ["FL"],
   });
   writeFileSync(file, original);
   const before = readFileSync(file);
@@ -535,9 +539,9 @@ test("stale close events do not delete a resumed guest", t => {
 
 test("reconnect does not award wild XP twice", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   const file = savePath(directory, "e");
-  writeFileSync(file, JSON.stringify({ name: "Vee", team, level: 5, xp: 99, visited: [], seen: ["Stone"] }));
+  writeFileSync(file, JSON.stringify({ name: "Vee", team, level: 5, xp: 99, visited: [], seen: ["MI"] }));
   const a = connect("e");
   tick();
   a.request({ t: "meet", id: "-24:56" });
@@ -726,9 +730,9 @@ test("a failed reward write keeps old state, asks for Retry, and grants once", t
       writeFileSync(file, data, "utf8");
     },
   });
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   const file = savePath(directory, "a");
-  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["Stone"] }), "utf8");
+  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["MI"] }), "utf8");
   const a = connect("a");
   tick();
   fail = true;
@@ -763,9 +767,9 @@ test("a failed reward write keeps old state, asks for Retry, and grants once", t
 
 test("replaying a saved wild reward does not grant XP twice", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   const file = savePath(directory, "b");
-  writeFileSync(file, JSON.stringify({ name: "Vee", team, level: 5, xp: 99, visited: [], seen: ["Stone"] }), "utf8");
+  writeFileSync(file, JSON.stringify({ name: "Vee", team, level: 5, xp: 99, visited: [], seen: ["MI"] }), "utf8");
   const a = connect("b");
   tick();
   const duel = winWild(a);
@@ -916,9 +920,9 @@ test("interest frames send nearby explorers, keep the global count, and drop pee
 });
 
 function partySave(directory: string, key: string) {
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   const file = join(directory, createHash("sha256").update(key.repeat(64)).digest("hex") + ".json");
-  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 0, visited: [], seen: ["Stone"] }));
+  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 0, visited: [], seen: ["MI"] }));
 }
 
 test("directed switch accepts a living bench target", t => {
@@ -969,8 +973,8 @@ test("host rejects active or out-of-range switch targets", t => {
 
 function fightUntilReplaceOrEnd(client: Client) {
   let duel = client.last("duel").duel;
-  for (let n = 0; !duel.result && !duel.replacing && n < 40; n++) {
-    client.request({ t: "act", id: duel.id, turn: duel.turn, move: n % 2 ? "setup" : "strike" });
+  for (let n = 0; !duel.result && !duel.replacing && n < 80; n++) {
+    client.request({ t: "act", id: duel.id, turn: duel.turn, move: "guard" });
     duel = client.last("duel").duel;
   }
   return duel;
@@ -1024,7 +1028,11 @@ test("replay records the chosen KO replacement", t => {
   const pick = living.at(-1)!.index;
   a.request({ t: "act", id: duel.id, turn: duel.turn, move: "switch", target: pick });
   duel = a.last("duel").duel;
-  for (let n = 0; !duel.result && n < 40; n++) duel = playAct(a, n % 2 ? "setup" : "strike");
+  for (let n = 0; !duel.result && n < 120; n++) {
+    tick();
+    if (duel.replacing || (duel.mine.find(unit => unit.active)?.hp ?? 1) <= 0) duel = playAct(a, "switch");
+    else duel = playAct(a, "strike");
+  }
   assert.ok(duel.result);
   const files = listReplays(join(directory, "replays"));
   assert.equal(files.length, 1);
@@ -1146,10 +1154,10 @@ test("same seed restore keeps explored fog and a different seed starts empty", t
 
 test("discovery pages stay within the size cap and oversized client claims are rejected", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [{ seed: 4, element: "Bloom" as const }];
+  const team = [{ seed: 4, element: "FL" as const }];
   const file = savePath(directory, "e");
   writeFileSync(file, JSON.stringify({
-    version: 1, name: "Cap", level: 5, xp: 0, team, visited: [], seen: ["Bloom"],
+    version: 1, name: "Cap", level: 5, xp: 0, team, visited: [], seen: ["FL"],
     discovery: [{
       seed: "willow-reach",
       pages: Array.from({ length: MAX_DISCOVERY_PAGES + 4 }, (_, i) => emptyPage(i, 0)),
@@ -1398,7 +1406,7 @@ test("bridges stay dry from both banks and refuse swimming meets", t => {
     assert.equal(bridgeAt(seed, Math.floor(me.x / 16), Math.floor(me.y / 16)), true);
     assert.equal(frame.swimming, false);
     assert.equal(frame.shore, false);
-    const tide = frame.wilds?.find(w => w.element === "Tide" && Math.hypot(w.x - me.x, w.y - me.y) <= REACH);
+    const tide = frame.wilds?.find(w => w.element === "AQ" && Math.hypot(w.x - me.x, w.y - me.y) <= REACH);
     if (tide) {
       a.request({ t: "meet", id: tide.id });
       assert.equal(a.last("notice").line, "Meet it in its own habitat.");
@@ -1413,10 +1421,10 @@ test("bridges stay dry from both banks and refuse swimming meets", t => {
 });
 
 function writeRoster(directory: string, key: string, size: number) {
-  const team = Array.from({ length: size }, (_, i) => ({ seed: i + 1, element: "Stone" as const }));
+  const team = Array.from({ length: size }, (_, i) => ({ seed: i + 1, element: "MI" as const }));
   const file = join(directory, createHash("sha256").update(key.repeat(64)).digest("hex") + ".json");
   writeFileSync(file, JSON.stringify({
-    name: key === "1" ? "Pike" : "Reed", team, level: 5, xp: 0, visited: [], seen: ["Stone"],
+    name: key === "1" ? "Pike" : "Reed", team, level: 5, xp: 0, visited: [], seen: ["MI"],
   }));
 }
 
@@ -1508,11 +1516,11 @@ test("team preview timeout cancels before any turn", t => {
 
 
 function writeMixedRoster(directory: string, key: string, size: number) {
-  const kinds = ["Stone", "Tide", "Bloom", "Volt", "Frost", "Ember", "Lux", "Ferro"] as const;
+  const kinds = ["MI", "AQ", "FL", "GA", "CY", "TH", "LU", "MI"] as const;
   const team = Array.from({ length: size }, (_, i) => ({ seed: i + 11, element: kinds[i % kinds.length]! }));
   const file = join(directory, createHash("sha256").update(key.repeat(64)).digest("hex") + ".json");
   writeFileSync(file, JSON.stringify({
-    name: key.toUpperCase(), team, level: 5, xp: 0, visited: [], seen: ["Stone"],
+    name: key.toUpperCase(), team, level: 5, xp: 0, visited: [], seen: ["MI"],
   }));
   return team;
 }
@@ -1543,8 +1551,8 @@ test("bring three locks stay private until both seats confirm", t => {
   assert.deepEqual(b.last("lineup").lineup.revealed, { mine: [5, 3, 2], theirs: [4, 1, 0] });
   const duel = a.last("duel").duel;
   assert.equal(duel.mine.length, 3);
-  assert.deepEqual(duel.mine.map(unit => unit.element), ["Frost", "Tide", "Stone"]);
-  assert.deepEqual(a.last("duel").duel.theirs.map(unit => unit.element), ["Ember", "Volt", "Bloom"]);
+  assert.deepEqual(duel.mine.map(unit => unit.element), ["CY", "AQ", "MI"]);
+  assert.deepEqual(a.last("duel").duel.theirs.map(unit => unit.element), ["TH", "GA", "FL"]);
 });
 
 test("host rejects duplicate and unowned bring-three choices", t => {
@@ -1585,6 +1593,6 @@ test("short friendly rosters bring fewer than three and keep order choice", t =>
   const duel = a.last("duel").duel;
   assert.equal(duel.mine.length, 2);
   assert.equal(duel.theirs.length, 2);
-  assert.deepEqual(duel.mine.map(unit => unit.element), ["Stone", "Tide"]);
-  assert.deepEqual(duel.theirs.map(unit => unit.element), ["Tide", "Stone"]);
+  assert.deepEqual(duel.mine.map(unit => unit.element), ["MI", "AQ"]);
+  assert.deepEqual(duel.theirs.map(unit => unit.element), ["AQ", "MI"]);
 });

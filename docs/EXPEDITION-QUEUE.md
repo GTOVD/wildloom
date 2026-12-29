@@ -17,7 +17,11 @@ all 2,000+ lines of V2 or regenerate the whole game to do a small change.
 > ID, files, commands/results and unresolved risks. If blocked, leave the
 > checkbox open and point to the failing assertion or missing decision.
 
-**Start next:** D05 for the educational loop, E02 team preview, C04 camp clearance.
+**Restored design (2026-12-29):** live `/` now uses 12 scientific affinities, catalog species names, generated spawn abilities, the ability creator, and V2 `resolveHit` contact plus accumulator ticks. Ranked stays off.
+
+**Start next:** remaining ranked-gate gaps (F05 review, privacy review,
+live placements, integrity, rollback, first ladder). F12 waits until
+the first ladder works.
 Pick **one**. Within a section work top to bottom unless marked independent.
 Dependencies between sections are explicit. New filenames below are proposals.
 Keep changes behind a format or feature switch when rules are unsettled.
@@ -38,6 +42,11 @@ Keep changes behind a format or feature switch when rules are unsettled.
   coordinates, tile boundaries, cold cache and two independent worlds.
 - **Full**: Host + Web + `pnpm test` + clean production build away from
   running dev outputs. Never infer public readiness from unit tests alone.
+  Use `pnpm build:full`, which writes `apps/web/.next-full`, forces
+  `AUTH_DEV_BYPASS=0`, and leaves the live `.next` directory alone. On
+  Windows without Developer Mode the web build copies standalone package
+  files and reconnects them with junctions when symlink creation returns
+  EPERM.
 
 ## Baseline delivered
 
@@ -109,7 +118,7 @@ Keep changes behind a format or feature switch when rules are unsettled.
 - [x] C09 Habitat audit. `survey.mts` walks every camp. High Aerie is
   generated but outside the 48-tile sample.
 - [x] E06 Traits. Twenty sidegrades behind `{ traits: true }`. Live
-  defaults stay untraited.
+  defaults stay untraited unless a family-matching sidegrade is unlocked.
 - [x] F07 Rating math. `@wildloom/rating` placement and Elo K=20.
 - [x] G07 Content provenance. `docs/CONTENT-PROVENANCE.md` inventories
   original work and open review items. Not a completed legal review.
@@ -183,10 +192,13 @@ Keep changes behind a format or feature switch when rules are unsettled.
 - [x] **D06 Heat transfer.** After D05, implement a separate controlled
   example for heat capacity vs energy deposited. Compare equal energy into
   two masses. Validate unit consistency; no claim that fantasy HP is joules.
-- [ ] **D07 Ecology notebook.** Add observation prompts for all ten regions
+- [x] **D07 Ecology notebook.** Add observation prompts for all ten regions
   and answers visible after encounter, not a mandatory quiz. Cite reviewed
   science sources in a new content ledger. Show assumptions and where the
   metaphor breaks. Web + subject review.
+  Source review on 2026-12-29 rechecked all ten answers against the cited
+  pages, corrected claims that went past those pages, and kept assumptions
+  and metaphor breaks. Not a named specialist signature.
 - [x] **D08 Evidence standard.** For every new effect require source,
   observable prediction, dimensionless scaling, counterexample, gameplay
   cost, tests and a player-facing sentence. Lint incomplete entries. Host.
@@ -256,13 +268,15 @@ Keep changes behind a format or feature switch when rules are unsettled.
   and reject mismatches without publishing secrets. Seed publication alone
   cannot prove hidden simultaneous choices. No ranked claim before review.
   `docs/FAIRNESS.md` and `fairness.ts`; live locks stay trusted-host.
-- [ ] **F06 Account opt-in.** After A07, add a signed server-issued handoff
+- [x] **F06 Account opt-in.** After A07, add a signed server-issued handoff
   from the existing Auth.js route. Confirm ownership before attaching a guest
   collection. Resolve conflicts with preview + explicit choice; never merge
   by display name. Test idempotent import and rollback. Full.
-- [ ] **F08 Rating storage.** After F06/F07, add isolated `(game,format)`
+  Guest play stays available. Live Google attach is untested while OAuth is unset.
+- [x] **F08 Rating storage.** After F06/F07, add isolated `(game,format)`
   ratings and unique match result ID. Settle once in one database transaction.
   Race duplicate submissions and confirm exactly one delta. Full.
+  The host mounts a file rating store. Nearby duels stay unrated while ranked is off.
 - [x] **F09 Matchmaking.** After F08, queue by public rating proximity only,
   widen with waiting time. Simulate sparse queues, calibration bots, placer
   isolation and helper opt-out. Show wait and win/loss stakes before play.
@@ -271,9 +285,13 @@ Keep changes behind a format or feature switch when rules are unsettled.
   privacy review, placements, integrity monitoring, capacity test and a
   rollback plan. Start with one ladder. No inactivity rating decay.
   Gate recorded in `docs/RANKED-GATE.md`. Ranked stays off.
-- [ ] **F11 Seasonal governance.** After F10, publish conditional pick and
+- [x] **F11 Seasonal governance.** After F10, publish conditional pick and
   win rates with sample counts, uncertainty and patch rationale. Vote on
   at most two additional level caps. Keep Open Arena available.
+  Live friendly/wild rates publish sample counts and a 95% Wilson score
+  interval when the sample is at least 30. The closed vote lists at most
+  two extra caps. The journal shows that closed record. Open Arena stays
+  available. Ranked stays off; ballots stay closed.
 - [ ] **F12 Second game.** Only after the first ladder works: extract generic
   account, result, replay and timer interfaces. Build an original alternating
   trajectory duel behind those interfaces. No creature-specific assumptions
@@ -586,3 +604,11 @@ host must restart to pick up the flag | C06 or D05
 2026-12-28 | E02 | protocol preview types, expedition.ts lineup, Expedition.tsx TeamLineup, connection lineup, expedition.css, test-expedition E02 cases, EXPEDITION.md | 4 preview tests: six Stone candidates with poison resist and custom loadout; short 1v1 preview; decline and 20s timeout cancel before turn 1; host/web/protocol typecheck; isolated :3100/:3867 preview showed stats, resist, beginner loadout, decline | six-candidate browser roster not smoked; traits appear only when a matching sidegrade is unlocked; live :2567/:3000 not restarted; wider suite still has unrelated F04/C06 failures | E03 or E08
 2026-12-28 | F06 | handoff.ts, account.ts, accountHttp.ts, Auth.js /api/auth/handoff, AccountLink.tsx, expedition enter bind, test-account.mts, EXPEDITION.md, HOSTING.md | F06 tests 8/8: signed handoff, ownership confirm, same-name conflict choice, idempotent import, rollback; host/web typecheck; isolated :3106/:3567 guest starter without login and optional account panel | Full host suite 238/243 with unrelated C06/collision/traits/rating failures; production compile succeeded but Windows standalone symlink EPERM; live signed-in attach not browser-tested because Google OAuth is unset; live :2567/:3000 not restarted | F08
 2026-12-28 | C06 | bridges.ts, paths.ts, worldgen index/tests, expedition.ts wet/meet/swim, terrain/landscape/JournalMap/Expedition, expedition.css, readability.css, test-expedition bridge walk, EXPEDITION.md | worldgen 46/46 including 4 bridge tests; host bridge both-banks + shore tests passed; worldgen/host/web typecheck | deck paint not browser-smoked; gaps wider than 8 tiles still stop trails; live :2567/:3000 not restarted | C12 or D05
+2026-12-29 | D07 | EcologyNotebook.tsx, protocol habitat note, ECOLOGY-NOTEBOOK.md, EXPEDITION.md, EXPEDITION-QUEUE.md | source review rechecked 10 answers against cited pages; web/protocol typecheck passed; corrected Bluewater air density, Ember Basin magma contents, Glass Hollow prompt, Rime Shelf albedo figures, High Aerie molecule wording | classroom reading-level pass still open; not a named specialist signature; High Aerie may need travel beyond the camp sample | F06/F08 Full verification
+2026-12-29 | F06/F08 Full verification | test-rating.mts BOM-safe env load | F06 8/8; F08 4/4 including Prisma settle-once; rating 22/22; gameserver 292/292; pnpm test passed; host/web/protocol/rating typecheck passed; ranked stays off | Full production build compiled and generated pages, then Windows standalone symlink EPERM; F06/F08 stay unchecked; live signed-in attach not browser-tested; live duels unrated and rating store unmounted | Full production build on a symlink-capable host, then mark F06/F08
+2026-12-29 | F11 vote | seasonVote.ts, season-report.mts, test-season-vote.mts, SEASON.md, EXPEDITION.md | closed vote record; third extra cap rejected; live friendly cap stays L5; Open Arena stays available; ranked stays off | no vote UI or account ballot; listed caps are not live formats; F11 stays open | F11 live publication or F10 remaining gate items
+2026-12-29 | F11 live telemetry | seasonTelemetry.ts, expedition.ts finish hook, season-report.mts, test-season-telemetry.mts, SEASON.md, EXPEDITION.md, HOSTING.md, PRIVACY.md | season+vote+telemetry tests 24/24; finished friendly/wild matches record pick and win counts with sample sizes; season report ingests live counts when present and falls back to simulation; ranked stays off; Open Arena stays available and is excluded from live tallies | live rates have no bootstrap intervals; B09 still console-only; matchup cells still lack B03 intervals; vote UI still absent; gameserver typecheck currently fails on unrelated expedition.ts ranked/integrity edits | F12 waits until the first ladder works
+2026-12-29 | Windows Full production build | next.config distDir, tools/windows-standalone-copy.cjs, tools/next-web-build.mjs, tools/full-production-build.mjs, web/root package scripts, HOSTING.md, EXPEDITION-QUEUE.md | `pnpm build:full` passed on Windows without Developer Mode; output in `.next-full`; live `.next` untouched; standalone `/` and `/privacy` returned 200 on :3456 | F06/F08 Full still needs Host + Web + `pnpm test` recheck; live signed-in attach untested; ranked stays off | F06/F08 Full verification
+2026-12-29 | F06/F08 Full verification | Host 374/374; `pnpm test`; `pnpm -r typecheck`; `pnpm build:full` already passed on Windows | F06/F08 marked done. Guest play stays available. Rating store is mounted; nearby duels stay unrated while ranked is off | live signed-in Google attach untested because OAuth is unset; live `:2567`/`:3000` not restarted | F11 uncertainty or remaining ranked-gate gaps
+2026-12-29 | F11 live uncertainty | seasonTelemetry.ts, season-report.mts, test-season.mts, test-season-telemetry.mts, SEASON.md, EXPEDITION.md, EXPEDITION-QUEUE.md | season+vote+telemetry tests 29/29; gameserver typecheck passed; live pick/win rates publish sample counts and a 95% Wilson score interval when n>=30, otherwise uncertainty null; B03 bootstrap stays on simulation; Open Arena stays excluded from live tallies; ranked stays off; closed vote UI is present | B09 still console-only; matchup cells still lack B03 intervals; ballots stay closed while ranked is off; no account ballot; listed extra caps are not live formats | remaining ranked-gate gaps; F12 waits until the first ladder works
+2026-12-29 | D07 | EcologyNotebook.tsx, ECOLOGY-NOTEBOOK.md, EXPEDITION-QUEUE.md | independent source review fetched cited pages; web typecheck passed; 127.0.0.1:3000 journal opened 10 prompts; Clover Downs answer visible after visit; nine other regions stayed locked; locked Elderwood showed the prompt and hid the answer; 390x844 notebook readable; closing returned to play | classroom reading-level pass still open; not a named specialist signature; High Aerie may need travel beyond the camp sample | D08 or remaining classroom review

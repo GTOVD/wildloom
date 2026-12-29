@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
   COLLECTION_SIZE, GENERATION_VERSION, LEGACY_GENERATION_VERSION, RULESET_ID,
-  cloneLoadoutBook, readLoadoutBook, species, type ExpeditionLoadoutBook, type Kind,
+  cloneLoadoutBook, readLoadoutBook, migrateAffinity, LEGACY_SPECIES_FOR_AFFINITY,
+  species, type ExpeditionLoadoutBook, type Kind,
 } from "@wildloom/protocol";
 import type { Identity } from "./ecology.js";
 import { cloneDiscovery, emptyDiscovery, readDiscovery, type DiscoveryBook } from "./discovery.js";
@@ -67,14 +68,26 @@ function recordedGeneration(value: unknown): number {
 
 function identity(value: unknown): value is Identity {
   if (!value || typeof value !== "object") return false;
-  const unit = value as Identity;
-  return Number.isInteger(unit.seed) && Object.hasOwn(species, unit.element);
+  const unit = value as Identity & { element?: unknown };
+  return Number.isInteger(unit.seed) && !!migrateAffinity(unit.element);
 }
 
 function stampIdentity(value: unknown): Identity {
   if (!identity(value)) invalid();
   const unit = value as Identity;
-  return { seed: unit.seed, element: unit.element, generation: recordedGeneration(unit.generation) };
+  const element = migrateAffinity(unit.element)!;
+  const generation = recordedGeneration(unit.generation);
+  const speciesId = typeof unit.speciesId === "string" && unit.speciesId
+    ? unit.speciesId
+    : LEGACY_SPECIES_FOR_AFFINITY[element];
+  const stage = unit.stage === 2 || unit.stage === 3 ? unit.stage : 1;
+  const secondary = migrateAffinity(unit.secondary);
+  const composed = Array.isArray(unit.composed) ? unit.composed : undefined;
+  return {
+    seed: unit.seed, element, generation, speciesId, stage,
+    ...(secondary && secondary !== element ? { secondary } : {}),
+    ...(composed ? { composed } : {}),
+  };
 }
 
 function stampRuleset(value: unknown): string {
@@ -106,7 +119,7 @@ export function validate(raw: unknown): Save {
     xp: s.xp as number,
     team,
     visited: s.visited as string[],
-    seen: s.seen as Kind[],
+    seen: (s.seen as unknown[]).map(migrateAffinity).filter((kind): kind is Kind => !!kind),
     discovery: readDiscovery(s.discovery),
     training,
     loadouts: revised.loadouts,
@@ -158,6 +171,10 @@ export function serialize(save: Save): string {
       seed: unit.seed,
       element: unit.element,
       generation: unit.generation ?? GENERATION_VERSION,
+      ...(unit.speciesId ? { speciesId: unit.speciesId } : {}),
+      ...(unit.stage ? { stage: unit.stage } : {}),
+      ...(unit.secondary ? { secondary: unit.secondary } : {}),
+      ...(unit.composed ? { composed: unit.composed } : {}),
     })),
     visited: save.visited,
     seen: save.seen,
@@ -183,6 +200,10 @@ export function cloneSave(save: Save): Save {
       seed: unit.seed,
       element: unit.element,
       generation: unit.generation ?? GENERATION_VERSION,
+      ...(unit.speciesId ? { speciesId: unit.speciesId } : {}),
+      ...(unit.stage ? { stage: unit.stage } : {}),
+      ...(unit.secondary ? { secondary: unit.secondary } : {}),
+      ...(unit.composed ? { composed: unit.composed } : {}),
     })),
     visited: [...save.visited],
     seen: [...save.seen],

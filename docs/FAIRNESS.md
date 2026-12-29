@@ -1,13 +1,16 @@
 # Wildloom fairness and the trusted-host model
 
-December 28, 2026 · This note describes how Expedition currently decides
-hidden simultaneous choices, and the commit-reveal scheme that can later
-make those choices independently checkable. It is **not** a ranked-play
-claim, a completed security review, or a public-service guarantee.
+December 29, 2026 · This note describes how Expedition decides hidden
+simultaneous choices, and the optional `wildloom-commit-v1` live path.
+It is **not** a ranked-play claim, a completed security review, or a
+public-service guarantee.
 
-Live combat still uses the trusted-host locks in `expedition.ts`. The
-library in `apps/gameserver/src/fairness.ts` is off unless a later change
-wires it. `FAIRNESS_COMMIT_REVEAL_LIVE` stays `false`.
+Default live combat still uses the trusted-host locks in `expedition.ts`.
+Set `EXPEDITION_COMMIT_REVEAL=1` to require commit-then-reveal on friendly
+duels. `FAIRNESS_COMMIT_REVEAL_LIVE` stays `false`, so an unset flag keeps
+current `act` clients working. Independent review is outstanding.
+The review packet is [FAIRNESS-REVIEW.md](FAIRNESS-REVIEW.md). F05 stays
+fail until a named reviewer records a signature there.
 
 ## Trusted-host model
 
@@ -79,6 +82,17 @@ SHA-256( canonical JSON of {
 } )
 ```
 
+When a custom loadout pick is committed, the same payload also includes
+`move_id`. Beginner Strike / Guard / Setup / Switch omit that field, so
+an old client that never sent `move_id` still hashes and verifies the
+same beginner encoding.
+
+```
+SHA-256( canonical JSON of {
+  alg, matchId, move, move_id, nonce, ruleset, scheme, seat, target, turn
+} )
+```
+
 Canonical choice encoding:
 
 - `strike`, `guard` and `setup` always use `target: null`.
@@ -86,6 +100,12 @@ Canonical choice encoding:
   non-negative integer bench index.
 - A non-switch with a target is rejected, so two encodings cannot hide
   the same intent.
+- A present `move_id` is a stable loadout id (`preview.slam`,
+  `preview.blast`). Slam and Blast both map onto live Strike, so the
+  hash binds the equipped id as well as the action. Omitting `move_id`
+  after committing one, or swapping Slam for Blast at reveal, is a
+  mismatch.
+- `switch` cannot carry a `move_id`.
 
 The nonce must be fresh for every commitment. Reusing a nonce across
 turns or seats is rejected. The match id, ruleset, turn index and seat
@@ -95,14 +115,18 @@ match, turn or seat.
 Hiding depends on the nonce. The action set is tiny; hashing the move
 alone would be trivial to invert.
 
+The browser client uses the same canonical encoding from
+`packages/protocol/src/expeditionFairness.ts` and Web Crypto SHA-256.
+
 ## Turn protocol
 
 1. **Commit.** Each seat publishes only the 64-character commitment.
    The public view contains no move and no nonce.
 2. **Wait.** A reveal is refused until both seats have committed, or
    until a seat that never committed is recorded as a timeout default.
-3. **Reveal.** Each committed seat opens `{ move, target, nonce }`. The
-   verifier recomputes the hash. A mismatch rejects the turn.
+3. **Reveal.** Each committed seat opens `{ move, target, nonce }`, plus
+   `move_id` when that id was inside the commitment. The verifier
+   recomputes the hash. A mismatch rejects the turn.
 4. **Publish.** Openings become public only after every committed seat
    on that turn has opened honestly. A rejected turn drops held openings
    and does not publish nonces or moves from the failed reveal.
@@ -112,17 +136,44 @@ choices.
 
 Anyone with the finished transcript can recompute every SHA-256 digest.
 That independent check is the point of the scheme. It still assumes the
-commitments were collected **before** reveals. A host that sees both
-openings and then writes commitments is outside this model; live
-Expedition is still that kind of host.
+commitments were collected **before** reveals.
+
+## Optional live path
+
+When `EXPEDITION_COMMIT_REVEAL=1`:
+
+- Friendly duels advertise `commitReveal` on `ready` and on the duel
+  snapshot.
+- Clients send `commit` with the hash, then `reveal` with move and nonce
+  after both seats have committed. A custom pick also sends the same
+  `move_id` that was hashed.
+- Plain `act` is ignored for those combat turns and for KO send-in
+  picks so a current client cannot skip the commitment.
+- A KO send-in target is committed, then revealed. Only seats that must
+  replace lock a switch. If both sides faint together, neither reveal
+  opens until both commitments are in. Timeout still sends the next
+  living ally.
+- A hash mismatch ends the match as `Commitment mismatch.` Held openings
+  are dropped. The reject path does not publish either nonce or the
+  honest seat's move.
+- Finished matches store the fairness transcript on the replay when at
+  least one turn completed. Guest-key scanning ignores those 64-hex
+  commitments and nonces.
+
+Wild encounters and Open Arena still use the host `act` / pending path.
+Custom `move_id` is inside the commitment hash when present, and the
+reveal must open that same id. Beginner reveals without `move_id` still
+verify. The host still sees both openings before it resolves HP;
+commit-reveal binds the choices, and the host remains the resolver.
+
+Leave the flag unset for ordinary trusted-host play.
 
 ## What this ticket does not do
 
-- It does not switch live duels onto commit-reveal.
-- It does not add F04 decision banks or change the 25s friendly clock.
-- It does not put commitments into F01 replay files.
+- It does not enable commit-reveal by default.
+- It does not add F04 decision banks or change the friendly clock.
 - It does not claim ranked readiness, matchmaking integrity, or a
-  completed independent review. F10 still requires those reviews.
+  completed independent review. F10 still requires that review.
 
-Until that review, and until the live host stops holding pending moves
-in the clear, do not advertise provable fairness or ranking.
+Until that review, do not advertise provable fairness or ranking.
+Enabling the host flag does not open ranked play.

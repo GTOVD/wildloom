@@ -18,6 +18,12 @@ import {
   loadMatchupReport,
 } from "./season-report.mts";
 import { rankedGateOpen, rankedLive } from "./src/rankedGate.js";
+import {
+  LIVE_UNCERTAINTY_METHOD,
+  LIVE_UNCERTAINTY_MIN_SAMPLES,
+  emptySeasonTelemetry,
+  recordFinishedMatch,
+} from "./src/seasonTelemetry.js";
 import { DEFAULT_SEED, surveyWorld } from "./survey.mts";
 
 const emptyGrid = (fill: number) => ELEMENTS.map(() => ELEMENTS.map(() => fill));
@@ -132,7 +138,7 @@ test("season report publishes sample counts, uncertainty and keeps ranked off", 
       assert.equal(el.wins + el.losses + el.draws, 5120);
     }
     assert.equal(row.conditional.length, ELEMENTS.length ** 2);
-    const cell = row.conditional.find((item) => item.attacker === "Ember" && item.defender === "Tide");
+    const cell = row.conditional.find((item) => item.attacker === "TH" && item.defender === "AQ");
     assert.ok(cell);
     assert.equal(cell!.winRate.sampleCount, 256);
     assert.equal(cell!.winRate.uncertainty, null);
@@ -214,6 +220,66 @@ test("missing balance JSON fails with a regenerate hint", () => {
   );
 });
 
+test("live publication keeps sample counts and adds Wilson uncertainty when n is large enough", () => {
+  let small = emptySeasonTelemetry("2026-12-29T00:00:00.000Z");
+  small = recordFinishedMatch(small, {
+    matchId: "season-small",
+    format: "friendly",
+    p1Elements: ["TH"],
+    p2Elements: ["AQ"],
+    result: "p1",
+  }).snapshot;
+  const smallReport = buildSeasonReport({
+    matchups: fixtureMatchups(0.5),
+    uncertainty: fixtureUncertainty(0.5),
+    telemetry: small,
+    generatedAt: "2026-12-29T00:00:00.000Z",
+  });
+  assert.equal(smallReport.live.available, true);
+  if (!smallReport.live.available) throw new Error("expected live publication");
+  const smallEmber = smallReport.live.friendly.elements.find((row) => row.element === "TH");
+  assert.ok(smallEmber);
+  assert.equal(smallEmber!.pickRate.sampleCount, 2);
+  assert.equal(smallEmber!.pickRate.uncertainty, null);
+  assert.equal(smallEmber!.winRate.sampleCount, 1);
+  assert.equal(smallEmber!.winRate.uncertainty, null);
+
+  let large = emptySeasonTelemetry("2026-12-29T00:00:00.000Z");
+  for (let i = 0; i < LIVE_UNCERTAINTY_MIN_SAMPLES; i++) {
+    large = recordFinishedMatch(large, {
+      matchId: `season-large-${i}`,
+      format: "friendly",
+      p1Elements: ["MI"],
+      p2Elements: ["GA"],
+      result: i % 2 === 0 ? "p1" : "p2",
+    }).snapshot;
+  }
+  const largeReport = buildSeasonReport({
+    matchups: fixtureMatchups(0.5),
+    uncertainty: fixtureUncertainty(0.5),
+    telemetry: large,
+    generatedAt: "2026-12-29T00:00:00.000Z",
+  });
+  assert.equal(largeReport.governance.rankedLive, false);
+  assert.equal(largeReport.patch.coefficient, "DAZE_MULT");
+  assert.ok(largeReport.patch.rationale.includes("0.78"));
+  assert.equal(largeReport.governance.levelCaps.maxAdditional, MAX_ADDITIONAL_LEVEL_CAPS);
+  assert.equal(largeReport.governance.vote.voteOpen, false);
+  assert.equal(largeReport.governance.openArena.status, detectOpenArena().status);
+  assert.equal(largeReport.live.available, true);
+  if (!largeReport.live.available) throw new Error("expected live publication");
+  const stone = largeReport.live.friendly.elements.find((row) => row.element === "MI");
+  assert.ok(stone);
+  assert.equal(stone!.pickRate.source, "live");
+  assert.equal(stone!.pickRate.sampleCount, 60);
+  assert.equal(stone!.winRate.sampleCount, 30);
+  assert.equal(stone!.winRate.uncertainty?.method, LIVE_UNCERTAINTY_METHOD);
+  assert.ok(stone!.pickRate.uncertainty);
+  assert.ok(stone!.winRate.uncertainty);
+  const strike = largeReport.simulation.policies.strike.elements[0]!;
+  assert.equal(strike.winRate.uncertainty?.method, "paired percentile bootstrap by seed");
+});
+
 test("generator reads existing JSON snapshots without enabling ranked", () => {
   const dir = mkdtempSync(join(tmpdir(), "wildloom-season-"));
   const matchupPath = join(dir, "balance-matchups.json");
@@ -223,6 +289,7 @@ test("generator reads existing JSON snapshots without enabling ranked", () => {
   const report = generateSeasonReport({
     matchupPath,
     uncertaintyPath,
+    telemetryPath: join(dir, "missing-telemetry.json"),
     includeSurvey: false,
     outPath: "",
     generatedAt: "2026-12-28T00:00:00.000Z",

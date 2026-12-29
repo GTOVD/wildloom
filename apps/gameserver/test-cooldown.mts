@@ -15,7 +15,7 @@ import {
   rejectForcedSkip, resolveCooldownTurn, runCooldownReport,
 } from "./src/cooldown.js";
 
-function creature(name: string, element: Element = "Ember", level = 5): Creature {
+function creature(name: string, element: Element = "TH", level = 5): Creature {
   const ref = refStat(level);
   return {
     ...buildTeam(17, "identity", level, [name], 1)[0]!,
@@ -25,8 +25,8 @@ function creature(name: string, element: Element = "Ember", level = 5): Creature
 }
 
 const duelTeams = () => ({
-  p1: [creature("One", "Ember")],
-  p2: [creature("Two", "Tide")],
+  p1: [creature("One", "TH")],
+  p2: [creature("Two", "AQ")],
 });
 
 test("live cooldown stays off and live combat does not import the experiment", () => {
@@ -40,8 +40,8 @@ test("live cooldown stays off and live combat does not import the experiment", (
 });
 
 test("policy none matches live resolveTurn on the beginner preset", () => {
-  const live = createBattle(11, "A", [creature("One")], "B", [creature("Two", "Tide")]);
-  const experiment = createCooldownBattle(11, [creature("One")], [creature("Two", "Tide")], {
+  const live = createBattle(11, "A", [creature("One")], "B", [creature("Two", "AQ")]);
+  const experiment = createCooldownBattle(11, [creature("One")], [creature("Two", "AQ")], {
     policy: "none",
   });
   const turns: [string, string][] = [["strike", "guard"], ["setup", "strike"], ["strike", "strike"]];
@@ -106,13 +106,13 @@ test("forced skipped turns are rejected", () => {
 });
 
 test("repetition decay keeps every move legal and weakens a repeated Strike", () => {
-  const first = createCooldownBattle(11, [creature("One")], [creature("Two", "Tide")], {
+  const first = createCooldownBattle(11, [creature("One")], [creature("Two", "AQ")], {
     policy: "none",
   });
   resolveCooldownTurn(first, "strike", "setup");
   const firstLoss = first.battle.p2.team[0]!.maxHp - first.battle.p2.team[0]!.hp;
 
-  const decay = createCooldownBattle(11, [creature("One")], [creature("Two", "Tide")], {
+  const decay = createCooldownBattle(11, [creature("One")], [creature("Two", "AQ")], {
     policy: "repetition-decay",
   });
   resolveCooldownTurn(decay, "strike", "setup");

@@ -12,7 +12,7 @@ export const PACK_SIZE = PARTY_SIZE;
 export const PACK_RADIUS = 80;
 export const isPackMateId = (id: string): boolean => id.startsWith("pack:");
 
-const sameMedium = (wild: Wild, wet: boolean): boolean => (wild.element === "Tide") === wet;
+const sameMedium = (wild: Wild, wet: boolean): boolean => (wild.element === "AQ") === wet;
 
 function packMate(
   lead: Wild, slot: number, trainerLevel: number, worldSeed: string, biomeAt: (p: Point) => string,
@@ -22,8 +22,10 @@ function packMate(
   const element = (pool[seed % pool.length] ?? lead.element) as Kind;
   return {
     x: lead.x, y: lead.y, id: `pack:${lead.id}:${slot}`, seed, element,
-    name: species[element], level: clampLevel(trainerLevel + (seed >>> 20) % 3 - 1),
+    name: `${lead.name.split(" ")[0] ?? "Wild"} ${species[element]}`,
+    level: clampLevel(trainerLevel + (seed >>> 20) % 3 - 1),
     variant: appearanceVariant(seed),
+    speciesId: lead.speciesId, stage: lead.stage, secondary: lead.secondary,
   };
 }
 

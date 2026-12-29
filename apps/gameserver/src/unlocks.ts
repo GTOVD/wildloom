@@ -1,13 +1,19 @@
 // E15 earned-unlock ledger. Marks are granted by play, never purchased.
 // Cosmetics, E06 sidegrade unlocks and training respec spend those marks.
 // A price-rules revision invalidates over-budget loadouts and refunds once.
-// Live combat stats, XP and loadout budget never come from this ledger.
+// Marks never change combat stats, XP or loadout budget. An unlocked
+// family-matching sidegrade may apply in live Expedition combat. When both
+// family sidegrades are owned, a trainer may persist one chosen trait per
+// companion. An unset choice keeps the first catalog entry.
 import {
-  EXPEDITION_BUILD_BUDGET, EXPEDITION_PRICE_RULES, companionLoadoutKey,
+  EXPEDITION_BUILD_BUDGET, EXPEDITION_LATER_RESPEC_COST, EXPEDITION_PRICE_RULES,
+  EXPEDITION_PURCHASE_COSMETICS, EXPEDITION_REWARD_COSMETICS, EXPEDITION_SIDEGRADE_CATALOG,
+  EXPEDITION_SIDEGRADE_UNLOCK_COST, companionLoadoutKey,
   parseExpeditionMove, parseStoredLoadout, priceExpeditionBuild, readLoadoutBook,
-  type ExpeditionLoadoutBook, type Kind,
+  type ExpeditionLoadoutBook, type ExpeditionPurchaseCosmeticId,
+  type ExpeditionRewardCosmeticId, type Kind,
 } from "@wildloom/protocol";
-import { TRAITS, type TraitId } from "./traits.js";
+import { type TraitId } from "./traits.js";
 import { cloneLedger, defaultUnit, unitLegal, type TrainingLedger } from "./training.js";
 import type { Identity } from "./ecology.js";
 
@@ -15,27 +21,22 @@ export const UNLOCK_SCHEMA = "expedition.unlocks.v1" as const;
 export const UNLOCK_CURRENCY = "marks" as const;
 export const REAL_MONEY_POWER = false;
 export const MARKS_PER_WILD_WIN = 2;
-export const SIDEGRADE_UNLOCK_COST = 8;
-export const RESPEC_COST = 5;
+export const SIDEGRADE_UNLOCK_COST = EXPEDITION_SIDEGRADE_UNLOCK_COST;
+export const RESPEC_COST = EXPEDITION_LATER_RESPEC_COST;
 export const PRICE_REVISION_REFUND = 8;
 export const MAX_UNLOCK_TXS = 512;
 export const MAX_UNLOCK_ID = 160;
+export const MAX_TRAIT_CHOICES = 64;
 
-export const REWARD_COSMETICS = [
-  "cosmetic.starter.ribbon",
-  "cosmetic.recruit.ember", "cosmetic.recruit.tide", "cosmetic.recruit.bloom",
-  "cosmetic.recruit.volt", "cosmetic.recruit.frost", "cosmetic.recruit.stone",
-  "cosmetic.recruit.zephyr", "cosmetic.recruit.umbra", "cosmetic.recruit.lux",
-  "cosmetic.recruit.ferro",
-] as const;
+export const REWARD_COSMETICS: readonly ExpeditionRewardCosmeticId[] =
+  EXPEDITION_REWARD_COSMETICS.map(item => item.id);
 
-export const PURCHASE_COSMETICS = {
-  "cosmetic.journal.seal": 4,
-  "cosmetic.camp.lantern": 6,
-} as const;
+export const PURCHASE_COSMETICS = Object.fromEntries(
+  EXPEDITION_PURCHASE_COSMETICS.map(item => [item.id, item.cost]),
+) as { readonly [K in ExpeditionPurchaseCosmeticId]: number };
 
-export type RewardCosmeticId = (typeof REWARD_COSMETICS)[number];
-export type PurchaseCosmeticId = keyof typeof PURCHASE_COSMETICS;
+export type RewardCosmeticId = ExpeditionRewardCosmeticId;
+export type PurchaseCosmeticId = ExpeditionPurchaseCosmeticId;
 export type CosmeticId = RewardCosmeticId | PurchaseCosmeticId;
 
 export type UnlockTxKind = "grant" | "cosmetic" | "sidegrade" | "respec" | "refund";
@@ -54,6 +55,8 @@ export type UnlockLedger = {
   marks: number;
   cosmetics: string[];
   sidegrades: string[];
+  /** Companion key `${seed}:${element}` → owned family-matching trait. */
+  chosen: Record<string, string>;
   respecs: number;
   refunded: string[];
   txs: UnlockTx[];
@@ -75,7 +78,7 @@ const TX_KINDS = new Set<UnlockTxKind>(["grant", "cosmetic", "sidegrade", "respe
 const REWARD_SET = new Set<string>(REWARD_COSMETICS);
 const PURCHASE_SET = new Set<string>(Object.keys(PURCHASE_COSMETICS));
 const COSMETIC_SET = new Set<string>([...REWARD_COSMETICS, ...Object.keys(PURCHASE_COSMETICS)]);
-const SIDEGRADE_SET = new Set<string>(TRAITS.map(trait => trait.id));
+const SIDEGRADE_SET = new Set<string>(EXPEDITION_SIDEGRADE_CATALOG.map(item => item.id));
 const FORBIDDEN = /purchase|iap|stripe|cash|premium|paid|usd|eur|real[-_ ]?money/i;
 
 export const livePriceContext = (): PriceContext => ({
@@ -91,6 +94,7 @@ export function emptyUnlocks(priceRules = EXPEDITION_PRICE_RULES): UnlockLedger 
     marks: 0,
     cosmetics: [],
     sidegrades: [],
+    chosen: {},
     respecs: 0,
     refunded: [],
     txs: [],
@@ -106,14 +110,28 @@ export function cloneUnlocks(ledger: UnlockLedger | undefined): UnlockLedger {
     marks: source.marks,
     cosmetics: [...source.cosmetics],
     sidegrades: [...source.sidegrades],
+    chosen: { ...(source.chosen ?? {}) },
     respecs: source.respecs,
     refunded: [...source.refunded],
     txs: source.txs.map(tx => ({ id: tx.id, kind: tx.kind, marks: tx.marks, item: tx.item })),
   };
 }
 
+const RECRUIT_COSMETIC: Record<string, RewardCosmeticId> = {
+  TH: "cosmetic.recruit.ember", Ember: "cosmetic.recruit.ember",
+  AQ: "cosmetic.recruit.tide", Tide: "cosmetic.recruit.tide",
+  FL: "cosmetic.recruit.bloom", Bloom: "cosmetic.recruit.bloom",
+  GA: "cosmetic.recruit.volt", Volt: "cosmetic.recruit.volt",
+  CY: "cosmetic.recruit.frost", Frost: "cosmetic.recruit.frost",
+  MI: "cosmetic.recruit.stone", Stone: "cosmetic.recruit.stone", Ferro: "cosmetic.recruit.ferro",
+  AE: "cosmetic.recruit.zephyr", Zephyr: "cosmetic.recruit.zephyr",
+  VO: "cosmetic.recruit.umbra", Umbra: "cosmetic.recruit.umbra",
+  LU: "cosmetic.recruit.lux", Lux: "cosmetic.recruit.lux",
+  SO: "cosmetic.recruit.sonic", CR: "cosmetic.recruit.corrosive", PL: "cosmetic.recruit.plasmic",
+};
+
 export function recruitCosmetic(element: Kind | string): RewardCosmeticId {
-  return `cosmetic.recruit.${String(element).toLowerCase()}` as RewardCosmeticId;
+  return RECRUIT_COSMETIC[String(element)] ?? "cosmetic.recruit.ember";
 }
 
 function txId(value: unknown): value is string {
@@ -174,6 +192,26 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
+const SIDEGRADE_FAMILY = new Map<string, string>(
+  EXPEDITION_SIDEGRADE_CATALOG.map(item => [item.id, item.family]),
+);
+
+function readChosen(raw: unknown, owned: readonly string[]): Record<string, string> {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const ownedSet = new Set(owned);
+  const chosen: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(chosen).length >= MAX_TRAIT_CHOICES) break;
+    if (typeof key !== "string" || !key || key.length > MAX_UNLOCK_ID || FORBIDDEN.test(key)) continue;
+    if (typeof value !== "string" || !SIDEGRADE_SET.has(value) || !ownedSet.has(value)) continue;
+    const family = key.includes(":") ? key.slice(key.indexOf(":") + 1) : "";
+    if (family && SIDEGRADE_FAMILY.get(value) !== family) continue;
+    chosen[key] = value;
+  }
+  return chosen;
+}
+
 /** Missing ledgers become empty. Present but illegal ledgers return null. */
 export function readUnlocks(raw: unknown): UnlockLedger | null {
   if (raw === undefined) return emptyUnlocks();
@@ -209,6 +247,7 @@ export function readUnlocks(raw: unknown): UnlockLedger | null {
     marks: owned.marks,
     cosmetics: owned.cosmetics,
     sidegrades: owned.sidegrades,
+    chosen: readChosen(value.chosen, owned.sidegrades),
     respecs: owned.respecs,
     refunded: owned.refunded,
     txs,
@@ -269,11 +308,40 @@ export function unlockSidegrade(ledger: UnlockLedger, trait: string): UnlockLedg
   });
 }
 
+export function companionTraitChoice(
+  ledger: UnlockLedger | undefined,
+  identity: Identity,
+): string | null {
+  const trait = ledger?.chosen?.[companionLoadoutKey(identity)];
+  return typeof trait === "string" ? trait : null;
+}
+
+/** Persist one owned family-matching trait for a companion. Null restores the catalog default. */
+export function chooseCompanionTrait(
+  ledger: UnlockLedger,
+  identity: Identity,
+  trait: string | null,
+): UnlockLedger {
+  const next = cloneUnlocks(ledger);
+  const key = companionLoadoutKey(identity);
+  if (trait == null || trait === "") {
+    delete next.chosen[key];
+    return next;
+  }
+  if (!SIDEGRADE_SET.has(trait)) throw new UnlockError("Unknown sidegrade");
+  if (!next.sidegrades.includes(trait)) throw new UnlockError("Sidegrade is locked");
+  if (SIDEGRADE_FAMILY.get(trait) !== identity.element) {
+    throw new UnlockError("That trait does not match this companion");
+  }
+  next.chosen[key] = trait;
+  return next;
+}
+
 export function respecCost(ledger: UnlockLedger): number {
   return ledger.respecs === 0 ? 0 : RESPEC_COST;
 }
 
-/** Record a respec spend. Training mutation stays with the E08 editor. */
+/** Record a respec spend. Training Reset and Unlocks both use `respecTraining`. */
 export function recordRespec(ledger: UnlockLedger, identity: Identity): UnlockLedger {
   const key = companionLoadoutKey(identity);
   const cost = respecCost(ledger);

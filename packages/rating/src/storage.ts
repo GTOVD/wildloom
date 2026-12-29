@@ -8,6 +8,7 @@ import {
   isEstablished,
   isPlacing,
   settleMatch,
+  type EstablishedPlayer,
   type GameOutcome,
   type PlacementGame,
   type RatedPlayer,
@@ -68,6 +69,31 @@ export interface RatingStore {
   getRating(playerId: string, game: string, format: string): Promise<RatedPlayer>;
   getSettlement(matchId: string): Promise<SettlementReceipt | undefined>;
   settle(result: MatchResult): Promise<SettlementReceipt>;
+  /**
+   * Settle one human seat against a calibration bot's published rating.
+   * The bot is not written as a ladder player row.
+   */
+  settlePublishedOpponent(result: MatchResult, opponentRating: number): Promise<SettlementReceipt>;
+}
+
+/** Published calibration-bot ids. These must never become ladder player rows. */
+const CALIBRATION_BOT_ID = /^cal-(1200|1350|1500|1650|1800)$/;
+
+export function isCalibrationBotRatingId(playerId: string): boolean {
+  return CALIBRATION_BOT_ID.test(playerId);
+}
+
+/** Drop leftover calibration-bot ids stored as ordinary ladder player rows. */
+export function dropCalibrationBotRatingRows(ledger: RatingLedger): boolean {
+  let dropped = false;
+  for (const key of [...ledger.ratings.keys()]) {
+    const playerId = key.split("\0")[0];
+    if (playerId && isCalibrationBotRatingId(playerId)) {
+      ledger.ratings.delete(key);
+      dropped = true;
+    }
+  }
+  return dropped;
 }
 
 export function emptyRatedPlayer(): RatedPlayer {
@@ -221,6 +247,28 @@ export function createSerialQueue(): <T>(work: () => Promise<T> | T) => Promise<
   };
 }
 
+function rejectCalibrationBotSeats(result: MatchResult): void {
+  if (isCalibrationBotRatingId(result.playerId) || isCalibrationBotRatingId(result.opponentId)) {
+    invalid("Calibration bots are not ladder players");
+  }
+}
+
+function publishedCalibrationOpponent(opponentRating: number): EstablishedPlayer {
+  if (typeof opponentRating !== "number" || !Number.isFinite(opponentRating)) {
+    invalid("opponentRating must be a finite number");
+  }
+  return { phase: "established", rating: opponentRating };
+}
+
+function assertPublishedReceipt(receipt: SettlementReceipt, opponentRating: number): void {
+  if (
+    receipt.opponentBefore.phase !== "established" ||
+    receipt.opponentBefore.rating !== opponentRating
+  ) {
+    invalid("Match result already settled with a different payload");
+  }
+}
+
 /**
  * Apply one match to an in-memory ledger.
  * A known match id returns the original receipt and does not change ratings.
@@ -228,6 +276,7 @@ export function createSerialQueue(): <T>(work: () => Promise<T> | T) => Promise<
  */
 export function settleLedger(ledger: RatingLedger, raw: unknown): SettlementReceipt {
   const result = validateMatchResult(raw);
+  rejectCalibrationBotSeats(result);
   const existing = ledger.settled.get(result.id);
   if (existing) {
     if (!sameMatchPayload(existing, result)) {
@@ -260,6 +309,56 @@ export function settleLedger(ledger: RatingLedger, raw: unknown): SettlementRece
   return cloneReceipt(receipt, true);
 }
 
+/**
+ * Settle a human against a calibration bot's published rating.
+ * Placers record that published rating. Established ratings stay unchanged.
+ * The bot id is not written as a ladder player row.
+ */
+export function settlePublishedOpponentLedger(
+  ledger: RatingLedger,
+  raw: unknown,
+  opponentRating: number,
+): SettlementReceipt {
+  const result = validateMatchResult(raw);
+  if (isCalibrationBotRatingId(result.playerId) || !isCalibrationBotRatingId(result.opponentId)) {
+    invalid("Published opponent settlement requires a calibration bot opponent");
+  }
+  const published = publishedCalibrationOpponent(opponentRating);
+  const existing = ledger.settled.get(result.id);
+  if (existing) {
+    if (!sameMatchPayload(existing, result)) {
+      invalid("Match result already settled with a different payload");
+    }
+    assertPublishedReceipt(existing, opponentRating);
+    return cloneReceipt(existing, false);
+  }
+
+  const playerKey = ratingKey(result.playerId, result.game, result.format);
+  const opponentKey = ratingKey(result.opponentId, result.game, result.format);
+  const playerBefore = cloneRatedPlayer(ledger.ratings.get(playerKey) ?? emptyRatedPlayer());
+  const opponentBefore = cloneRatedPlayer(published);
+  const playerAfter = isPlacing(playerBefore)
+    ? settleMatch(playerBefore, published, result.outcome).player
+    : cloneRatedPlayer(playerBefore);
+  const receipt: SettlementReceipt = {
+    matchId: result.id,
+    applied: true,
+    game: result.game,
+    format: result.format,
+    playerId: result.playerId,
+    opponentId: result.opponentId,
+    outcome: result.outcome,
+    playerBefore,
+    opponentBefore,
+    playerAfter: cloneRatedPlayer(playerAfter),
+    opponentAfter: cloneRatedPlayer(published),
+  };
+  ledger.ratings.set(playerKey, cloneRatedPlayer(receipt.playerAfter));
+  ledger.ratings.delete(opponentKey);
+  ledger.settled.set(result.id, cloneReceipt(receipt, true));
+  return cloneReceipt(receipt, true);
+}
+
 export function ledgerRating(
   ledger: RatingLedger,
   playerId: string,
@@ -269,5 +368,9 @@ export function ledgerRating(
   assertToken(playerId, "playerId");
   assertToken(game, "game");
   assertToken(format, "format");
+  if (isCalibrationBotRatingId(playerId)) {
+    ledger.ratings.delete(ratingKey(playerId, game, format));
+    return emptyRatedPlayer();
+  }
   return cloneRatedPlayer(ledger.ratings.get(ratingKey(playerId, game, format)) ?? emptyRatedPlayer());
 }

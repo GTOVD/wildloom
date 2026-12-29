@@ -1,9 +1,29 @@
 # Matchmaking (F09)
 
-This is the ranked queue module. Live Expedition play does **not** use it.
-Nearby friendly duels stay unrated. Ranked stays off:
+This is the ranked queue module. The Expedition host mounts it behind
+`rankedLive()`. Nearby friendly duels stay unrated. Ranked stays off:
 `RANKED_MATCHMAKING_LIVE` is `false`, and the F10 gate in
 [RANKED-GATE.md](RANKED-GATE.md) still keeps `/health` `ranked: false`.
+While ranked is off, host `queue` intents are rejected with a closed-queue
+notice. The web panel stays closed and does not send those intents.
+
+When `rankedLive()` is true, a human pairing sends the match preview and
+then starts a duel on the existing host path (team preview, then the live
+duel). A calibration-bot pairing also sends the match preview, then opens
+the same team preview / bring path. The bot locks a legal team
+automatically; the human still locks a bring before turn 1. The bot seat
+uses the existing wild/AI action picker; it is not a wild hunt, so it
+grants no XP or recruitment. Ratings settle only when `rankedLive()` is
+true. A finished calibration-bot duel records the placer's game against
+the bot's published rating (`1200 / 1350 / 1500 / 1650 / 1800`), not a
+provisional 1500 placer row. Calibration-bot ids are not stored as
+ordinary player rating rows. A leftover bot player row from an earlier
+snapshot is dropped when the rating store loads or inspects ratings.
+Published bot ratings stay available for settlement. Established ratings
+stay unchanged against a bot. Disconnect parks the queue ticket;
+reconnect within `RESUME_GRACE_MS` resumes it. Tests may stub
+`rankedLive`. The production gate stays closed, so this tree still
+rejects queue intents.
 
 Package: `@wildloom/matchmaking`. Tickets can be built from an F08
 `(game, format)` rating snapshot with `ticketFromStore`.
@@ -33,12 +53,21 @@ ladder.
    published bot (`1200 / 1350 / 1500 / 1650 / 1800`) inside its window.
    A waiting human is preferred over a bot. Established players do not
    receive bots unless `allowEstablishedBots` is set. Bot games do not
-   change established ratings. Placer vs bot counts as a placement game.
+   change established ratings. Placer vs bot counts as a placement game
+   against the bot's published rating. The rating store does not keep a
+   calibration-bot id as a player row. Load or inspect drops leftover bot
+   player rows from an earlier snapshot.
 
 ## Preview payload (before play)
 
-No ranked UI is shipped. A host or client that later opens ranked must
-show this payload **before** the first turn.
+`RankedQueue.tsx` shows the closed-queue notice while ranked is off.
+Nearby friendly duels stay available and unrated. If ranked later opens,
+the same panel shows wait, then opponent public rating and win/loss
+stakes, from the host `queue` preview **before** the first turn. When
+`rankedLive()` is true, the host sends that payload and then starts the
+existing duel path. A human pairing opens team preview. A calibration-bot
+pairing opens the same team preview; the bot locks a legal bring
+automatically, and the live bot duel starts after the human locks.
 
 While queued (`QueuePreview`):
 

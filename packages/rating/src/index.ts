@@ -43,8 +43,11 @@ export {
   ratingKey,
   ratedPlayersEqual,
   readRatedPlayer,
+  dropCalibrationBotRatingRows,
+  isCalibrationBotRatingId,
   sameMatchPayload,
   settleLedger,
+  settlePublishedOpponentLedger,
   validateMatchResult,
 } from "./storage";
 

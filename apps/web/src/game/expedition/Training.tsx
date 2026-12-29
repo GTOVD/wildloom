@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   EXPEDITION_RESPEC_COST, EXPEDITION_TRAINING_AXES, EXPEDITION_TRAINING_LIVE,
-  TRAINING_AXIS_LABELS, cloneTrainingAxes, defaultTrainingAxes, emptyTrainingAxes, previewTrainingStats,
-  remainingTrainingPoints, sumTrainingAxes,
+  TRAINING_AXIS_LABELS, cloneTrainingAxes, defaultTrainingAxes, emptyTrainingAxes, expeditionRespecIntent,
+  previewTrainingStats, remainingTrainingPoints, sumTrainingAxes,
   type Companion, type ExpeditionAxisPoints, type ExpeditionTrainingAxis,
   type ExpeditionTrainingUnitView, type ExpeditionTrainingView, type Intent,
 } from "@wildloom/protocol";
@@ -52,14 +52,15 @@ export function useTrainingJournal(training: ExpeditionTrainingView | undefined,
 }
 
 export function TrainingEditor({
-  companion, index, training, send, close,
+  companion, index, training, marks: marksProp, send, close,
 }: {
-  companion: Companion; index: number; training?: ExpeditionTrainingView; send: Send; close: () => void;
+  companion: Companion; index: number; training?: ExpeditionTrainingView; marks?: number; send: Send; close: () => void;
 }) {
   const journal = useTrainingJournal(training, index);
   const unit = journal.unit;
   const live = training?.live ?? EXPEDITION_TRAINING_LIVE;
   const cost = training?.respecCost ?? EXPEDITION_RESPEC_COST;
+  const marks = marksProp ?? 0;
   const before = unit?.before;
   const battle = useMemo(() => ({
     hp: companion.maxHp, atk: companion.atk, def: companion.def, spAtk: companion.spAtk, spDef: companion.spDef,
@@ -73,15 +74,22 @@ export function TrainingEditor({
     </div>;
   }
 
+  const applyNeedsRespec = journal.resetPreview && !axesEqual(unit.trained, defaultTrainingAxes(training.level));
   const apply = () => {
-    if (journal.resetPreview && !axesEqual(unit.trained, defaultTrainingAxes(training.level))) {
-      send({ t: "train", op: "respec", index, revision: training.revision, level: training.level });
+    if (applyNeedsRespec) {
+      if (marks < cost) return;
+      send(expeditionRespecIntent(index));
     } else {
       send({
         t: "train", op: "spend", index, revision: training.revision, level: training.level,
         trained: journal.trained, unspent: journal.remaining,
       });
     }
+    close();
+  };
+  const commitReset = () => {
+    if (marks < cost) return;
+    send(expeditionRespecIntent(index));
     close();
   };
 
@@ -110,16 +118,16 @@ export function TrainingEditor({
           </tr>)}
       </tbody>
     </table>
-    <p>Reset is {cost === 0 ? "free" : `${cost} marks`}. Reset restores the default growth allocation; Restore previous puts the last saved allocation back.</p>
+    <p>Reset is {cost === 0 ? "free" : `${cost} marks`}. Remaining marks: {marks}. Reset restores the default growth allocation; Restore previous puts the last saved allocation back.</p>
     <div className="row training-actions">
-      <button type="button" className="dark" onClick={journal.previewReset}>Reset</button>
+      <button type="button" className="dark" disabled={marks < cost} onClick={commitReset}>Reset</button>
       <button type="button" className="dark" disabled={!journal.dirty} onClick={journal.revertDraft}>Undo local edits</button>
       {unit.undo && <button type="button" className="dark" onClick={() => {
         send({ t: "train", op: "restore", index, revision: training.revision, level: training.level });
         close();
       }}>Restore previous</button>}
     </div>
-    <button type="button" className="primary" disabled={!journal.dirty} onClick={apply}>Apply training</button>
+    <button type="button" className="primary" disabled={!journal.dirty || (applyNeedsRespec && marks < cost)} onClick={apply}>Apply training</button>
     <button type="button" className="flee" onClick={close}>Back to journal</button>
   </div>;
 }

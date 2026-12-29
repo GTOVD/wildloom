@@ -665,6 +665,23 @@ function marks(b: Brush, kind: string) {
   }
 }
 
+const AFFINITY_PAINTER: Record<string, string> = {
+  th: "ember", ember: "ember",
+  aq: "tide", tide: "tide",
+  fl: "bloom", bloom: "bloom",
+  ga: "volt", volt: "volt",
+  cy: "frost", frost: "frost",
+  mi: "stone", stone: "stone", ferro: "ferro",
+  ae: "zephyr", zephyr: "zephyr",
+  vo: "umbra", umbra: "umbra",
+  lu: "lux", lux: "lux",
+  so: "zephyr", cr: "bloom", pl: "ember",
+};
+
+function painterKey(element: string): string {
+  return AFFINITY_PAINTER[element.toLowerCase()] ?? "ember";
+}
+
 const species: Record<string, [ink: string, paint: (brush: Brush) => void]> = {
   ember: ['#632830', ember],
   tide: ['#193f56', tide],
@@ -715,7 +732,7 @@ export function drawCreature(
   variant?: number,
 ): void {
   if (!(size > 0)) return;
-  const key = element.toLowerCase();
+  const key = painterKey(element);
   const [ink, paint] = Object.hasOwn(species, key) ? species[key]! : species.ember!;
   const flying = paint === lux || paint === umbra;
   const b = new Brush(ctx, ink, time, resolveLook(x, y, variant));

@@ -1,9 +1,10 @@
 /** Expedition creature loadouts (E11). Equip up to eight E09 drafts priced
  * by E10. When `EXPEDITION_CUSTOM_MOVES_LIVE` is on, a chosen Slam, Blast or
  * Brace maps onto the simultaneous Strike/Guard resolver with that draft's
- * priced power, accuracy, pierce and guard values. The host recomputes every
- * price and looks up combat stats from the saved draft; client totals and
- * client combat numbers are ignored.
+ * priced power, accuracy, pierce and guard values. A chosen status draft
+ * maps onto live Setup and applies that template's family. The host
+ * recomputes every price and looks up combat stats from the saved draft;
+ * client totals and client combat numbers are ignored.
  *
  * Beginner preset keeps the current simple controls. A custom loadout must
  * leave a legal default when Seal locks the previous action.
@@ -29,13 +30,16 @@ import {
   cloneMove,
   getExpeditionMoveTemplate,
   parseExpeditionMove,
+  statusFamilyForMove,
+  EXPEDITION_MOVE_TEMPLATE_IDS,
   type ExpeditionMoveDraft,
   type ExpeditionMoveKind,
   type ExpeditionMoveTemplateId,
+  type ExpeditionStatusFamily,
 } from "./expeditionMoves";
 
 export const EXPEDITION_LOADOUT_SCHEMA = "expedition.loadout.v1" as const;
-/** Equipped Slam/Blast/Brace drafts resolve on the live simultaneous turn. */
+/** Equipped Slam/Blast/Brace/status drafts resolve on the live simultaneous turn. */
 export const EXPEDITION_CUSTOM_MOVES_LIVE = true;
 /** Loadout intents carry compact drafts and may exceed the 1024-byte default. */
 export const EXPEDITION_LOADOUT_MESSAGE_BYTES = 4096;
@@ -98,6 +102,8 @@ export type ExpeditionLiveMove = {
   powerRatio: number;
   hit: number;
   guardScale: number;
+  /** Present on status drafts. Replay must keep this so HP ticks match. */
+  statusFamily?: ExpeditionStatusFamily | null;
 };
 
 export class ExpeditionLoadoutError extends Error {
@@ -107,11 +113,7 @@ export class ExpeditionLoadoutError extends Error {
   }
 }
 
-const TEMPLATE_IDS = new Set<string>([
-  "expedition.physical.slam",
-  "expedition.pulse.blast",
-  "expedition.guard.brace",
-]);
+const TEMPLATE_IDS = new Set<string>(EXPEDITION_MOVE_TEMPLATE_IDS);
 
 export function companionLoadoutKey(unit: { seed: number; element: string }): string {
   return `${unit.seed}:${unit.element}`;
@@ -140,6 +142,7 @@ export function cloneLoadoutBook(book: ExpeditionLoadoutBook | undefined): Exped
 /** Map an E09 kind onto the live arcade action used until custom combat is on. */
 export function liveActionForMove(kind: ExpeditionMoveKind): Move {
   if (kind === "guard") return "guard";
+  if (kind === "status") return "setup";
   return "strike";
 }
 
@@ -183,7 +186,7 @@ export function defaultLoadoutMove(
   live: Move = "strike",
 ): ExpeditionMoveDraft | undefined {
   if (loadout.preset !== "custom") return undefined;
-  return loadout.moves.find(move => liveActionForMove(move.kind) === live) ?? loadout.moves[0];
+  return loadout.moves.find(move => liveActionForMove(move.kind) === live);
 }
 
 export function sealDefaultMove(
@@ -203,7 +206,7 @@ export function sealDefaultMove(
   return cloneMove(fallback);
 }
 
-/** Map a priced draft onto Strike/Guard scales. Accuracy is a deterministic hit factor. */
+/** Map a priced draft onto Strike/Guard/Setup scales. Accuracy is a deterministic hit factor. */
 export function liveMoveFromDraft(move: ExpeditionMoveDraft): ExpeditionLiveMove {
   const hit = move.accuracy / 100;
   if (move.kind === "guard") {
@@ -217,6 +220,20 @@ export function liveMoveFromDraft(move: ExpeditionMoveDraft): ExpeditionLiveMove
       powerRatio: 0,
       hit,
       guardScale: (move.guard_value / PRICE_TEMPLATE_GUARD) * hit,
+    };
+  }
+  if (move.kind === "status") {
+    return {
+      move_id: move.move_id,
+      title: move.display_title,
+      liveAction: "setup",
+      channel: null,
+      strikeScale: 0,
+      pierce: 0,
+      powerRatio: 0,
+      hit,
+      guardScale: 1,
+      statusFamily: statusFamilyForMove(move),
     };
   }
   const powerRatio = move.base_power / PRICE_TEMPLATE_POWER;

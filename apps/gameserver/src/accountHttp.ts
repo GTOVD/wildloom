@@ -2,8 +2,8 @@
 import type { Express, Request, Response } from "express";
 import express from "express";
 import {
-  AccountError, attachAccount, guestDigest, previewAccountAttach, GUEST_KEY,
-  type AccountPreview,
+  AccountError, attachAccount, deleteAccountCollection, guestDigest,
+  previewAccountAttach, GUEST_KEY, type AccountDeleteResult, type AccountPreview,
 } from "./account.js";
 import { configuredHandoffSecret } from "./handoff.js";
 import type { SaveWriter } from "./save.js";
@@ -14,6 +14,8 @@ export type AccountHttpContext = {
   write?: SaveWriter;
   beforeAttach?: (digest: string) => void;
   afterAttach?: (digest: string) => void;
+  beforeDelete?: (digest: string) => void;
+  afterDelete?: (digest: string) => void;
 };
 
 export type AccountHttpResult = {
@@ -94,6 +96,36 @@ export function accountHttpResponse(
   }
 }
 
+export function accountDeleteHttpResponse(
+  body: unknown,
+  context: AccountHttpContext,
+  origin?: string,
+): AccountHttpResult {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return fail(400, "Invalid account deletion request", origin);
+  }
+  const msg = body as Record<string, unknown>;
+  const secret = context.secret ?? configuredHandoffSecret();
+  try {
+    const result: AccountDeleteResult = deleteAccountCollection({
+      directory: context.directory,
+      secret,
+      handoff: msg.handoff,
+      confirm: msg.confirm,
+      beforeDelete: context.beforeDelete,
+      afterDelete: context.afterDelete,
+    });
+    return {
+      status: 200,
+      body: result,
+      headers: { ...corsHeaders(origin), "Content-Type": "application/json; charset=utf-8" },
+    };
+  } catch (error) {
+    if (error instanceof AccountError) return fail(error.status, error.message, origin, error.preview);
+    return fail(500, "Host could not delete this account collection", origin);
+  }
+}
+
 function apply(res: Response, result: AccountHttpResult): void {
   for (const [key, value] of Object.entries(result.headers)) res.setHeader(key, value);
   res.status(result.status).json(result.body);
@@ -106,5 +138,12 @@ export function mountAccountRoutes(app: Express, context: AccountHttpContext): v
   });
   app.post("/expedition/account", express.json({ limit: "8kb" }), (req: Request, res: Response) => {
     apply(res, accountHttpResponse(req.body, context, originOf(req)));
+  });
+  app.options("/expedition/account/delete", (req: Request, res: Response) => {
+    for (const [key, value] of Object.entries(corsHeaders(originOf(req)))) res.setHeader(key, value);
+    res.status(204).end();
+  });
+  app.post("/expedition/account/delete", express.json({ limit: "8kb" }), (req: Request, res: Response) => {
+    apply(res, accountDeleteHttpResponse(req.body, context, originOf(req)));
   });
 }

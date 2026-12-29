@@ -140,7 +140,7 @@ test("resident homes near camps stay meetable across 100 seeds", { timeout: 1_20
       for (const wild of map.survey(origin, level)) {
         if (Math.max(Math.abs(wild.x - origin.x), Math.abs(wild.y - origin.y)) > 20 * 16) continue;
         checked++;
-        const swimming = wild.element === "Tide" || map.biomeAt(wild) === WATER;
+        const swimming = wild.element === "AQ" || map.biomeAt(wild) === WATER;
         if (!canMeetFromCamp(report, wild, swimming, REACH + 4)) {
           failures.push(`${seed} band ${band} ${wild.id} ${wild.element}`);
         }

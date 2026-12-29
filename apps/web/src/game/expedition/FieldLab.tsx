@@ -3,8 +3,8 @@ import { pulseArea } from "@wildloom/combat";
 import { species, type Experiment, type Intent, type Kind } from "@wildloom/protocol";
 
 export function FieldLab({ send, example }: { send: (msg: Intent) => void; example?: Experiment }) {
-  const [attacker, setAttacker] = useState<Kind>("Tide");
-  const [defender, setDefender] = useState<Kind>("Ember");
+  const [attacker, setAttacker] = useState<Kind>("AQ");
+  const [defender, setDefender] = useState<Kind>("TH");
   const [defense, setDefense] = useState(100);
   const [channel, setChannel] = useState<"physical" | "elemental">("elemental");
   useEffect(() => { send({ t: "study", attacker, defender }); }, [send, attacker, defender]);

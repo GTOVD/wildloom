@@ -7,8 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  EXPEDITION_PRICE_RULES, GUARD_BRACE_TEMPLATE, PHYSICAL_SLAM_TEMPLATE,
-  companionLoadoutKey, getExpeditionMoveTemplate, parseStoredLoadout,
+  EXPEDITION_LATER_RESPEC_COST, EXPEDITION_PRICE_RULES, EXPEDITION_PURCHASE_COSMETICS,
+  EXPEDITION_SIDEGRADE_CATALOG, EXPEDITION_SIDEGRADE_UNLOCK_COST,
+  GUARD_BRACE_TEMPLATE, PHYSICAL_SLAM_TEMPLATE,
+  companionLoadoutKey, expeditionRespecIntent, getExpeditionMoveTemplate, parseStoredLoadout,
   type ExpeditionEvent, type Intent,
 } from "@wildloom/protocol";
 import { guestDigest, guestSavePath } from "./src/account.js";
@@ -18,9 +20,10 @@ import { migrate, serialize } from "./src/save.js";
 import {
   allocate, axisCap, defaultTrained, defaultUnit, unitLegal, type AxisPoints,
 } from "./src/training.js";
+import { TRAITS } from "./src/traits.js";
 import {
-  MARKS_PER_WILD_WIN, PRICE_REVISION_REFUND, REAL_MONEY_POWER, RESPEC_COST,
-  SIDEGRADE_UNLOCK_COST, applyPriceRevision, buyCosmetic, emptyUnlocks,
+  MARKS_PER_WILD_WIN, PRICE_REVISION_REFUND, PURCHASE_COSMETICS, REAL_MONEY_POWER, RESPEC_COST,
+  SIDEGRADE_UNLOCK_COST, applyPriceRevision, buyCosmetic, chooseCompanionTrait, companionTraitChoice, emptyUnlocks,
   grantCosmetic, grantMarks, grantWildWin, readUnlocks, recordRespec,
   recruitCosmetic, respecTraining, unlockSidegrade,
 } from "./src/unlocks.js";
@@ -56,7 +59,7 @@ function fixture(t: TestContext, extra: { write?: (file: string, data: string) =
   return { directory, connect, tick };
 }
 
-const identity = (seed: number, element: Identity["element"] = "Ember"): Identity =>
+const identity = (seed: number, element: Identity["element"] = "TH"): Identity =>
   ({ seed, element, generation: 1 });
 
 function slam(id: string) {
@@ -114,7 +117,7 @@ test("ledger grants marks once, rejects real-money kinds and never adds combat p
 
 test("cosmetic rewards, paid cosmetics and sidegrade unlocks spend earned marks only", () => {
   let ledger = grantMarks(emptyUnlocks(), "grant:seed", 12);
-  ledger = grantCosmetic(ledger, "reward:recruit:7:Ember", recruitCosmetic("Ember"));
+  ledger = grantCosmetic(ledger, "reward:recruit:7:Ember", recruitCosmetic("TH"));
   assert.equal(ledger.cosmetics.includes("cosmetic.recruit.ember"), true);
   assert.equal(ledger.marks, 12);
   ledger = buyCosmetic(ledger, "cosmetic.journal.seal");
@@ -183,9 +186,9 @@ test("price revision invalidates over-budget builds and refunds once", () => {
 });
 
 test("missing unlocks migrate empty and stale over-budget saves refund on load", () => {
-  const team = [{ seed: 11, element: "Ember" as const }];
+  const team = [{ seed: 11, element: "TH" as const }];
   const migrated = migrate({
-    name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"],
+    name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"],
   });
   assert.equal(migrated.unlocks.marks, 0);
   assert.equal(migrated.unlocks.priceRules, EXPEDITION_PRICE_RULES);
@@ -204,7 +207,7 @@ test("missing unlocks migrate empty and stale over-budget saves refund on load",
     xp: 0,
     team,
     visited: [],
-    seen: ["Ember"],
+    seen: ["TH"],
     loadouts: { [companionLoadoutKey(team[0]!)]: expensive },
     unlocks: { ...emptyUnlocks(), priceRules: "expedition.move.price.v0" },
   });
@@ -215,7 +218,7 @@ test("missing unlocks migrate empty and stale over-budget saves refund on load",
 });
 
 test("current-rules tampered over-budget loadouts drop without a refund", () => {
-  const team = [{ seed: 11, element: "Ember" as const }];
+  const team = [{ seed: 11, element: "TH" as const }];
   const migrated = migrate({
     version: 1,
     name: "Fern",
@@ -223,7 +226,7 @@ test("current-rules tampered over-budget loadouts drop without a refund", () => 
     xp: 0,
     team,
     visited: [],
-    seen: ["Ember"],
+    seen: ["TH"],
     loadouts: {
       [companionLoadoutKey(team[0]!)]: {
         schema: "expedition.loadout.v1",
@@ -253,10 +256,10 @@ test("host grants starter cosmetic and wild-win marks once, including Retry", t 
   assert.equal(start.cosmetics?.includes("cosmetic.starter.ribbon"), true);
   starter.close();
 
-  const team = [1, 2, 3].map(seed => identity(seed, "Stone"));
+  const team = [1, 2, 3].map(seed => identity(seed, "MI"));
   const file = guestSavePath(directory, guestDigest("c".repeat(64)));
   writeFileSync(file, JSON.stringify({
-    version: 1, name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["Stone"],
+    version: 1, name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["MI"],
     unlocks: emptyUnlocks(),
   }), "utf8");
   const a = connect("c");
@@ -278,12 +281,12 @@ test("host grants starter cosmetic and wild-win marks once, including Retry", t 
 
 test("host unlock and respec intents spend marks and reject broke or unknown buys", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [identity(11), identity(17, "Tide")];
+  const team = [identity(11), identity(17, "AQ")];
   const file = guestSavePath(directory, guestDigest("b".repeat(64)));
   let ledger = grantMarks(emptyUnlocks(), "grant:fixture", 12);
   ledger = grantCosmetic(ledger, "reward:starter:11", "cosmetic.starter.ribbon");
   writeFileSync(file, JSON.stringify({
-    version: 1, name: "Ivy", level: 5, xp: 0, team, visited: [], seen: ["Ember", "Tide"],
+    version: 1, name: "Ivy", level: 5, xp: 0, team, visited: [], seen: ["TH", "AQ"],
     unlocks: ledger,
   }), "utf8");
   const a = connect("b");
@@ -308,9 +311,173 @@ test("host unlock and respec intents spend marks and reject broke or unknown buy
 });
 
 test("grantWildWin is idempotent for the same match id", () => {
-  const first = grantWildWin(emptyUnlocks(), "match-1", { seed: 99, element: "Volt" }, true);
-  const second = grantWildWin(first, "match-1", { seed: 99, element: "Volt" }, true);
+  const first = grantWildWin(emptyUnlocks(), "match-1", { seed: 99, element: "GA" }, true);
+  const second = grantWildWin(first, "match-1", { seed: 99, element: "GA" }, true);
   assert.equal(second.marks, MARKS_PER_WILD_WIN);
   assert.equal(second.cosmetics.includes("cosmetic.recruit.volt"), true);
   assert.equal(second.txs.length, first.txs.length);
+});
+
+test("UI unlock catalog matches host prices", () => {
+  const ui = readFileSync(new URL("../web/src/game/expedition/Unlocks.tsx", import.meta.url), "utf8");
+  assert.match(ui, /EXPEDITION_PURCHASE_COSMETICS/);
+  assert.match(ui, /EXPEDITION_SIDEGRADE_CATALOG/);
+  assert.match(ui, /EXPEDITION_SIDEGRADE_UNLOCK_COST/);
+  assert.match(ui, /EXPEDITION_LATER_RESPEC_COST/);
+  assert.equal(/cost:\s*\d+/.test(ui), false);
+  assert.equal(/SIDEGRADE_UNLOCK_COST\s*=\s*\d+/.test(ui), false);
+  assert.equal(/LATER_RESPEC_COST\s*=\s*\d+/.test(ui), false);
+
+  for (const item of EXPEDITION_PURCHASE_COSMETICS) {
+    assert.equal(PURCHASE_COSMETICS[item.id], item.cost);
+    const bought = buyCosmetic(grantMarks(emptyUnlocks(), `grant:${item.id}`, item.cost), item.id);
+    assert.equal(bought.marks, 0);
+    assert.equal(bought.cosmetics.includes(item.id), true);
+  }
+  assert.equal(SIDEGRADE_UNLOCK_COST, EXPEDITION_SIDEGRADE_UNLOCK_COST);
+  assert.equal(RESPEC_COST, EXPEDITION_LATER_RESPEC_COST);
+
+  assert.deepEqual(
+    EXPEDITION_SIDEGRADE_CATALOG.map(item => item.id),
+    TRAITS.map(trait => trait.id),
+  );
+  for (const item of EXPEDITION_SIDEGRADE_CATALOG) {
+    const trait = TRAITS.find(entry => entry.id === item.id);
+    assert.equal(trait?.name, item.name);
+    assert.equal(trait?.family, item.family);
+  }
+});
+
+test("Training Reset and Unlocks respec share the marks ledger", t => {
+  const trainingUi = readFileSync(new URL("../web/src/game/expedition/Training.tsx", import.meta.url), "utf8");
+  const unlocksUi = readFileSync(new URL("../web/src/game/expedition/Unlocks.tsx", import.meta.url), "utf8");
+  assert.match(trainingUi, /expeditionRespecIntent/);
+  assert.match(unlocksUi, /expeditionRespecIntent/);
+  assert.equal(trainingUi.includes('op: "respec"'), false);
+  assert.deepEqual(expeditionRespecIntent(0), { t: "respec", index: 0 });
+
+  const { directory, connect } = fixture(t);
+  const team = [identity(11)];
+  const file = guestSavePath(directory, guestDigest("d".repeat(64)));
+  const custom: AxisPoints = { hp: 12, atk: 8, def: 4, spAtk: 4, spDef: 4 };
+  let ledger = grantMarks(emptyUnlocks(), "grant:fixture", RESPEC_COST);
+  ledger = grantCosmetic(ledger, "reward:starter:11", "cosmetic.starter.ribbon");
+  writeFileSync(file, JSON.stringify({
+    version: 1, name: "Nia", level: 5, xp: 0, team, visited: [], seen: ["TH"],
+    training: { level: 5, revision: 1, units: [{ seed: 11, trained: custom, unspent: 0 }] },
+    unlocks: ledger,
+  }), "utf8");
+  const a = connect("d");
+  const journalOf = () => {
+    const published = a.events.findLast(event => event.t === "journal");
+    return published?.t === "journal" ? published.journal : a.last("ready").journal;
+  };
+  const start = journalOf();
+  assert.equal(start.marks, RESPEC_COST);
+  assert.equal(start.training?.respecCost, 0);
+  assert.deepEqual(start.training?.units[0]?.trained, custom);
+
+  a.request(expeditionRespecIntent(0));
+  const first = journalOf();
+  assert.equal(first.marks, RESPEC_COST);
+  assert.equal(first.training?.respecCost, RESPEC_COST);
+  assert.deepEqual(first.training?.units[0]?.trained, defaultTrained(5));
+  assert.deepEqual(first.training?.units[0]?.undo?.trained, custom);
+  const afterFirst = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(afterFirst.unlocks.respecs, 1);
+  assert.equal(afterFirst.unlocks.marks, RESPEC_COST);
+
+  a.request({
+    t: "train", op: "spend", index: 0,
+    revision: first.training!.revision, level: first.training!.level,
+    trained: custom, unspent: 0,
+  });
+  assert.deepEqual(journalOf().training?.units[0]?.trained, custom);
+
+  a.request(expeditionRespecIntent(0));
+  const second = journalOf();
+  assert.equal(second.marks, 0);
+  assert.equal(second.training?.respecCost, RESPEC_COST);
+  assert.deepEqual(second.training?.units[0]?.trained, defaultTrained(5));
+  const afterSecond = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(afterSecond.unlocks.respecs, 2);
+  assert.equal(afterSecond.unlocks.marks, 0);
+  assert.equal(afterSecond.unlocks.txs.filter((tx: { kind: string }) => tx.kind === "respec").length, 2);
+
+  a.request({
+    t: "train", op: "spend", index: 0,
+    revision: second.training!.revision, level: second.training!.level,
+    trained: custom, unspent: 0,
+  });
+  a.request({ t: "train", op: "respec", index: 0, revision: 0, level: 5 });
+  assert.match(a.last("notice").line, /Not enough marks/);
+  assert.deepEqual(journalOf().training?.units[0]?.trained, custom);
+});
+
+test("companion trait choice persists and missing choices stay unset", () => {
+  const unit = identity(11);
+  const other = identity(17, "AQ");
+  let ledger = grantMarks(emptyUnlocks(), "grant:choice", 16);
+  ledger = unlockSidegrade(ledger, "ember.kindling");
+  ledger = unlockSidegrade(ledger, "ember.flare");
+  assert.equal(companionTraitChoice(ledger, unit), null);
+  ledger = chooseCompanionTrait(ledger, unit, "ember.flare");
+  assert.equal(companionTraitChoice(ledger, unit), "ember.flare");
+  assert.equal(companionTraitChoice(ledger, other), null);
+  assert.throws(() => chooseCompanionTrait(ledger, unit, "tide.undertow"), /locked|match/);
+  assert.throws(() => chooseCompanionTrait(ledger, other, "ember.flare"), /match/);
+  const restored = readUnlocks(JSON.parse(JSON.stringify(ledger)));
+  assert.equal(companionTraitChoice(restored ?? undefined, unit), "ember.flare");
+  const cleared = chooseCompanionTrait(ledger, unit, null);
+  assert.equal(companionTraitChoice(cleared, unit), null);
+  const legacy = readUnlocks({
+    schema: "expedition.unlocks.v1",
+    currency: "marks",
+    priceRules: ledger.priceRules,
+    marks: ledger.marks,
+    cosmetics: ledger.cosmetics,
+    sidegrades: ledger.sidegrades,
+    respecs: ledger.respecs,
+    refunded: ledger.refunded,
+    txs: ledger.txs,
+  });
+  assert.deepEqual(legacy?.chosen, {});
+  const migrated = migrate({
+    version: 1, name: "Ash", level: 5, xp: 0, team: [unit], visited: [], seen: ["TH"],
+    unlocks: { ...ledger, chosen: { [companionLoadoutKey(unit)]: "ember.flare" } },
+  });
+  assert.equal(migrated.unlocks.chosen[companionLoadoutKey(unit)], "ember.flare");
+  const written = JSON.parse(serialize(migrated));
+  assert.equal(written.unlocks.chosen[companionLoadoutKey(unit)], "ember.flare");
+});
+
+test("host trait intent stores a companion choice and rejects a locked trait", t => {
+  const { directory, connect, tick } = fixture(t);
+  const team = [identity(11), identity(17, "AQ")];
+  const file = guestSavePath(directory, guestDigest("e".repeat(64)));
+  let ledger = grantMarks(emptyUnlocks(), "grant:fixture", 16);
+  ledger = unlockSidegrade(ledger, "ember.kindling");
+  ledger = unlockSidegrade(ledger, "ember.flare");
+  writeFileSync(file, JSON.stringify({
+    version: 1, name: "Ash", level: 5, xp: 0, team, visited: [], seen: ["TH", "AQ"],
+    unlocks: ledger,
+  }), "utf8");
+  const a = connect("e");
+  tick();
+  const journalOf = () => {
+    const published = a.events.findLast(event => event.t === "journal");
+    return published?.t === "journal" ? published.journal : a.last("ready").journal;
+  };
+  assert.equal(journalOf().traitChoices?.[0] ?? null, null);
+  a.request({ t: "trait", index: 0, trait: "ember.flare" });
+  tick();
+  assert.equal(journalOf().traitChoices?.[0], "ember.flare");
+  a.request({ t: "trait", index: 1, trait: "tide.undertow" });
+  assert.match(a.last("notice").line, /locked|Unknown|match/);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(saved.unlocks.chosen[companionLoadoutKey(team[0]!)], "ember.flare");
+  a.close();
+  const again = connect("e");
+  tick();
+  assert.equal(again.last("ready").journal.traitChoices?.[0], "ember.flare");
 });

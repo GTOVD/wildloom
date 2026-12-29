@@ -7,12 +7,15 @@ import {
   cloneRatedPlayer,
   cloneReceipt,
   createSerialQueue,
+  dropCalibrationBotRatingRows,
   emptyLedger,
   emptyRatedPlayer,
+  isCalibrationBotRatingId,
   ledgerRating,
   ratingKey,
   readRatedPlayer,
   settleLedger,
+  settlePublishedOpponentLedger,
   type MatchResult,
   type RatingLedger,
   type RatingStore,
@@ -22,11 +25,15 @@ import type { RatedPlayer } from "./rating";
 
 export function createMemoryRatingStore(seed?: RatingLedger): RatingStore {
   const ledger = seed ?? emptyLedger();
+  dropCalibrationBotRatingRows(ledger);
   const enqueue = createSerialQueue();
 
   return {
     getRating(playerId: string, game: string, format: string): Promise<RatedPlayer> {
-      return enqueue(() => ledgerRating(ledger, playerId, game, format));
+      return enqueue(() => {
+        dropCalibrationBotRatingRows(ledger);
+        return ledgerRating(ledger, playerId, game, format);
+      });
     },
     getSettlement(matchId: string): Promise<SettlementReceipt | undefined> {
       return enqueue(() => {
@@ -37,6 +44,9 @@ export function createMemoryRatingStore(seed?: RatingLedger): RatingStore {
     settle(result: MatchResult): Promise<SettlementReceipt> {
       return enqueue(() => settleLedger(ledger, result));
     },
+    settlePublishedOpponent(result: MatchResult, opponentRating: number): Promise<SettlementReceipt> {
+      return enqueue(() => settlePublishedOpponentLedger(ledger, result, opponentRating));
+    },
   };
 }
 
@@ -44,12 +54,13 @@ export function snapshotLedger(ledger: RatingLedger): {
   ratings: Array<{ playerId: string; game: string; format: string; player: RatedPlayer }>;
   settled: SettlementReceipt[];
 } {
-  const ratings = [...ledger.ratings.entries()].map(([key, player]) => {
+  const ratings = [...ledger.ratings.entries()].flatMap(([key, player]) => {
     const [playerId, game, format] = key.split("\0");
     if (!playerId || !game || !format) {
       throw new Error("Invalid rating ledger key");
     }
-    return { playerId, game, format, player: cloneRatedPlayer(player) };
+    if (isCalibrationBotRatingId(playerId)) return [];
+    return [{ playerId, game, format, player: cloneRatedPlayer(player) }];
   });
   return {
     ratings,
@@ -84,8 +95,10 @@ export function loadLedger(snapshot: {
     const playerId = assertToken(row.playerId, "playerId");
     const game = assertToken(row.game, "game");
     const format = assertToken(row.format, "format");
+    if (isCalibrationBotRatingId(playerId)) continue;
     ledger.ratings.set(ratingKey(playerId, game, format), readRatedPlayer(row.player));
   }
+  dropCalibrationBotRatingRows(ledger);
   for (const raw of snapshot.settled) {
     const receipt = readReceipt(raw);
     if (ledger.settled.has(receipt.matchId)) {

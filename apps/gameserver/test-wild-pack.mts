@@ -10,12 +10,13 @@ import { HEARTBEAT_MS, type ExpeditionEvent, type Intent } from "@wildloom/proto
 import { createExpedition } from "./src/expedition.js";
 import { assemblePack, PACK_SIZE } from "./src/pack.js";
 import { ecology } from "./src/ecology.js";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -53,7 +54,7 @@ test("assemblePack always returns the lead plus two more wilds", () => {
   const map = ecology("willow-reach");
   const camp = map.camp(5);
   const surveyed = map.survey(camp, 5, 0).map(wild => map.locate(wild, 100_000));
-  const lead = surveyed.find(wild => wild.element !== "Tide") ?? surveyed[0]!;
+  const lead = surveyed.find(wild => wild.element !== "AQ") ?? surveyed[0]!;
   const pack = assemblePack(lead, surveyed, 5, "willow-reach", point => map.biomeAt(point));
   assert.equal(pack.length, PACK_SIZE);
   assert.equal(pack[0]!.id, lead.id);
@@ -62,9 +63,9 @@ test("assemblePack always returns the lead plus two more wilds", () => {
 
 test("Meet starts a solo hunt even after the party grows", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   writeFileSync(savePath(directory, "a"), JSON.stringify({
-    version: 1, name: "Packless", team, level: 5, xp: 0, visited: [], seen: ["Stone"],
+    version: 1, name: "Packless", team, level: 5, xp: 0, visited: [], seen: ["MI"],
   }));
   const a = connect("a");
   tick();

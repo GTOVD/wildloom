@@ -6,20 +6,29 @@ import {
   type Companion, type Duel, type Experiment, type Intent, type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type TeamPreview,
 } from "@wildloom/protocol";
 import { AccountLink } from "./AccountLink";
+import { GuestPrivacy } from "./GuestPrivacy";
+import { ExpeditionModeration } from "./Moderation";
 import { ArenaPanel } from "./Arena";
 import { AudioControl } from "./AudioControl";
 import { CombatMotion } from "./CombatMotion";
 import { endpoint, useExpedition } from "./connection";
-import { DamageCalc } from "./DamageCalc";
+import { clearLocalOpening, commitLocalChoice, readLocalOpening } from "./fairnessClient";
+import { DamageCalc, defaultForecastChoice, type ForecastChoice } from "./DamageCalc";
 import {
   battleAnnouncement, FamilyLegend, FamilyMark, HpMeter, palette, StatusMark,
   useBattleActionFocus, useBattleHotkeys,
 } from "./families";
 import { EcologyNotebook } from "./EcologyNotebook";
+import { AbilityComposer } from "./AbilityComposer";
 import { FieldLab } from "./FieldLab";
+import { DualLab } from "./DualLab";
 import { HeatLab } from "./HeatLab";
+import { WetnessLab } from "./WetnessLab";
 import { Homestead } from "./Homestead";
 import { StationJob } from "./StationJob";
+import { Unlocks } from "./Unlocks";
+import { SeasonVotePanel } from "./SeasonVotePanel";
+import { RankedQueue } from "./RankedQueue";
 import { drySurfaceAt, WORLD_TILE_PX } from "@wildloom/worldgen";
 import { JournalMap, tileKey, worldToTile } from "./JournalMap";
 import { BattleMoves, LoadoutEditor, customLoadoutChoices, type LoadoutCategory } from "./Loadout";
@@ -57,6 +66,7 @@ function Details({ unit }: { unit: Companion }) {
     <Stats unit={unit}/>
     <p>{stats.reduce((sum,[key]) => sum + unit[key], 0)} total points. Included talents: Health +{t.hp}, Attack +{t.atk}, Defense +{t.def}, Sp. attack +{t.spAtk}, Sp. defense +{t.spDef}.</p>
     <p>{unit.channel} strike · {unit.guardType} guard · <StatusMark family={unit.statusFamily}/></p>
+    {!!unit.moves?.length && <p>Abilities: {unit.moves.map(move => move.title).join(", ")}.</p>}
   </details>;
 }
 
@@ -121,6 +131,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   const [loadout, setLoadout] = useState<number>();
   const [training, setTraining] = useState<number>();
   const [notebook, setNotebook] = useState(false);
+  const [composer, setComposer] = useState<number>();
   if (loadout !== undefined && data.roster[loadout]) {
     return <Modal label="Creature loadout" close={() => setLoadout(undefined)}>
       <LoadoutEditor unit={data.roster[loadout]!} index={loadout} loadout={data.loadouts?.[loadout]} send={send} close={() => setLoadout(undefined)}/>
@@ -128,7 +139,12 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   }
   if (training !== undefined && data.roster[training]) {
     return <Modal label="Creature training" close={() => setTraining(undefined)}>
-      <TrainingEditor companion={data.roster[training]!} index={training} training={data.training} send={send} close={() => setTraining(undefined)}/>
+      <TrainingEditor companion={data.roster[training]!} index={training} training={data.training} marks={data.marks} send={send} close={() => setTraining(undefined)}/>
+    </Modal>;
+  }
+  if (composer !== undefined && data.roster[composer]) {
+    return <Modal label="Ability creator" close={() => setComposer(undefined)}>
+      <AbilityComposer unit={data.roster[composer]!} index={composer} send={send} close={() => setComposer(undefined)}/>
     </Modal>;
   }
   if (notebook) {
@@ -138,14 +154,19 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   }
   return <Modal label="Field journal" close={close}>
     <h2>Field journal</h2>
-    <p>{data.seen.length} of {Object.keys(species).length} spirits met · {data.visited.length} of {Object.keys(habitats).length} habitats explored</p>
+    <p>{data.seen.length} of {Object.keys(species).length} affinities met · {data.visited.length} of {Object.keys(habitats).length} habitats explored</p>
     <h3>{habitats[biome]?.name}</h3><p>{habitats[biome]?.note}</p>
-    <p>Local spirits: {habitats[biome]?.kinds.map(k => species[k]).join(", ")}.</p>
+    <p>Local affinities: {habitats[biome]?.kinds.map(k => species[k]).join(", ")}.</p>
+    <p>All habitats: {Object.values(habitats).map(h => h.name).join(", ")}.</p>
     <JournalMap seed={seed} x={x} y={y} explored={explored}/>
     <FieldLab send={send} example={example}/>
+    <WetnessLab/>
     <HeatLab/>
+    <DualLab/>
     <Homestead garden={data.homestead} send={send} seed={seed} level={data.level} x={x} y={y}/>
     <StationJob job={data.job}/>
+    <Unlocks data={data} send={send}/>
+    <SeasonVotePanel host={host}/>
     <h3>Pack · {data.satchel?.used ?? 0}/{data.satchel?.capacity ?? 12}</h3>
     <p>Clover tufts, river reeds and salt crystals are optional forage. Duels never require them.</p>
     {(data.satchel?.items ?? []).map(item => <p key={item.kind}>{item.name} · {item.count}</p>)}
@@ -162,6 +183,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
         {!!i && <button onClick={() => { setRelease(undefined); send({ t: "lead", index: i }); }}>Lead</button>}</div>
       <Details unit={c}/>
       <button type="button" onClick={() => setLoadout(i)}>Loadout · {data.loadouts?.[i]?.preset ?? "beginner"}</button>
+      <button type="button" onClick={() => setComposer(i)}>Ability creator</button>
       <button type="button" onClick={() => setTraining(i)}>Training · {data.training?.units[i]?.unspent ?? 0} left</button>
       {!!i && <button className="release" onClick={() => {
         if (release !== i) return setRelease(i);
@@ -169,7 +191,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
       }}>{release === i ? "Permanently release? Click to confirm" : "Release"}</button>}
     </section>)}
     <h3>Field notes</h3>
-    {data.visited.map(id => <details key={id} className="details"><summary>{habitats[id]?.name}</summary><p>{habitats[id]?.note}</p></details>)}
+    {Object.keys(habitats).map(id => <details key={id} className="details"><summary>{habitats[id]?.name}{data.visited.includes(id) ? "" : " · unvisited"}</summary><p>{habitats[id]?.note}</p></details>)}
     <p>Move with WASD, arrows or hold a direction on the map. Use Space to prepare to swim, E to meet a creature, G to gather a nearby patch. Win to recruit it. Everyone recovers after battle.</p>
     {host && onWatch && <ReplayJournal host={host} onWatch={onWatch}/>}
   </Modal>;
@@ -201,6 +223,8 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
   const [sent, setSent] = useState(-1);
   const [picking, setPicking] = useState(false);
   const [menu, setMenu] = useState<LoadoutCategory>();
+  const [forecast, setForecast] = useState<ForecastChoice>(() => defaultForecastChoice(duel));
+  const seenTurn = useRef(duel.turn);
   useEffect(() => {
     setSeconds(duel.seconds);
     setRivalSeconds(duel.rivalSeconds ?? duel.seconds);
@@ -209,7 +233,11 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
     setRivalBankSeconds(duel.rivalBankSeconds ?? 0);
     setSent(duel.waiting || duel.result ? duel.turn : -1);
     setPicking(!!duel.replacing);
-    setMenu(undefined);
+    if (seenTurn.current !== duel.turn) {
+      seenTurn.current = duel.turn;
+      setMenu(undefined);
+      setForecast(defaultForecastChoice(duel));
+    }
     if (duel.result || duel.paused) return;
     const timer = setInterval(() => {
       setWindowSeconds(windowLeft => {
@@ -245,12 +273,36 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
     setSent(duel.turn);
     setPicking(false);
     setMenu(undefined);
+    if (duel.commitReveal && duel.seat) {
+      void commitLocalChoice(duel.id, duel.turn, duel.seat, move, target, moveId, replacing).then(opening => {
+        send({ t: "commit", id: duel.id, turn: duel.turn, commitment: opening.commitment });
+      });
+      return;
+    }
     send({
       t: "act", move, id: duel.id, turn: duel.turn,
       ...(target === undefined ? {} : { target }),
       ...(moveId ? { move_id: moveId } : {}),
     });
   };
+  useEffect(() => {
+    if (!duel.commitReveal || duel.fairnessPhase !== "reveal" || duel.result || spectating) return;
+    const opening = readLocalOpening(duel.id, duel.turn, !!duel.replacing);
+    if (!opening) return;
+    send({
+      t: "reveal", id: duel.id, turn: duel.turn, move: opening.move, nonce: opening.nonce,
+      ...(opening.target === undefined ? {} : { target: opening.target }),
+      ...(opening.moveId ? { move_id: opening.moveId } : {}),
+    });
+  }, [duel, send, spectating]);
+  useEffect(() => {
+    if (duel.result || duel.fairnessPhase === "rejected") {
+      clearLocalOpening(duel.id, duel.turn);
+      clearLocalOpening(duel.id, duel.turn, true);
+    } else if (!duel.replacing) {
+      clearLocalOpening(duel.id, duel.turn, true);
+    }
+  }, [duel]);
   useBattleHotkeys({
     enabled: actionsReady || replacing, canSwitch, picking: picking || replacing, benchCount: bench.length,
     custom, menuOpen: !!menu && !picking, menuCount: menuChoices.length,
@@ -260,7 +312,10 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
     onCategory: category => { setPicking(false); setMenu(category); },
     onMenuPick: slot => {
       const choice = menuChoices[slot];
-      if (choice) act(choice.live, undefined, choice.moveId);
+      if (choice) {
+        setForecast({ move: choice.live, moveId: duel.customMovesLive ? choice.moveId : undefined });
+        act(choice.live, undefined, choice.moveId);
+      }
     },
     onMenuCancel: () => setMenu(undefined),
   });
@@ -281,14 +336,14 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
       </div>
       <details className="details">
         <summary>Battle notes & teams</summary>
-        <p>Strike interrupts setup. Guard is strongest against its own channel and weakens with repeated use. Setup adds 12% to your stronger attack. Switching clears boosts. Pick which living bench ally comes in; that ally takes the hit. After a faint, pick who comes in; timeout sends the next living ally.</p>
+        <p>Strike interrupts setup. Guard is strongest against its own channel and weakens with repeated use. Setup adds 12% to your stronger attack. A custom status move applies its family unless a Strike interrupts it. Switching clears boosts. Pick which living bench ally comes in; that ally takes the hit. After a faint, pick who comes in; timeout sends the next living ally.</p>
         <p>Intensity fades during contact. The area under that curve measures total exposure. Higher defense makes the pulse fade faster. The percentages are a game model, not physical measurements.</p>
         {[duel.mine, duel.theirs].map((team, side) => <div key={side}>
           <b>{side ? "Rival" : "Your team"}</b>
           {team.map((u,i) => <div key={i}>{u.name} · {u.hp}/{u.maxHp} HP · <FamilyMark kind={u.element}/> · {u.channel} · <StatusMark family={u.statusFamily}/></div>)}
         </div>)}
       </details>
-      {!spectating && !duel.result && !replacing && <DamageCalc duel={duel} send={send}/>}
+      {!spectating && !duel.result && !replacing && <DamageCalc duel={duel} send={send} choice={forecast} onChoice={setForecast}/>}
       {spectating ? <><p>Read-only delayed view. You cannot act.</p>
         <button className="primary" onClick={close}>Stop watching</button></> : duel.result ? <><h3>{duel.result}</h3>
         {!duel.wild && !duel.arena && <>
@@ -299,8 +354,8 @@ function Battle({ duel, send, close, onWatch }: { duel: Duel; send: Send; close:
         </>}
         {onWatch && <button type="button" className="dark" onClick={onWatch}>Watch replay</button>}
         <button className="primary" onClick={close}>Back to the wilds</button></> : <>
-        {duel.waiting && <p>Move locked. Waiting for your rival…</p>}
-        <BattleMoves duel={duel} locked={locked} canSwitch={!!bench.length} moves={moves} onAct={(move, moveId) => act(move, undefined, moveId)} onSwitch={() => { setMenu(undefined); setPicking(true); }} menu={menu} onMenu={next => { setPicking(false); setMenu(next); }}/>
+        {duel.waiting && <p>{duel.commitReveal && duel.fairnessPhase === "reveal" ? "Opening commitment…" : duel.commitReveal ? "Commitment locked. Waiting for your rival…" : "Move locked. Waiting for your rival…"}</p>}
+        <BattleMoves duel={duel} locked={locked} canSwitch={!!bench.length} moves={moves} onAct={(move, moveId) => act(move, undefined, moveId)} onSwitch={() => { setMenu(undefined); setPicking(true); }} menu={menu} onMenu={next => { setPicking(false); setMenu(next); }} onPreview={(move, moveId) => setForecast({ move, moveId })}/>
         <p className="battle-keys">{replacing
           ? "Keyboard: 1–n choose who comes in after the faint. Timeout sends the next living ally. Tab and Enter also work."
           : picking
@@ -400,9 +455,10 @@ function TeamLineup({ lineup, send, close }: { lineup: TeamPreview; send: Send; 
 }
 
 export default function Expedition() {
-  const { ready, journal, target, join, invitation, example, error, frame, scene, duel, setDuel, pack, setPack, lineup, setLineup, arena, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch } = useExpedition();
+  const { ready, journal, target, join, invitation, example, error, frame, scene, duel, setDuel, pack, setPack, lineup, setLineup, arena, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch, moderation, queue, setQueue } = useExpedition();
   const [server, setServer] = useState(false);
   const [guide, setGuide] = useState(false);
+  const [rankedOpen, setRankedOpen] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [trail, setTrail] = useState<{ seed: string; cells: Set<string> }>({ seed: "", cells: new Set() });
   const [replayWatch, setReplayWatch] = useState<string>();
@@ -437,7 +493,7 @@ export default function Expedition() {
     if ((!watching && !spectating) || msg.t === "leaveWatch") send(msg);
   }, [watching, spectating, send]);
   const nearbyWilds = me ? scene.current.wilds
-    .filter(w => (w.element === "Tide") === wet)
+    .filter(w => (w.element === "AQ") === wet)
     .sort((a,b) => distance(me,a) - distance(me,b)) : [];
   const near = me ? nearbyWilds.find(w => distance(me, w) <= REACH) : undefined;
   const rival = me && frame?.players.find(p => p.id !== me.id && !p.busy && distance(me,p) <= 96);
@@ -479,7 +535,7 @@ export default function Expedition() {
   return <main className={`expedition${playing ? " playing" : ""}`}>
     <a className="skip" href={playing ? "#expedition-controls" : "#expedition-main"}>{playing ? "Skip to controls" : "Skip to content"}</a>
     {!playing && <Valley/>}
-    {playing && <Landscape id={ready.id} seed={ready.seed} scene={scene} paused={hosts || guide || !!duel || watching || !!pack || !!lineup || !!arena} send={sendLive} interact={interact} gather={gather}/>}
+    {playing && <Landscape id={ready.id} seed={ready.seed} scene={scene} paused={hosts || guide || rankedOpen || !!duel || watching || !!pack || !!lineup || !!arena} send={sendLive} interact={interact} gather={gather}/>}
     <header>
       {playing ? <button className="dark location" onClick={() => setGuide(true)}>
         <Portrait element={journal.roster[0]!.element} size={44} variant={journal.roster[0]!.variant}/>
@@ -489,7 +545,9 @@ export default function Expedition() {
         <AudioControl playing={playing} x={me?.x} y={me?.y} water={wet} duel={duel}/>
         {playing && <button className="dark" onClick={() => setGuide(true)}>Journal</button>}
         {playing && <button className="dark" onClick={() => sendLive({ t: "arena-enter" })}>Open Arena</button>}
+        {playing && <button className="dark" onClick={() => setRankedOpen(true)}>Ranked</button>}
         <button className="dark server" onClick={() => setServer(true)}><i/>{ready?.host || "Server"}{playing && ` · ${frame.guests ?? frame.players.length}`} <span>⌄</span></button>
+        {!playing && <a className="privacy-link" href="/privacy">Privacy</a>}
       </div>
     </header>
     {!playing && !hosts && (choosing ? <div id="expedition-main" tabIndex={-1}><Starter options={ready!.options} send={send}/></div> :
@@ -527,6 +585,10 @@ export default function Expedition() {
       {arena && !duel && !watching && <Modal label="Open Arena" close={() => sendLive({ t: "arena-leave" })}>
         <ArenaPanel arena={arena} send={sendLive} close={() => sendLive({ t: "arena-leave" })}/>
       </Modal>}
+      {rankedOpen && !duel && !watching && <Modal label="Ranked queue" close={() => setRankedOpen(false)}>
+        <RankedQueue playing={playing} worldUrl={target?.url} readyRanked={ready.ranked} readyRankedRequested={ready.rankedRequested}
+          preview={queue} send={sendLive} onClear={() => setQueue(undefined)}/>
+      </Modal>}
       {duel && !watching && <Battle key={duel.id} duel={duel} send={sendLive} close={() => setDuel(undefined)} onWatch={() => watchReplay(duel.id)}/>}
       {watching && target?.url && replayWatch && <ReplayViewer id={replayWatch} host={target.url} close={() => setReplayWatch(undefined)}/>}
       {liveWatch && !watching && <Battle key={`watch-${liveWatch.id}-${liveWatch.turn}-${liveWatch.result ?? ""}`} duel={liveWatch} send={sendLive} close={() => { sendLive({ t: "leaveWatch" }); setLiveWatch(undefined); }}/>}
@@ -559,6 +621,9 @@ export default function Expedition() {
         <a href="/?classic=1">Account lobby & classic game</a>
       </form>
       <AccountLink worldUrl={target?.url} onLinked={() => { if (target) join(target.url); }}/>
+      <GuestPrivacy worldUrl={target?.url}/>
+      {!error && <ExpeditionModeration playing={playing} selfId={ready?.id} players={frame?.players ?? []} send={send}
+        hostModeration={ready?.moderation} hostModerator={ready?.moderator} book={moderation}/>}
     </Modal>}
     {saveError && <div role="alert" className="invite dark">{saveError}
       <button type="button" onClick={retrySave}>Retry</button>

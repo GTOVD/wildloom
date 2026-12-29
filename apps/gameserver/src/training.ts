@@ -1,11 +1,12 @@
 // E07 training ledger. Level grants reallocatable points taken from existing
-// growth, never bonus stats. Live Expedition combat stays on current
-// materialize unless a caller passes `{ training: true }`.
-import type { ExpeditionTrainingView } from "@wildloom/protocol";
+// growth, never bonus stats. Live Expedition combat applies a legal ledger
+// while LIVE_TRAINING_DEFAULT is true. A caller can still pass
+// `{ training: true }` or `{ training: false }` to override that default.
+import type { Companion, ExpeditionTrainingView } from "@wildloom/protocol";
 import { maxHpFor, refStat, type Creature, type GuardType } from "./arcadeBattle.js";
-import { clampLevel, materialize, type Identity } from "./ecology.js";
+import { clampLevel, inspect, materialize, type Identity } from "./ecology.js";
 
-export const LIVE_TRAINING_DEFAULT = false;
+export const LIVE_TRAINING_DEFAULT = true;
 export const TRAINING_AXES = ["hp", "atk", "def", "spAtk", "spDef"] as const;
 export type TrainingAxis = (typeof TRAINING_AXES)[number];
 export type AxisPoints = Record<TrainingAxis, number>;
@@ -214,6 +215,10 @@ export function applyTraining(
   return creature;
 }
 
+export function trainingApplies(options: TrainingApplyOptions = {}): boolean {
+  return options.training ?? LIVE_TRAINING_DEFAULT;
+}
+
 export function materializeTrained(
   identity: Identity,
   earnedLevel: number,
@@ -223,8 +228,33 @@ export function materializeTrained(
 ): Creature {
   const format = clampLevel(formatLevel);
   const creature = materialize(identity, format);
-  if (options.training !== true || !unit) return creature;
+  if (!trainingApplies(options) || !unit) return creature;
   return applyTraining(creature, identity, unit, earnedLevel, format);
+}
+
+/** Journal inspect that follows the same live-training switch as combat. */
+export function inspectTrained(
+  identity: Identity,
+  earnedLevel: number,
+  unit: TrainingUnit | undefined,
+  formatLevel: number,
+  options: TrainingApplyOptions = {},
+): Companion {
+  const format = clampLevel(formatLevel);
+  const creature = materializeTrained(identity, earnedLevel, unit, format, options);
+  const base = inspect(identity, format);
+  return {
+    ...base,
+    level: creature.level,
+    hp: creature.hp,
+    maxHp: creature.maxHp,
+    atk: creature.atk,
+    def: creature.def,
+    spAtk: creature.spAtk,
+    spDef: creature.spDef,
+    guardType: creature.guardType,
+    channel: creature.atk >= creature.spAtk ? "physical" : "elemental",
+  };
 }
 
 export function findUnit(ledger: TrainingLedger | undefined, seed: number): TrainingUnit | undefined {
@@ -369,7 +399,7 @@ function spendTraining(unit: TrainingUnit, trainedRaw: unknown, unspentRaw: unkn
 }
 
 function respecTraining(unit: TrainingUnit, identityLevel: number, identitySeed: number): TrainingUnit {
-  const reset = defaultUnit({ seed: identitySeed, element: "Ember" }, identityLevel);
+  const reset = defaultUnit({ seed: identitySeed, element: "TH" }, identityLevel);
   if (sumAxes(unit.trained) === sumAxes(reset.trained) &&
       TRAINING_AXES.every(axis => unit.trained[axis] === reset.trained[axis]) &&
       unit.unspent === reset.unspent) {
@@ -409,7 +439,7 @@ function restoreTraining(unit: TrainingUnit, level: number): TrainingUnit {
   return restored;
 }
 
-/** Host-authored journal preview. Does not change live combat stats. */
+/** Host-authored journal preview. `live` reports whether combat uses the ledger. */
 export function viewTrainingLedger(
   ledger: TrainingLedger | undefined,
   team: readonly Identity[],

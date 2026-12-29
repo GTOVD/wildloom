@@ -24,7 +24,7 @@ export const ION_TRANSFER = 0.20;
 /** Dry clears wetness to this target, before humidity relaxation. */
 export const DRY_TARGET = 0;
 
-export const ELECTRICAL_ELEMENT: Element = "Volt";
+export const ELECTRICAL_ELEMENT: Element = "GA";
 
 export type LabAction = Action | "dry";
 
@@ -247,7 +247,7 @@ const makeLab = (
   foe: Element,
   wet: boolean,
 ): WetnessLabBattle => {
-  const volt = withElement(buildTeam(seed, "volt", 5, ["Volt"], 1)[0]!, "Volt");
+  const volt = withElement(buildTeam(seed, "volt", 5, ["GA"], 1)[0]!, "GA");
   const other = withElement(buildTeam(seed + 17, "foe", 5, ["Foe"], 1)[0]!, foe);
   const humidity = wet ? 1 : 0;
   const options: WetnessLabOptions = {
@@ -302,11 +302,11 @@ const scoreSeat = (
   let draws = 0;
   let opening = 0;
   for (let seed = 0; seed < seeds; seed++) {
-    const result = playSeat(1000 + seed, voltSeat, "Stone", wet);
+    const result = playSeat(1000 + seed, voltSeat, "MI", wet);
     if (result === "volt") voltWins++;
     else if (result === "foe") foeWins++;
     else draws++;
-    opening += openingDamage(1000 + seed, voltSeat, "Stone", wet);
+    opening += openingDamage(1000 + seed, voltSeat, "MI", wet);
   }
   return {
     voltSeat,
@@ -335,7 +335,7 @@ const policyScore = (seeds: number, first: LabAction): number => {
     let voltWins = 0;
     let draws = 0;
     for (let seed = 0; seed < seeds; seed++) {
-      const result = playSeat(1000 + seed, voltSeat, "Stone", true, first);
+      const result = playSeat(1000 + seed, voltSeat, "MI", true, first);
       if (result === "volt") voltWins++;
       else if (result === "draw") draws++;
     }
@@ -362,8 +362,8 @@ export const simulateWetnessLab = (seeds = 64): WetnessMirrorReport => {
     voltBenefit: wetVoltScore - dryVoltScore,
     openingDamageDry: 0.5 * (dryP1.meanOpeningDamage + dryP2.meanOpeningDamage),
     openingDamageWet: 0.5 * (wetP1.meanOpeningDamage + wetP2.meanOpeningDamage),
-    tideOpeningDry: meanOpening(seeds, "Tide", false),
-    tideOpeningWet: meanOpening(seeds, "Tide", true),
+    tideOpeningDry: meanOpening(seeds, "AQ", false),
+    tideOpeningWet: meanOpening(seeds, "AQ", true),
     stoneDryOnceVoltScore: policyScore(seeds, "dry"),
     stoneGuardOnceVoltScore: policyScore(seeds, "guard"),
   };

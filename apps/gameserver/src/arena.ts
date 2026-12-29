@@ -1,7 +1,8 @@
 // E14 Open Arena. Temporary teams live only in memory. Persist paths must
 // restore the earned collection, training ledger, loadouts, level and XP
 // from the snapshot taken at enter. Leaving, forfeit and disconnect drop
-// the session without writing arena state over the save.
+// the session without writing arena state over the save. A newly picked
+// spirit starts on the matching earned companion's stored trait choice.
 import {
   EXPEDITION_LOADOUT_BUDGET, EXPEDITION_MOVE_TEMPLATE_IDS, GENERATION_VERSION,
   OPEN_ARENA_FORMAT, OPEN_ARENA_LEVEL, OPEN_ARENA_TEAM_SIZE, acceptLoadoutIntent,
@@ -9,7 +10,11 @@ import {
   type ArenaCatalogEntry, type ArenaMemberView, type ArenaTraitOption, type ArenaView,
   type ExpeditionLoadoutBook, type Kind,
 } from "@wildloom/protocol";
-import type { Creature } from "./arcadeBattle.js";
+import type { Creature, Element } from "./arcadeBattle.js";
+import {
+  createDualLab, dualLabLookup, dualLabTypeMultiplier, type DualLabBattle, type DualLabOptions,
+} from "./dualLab.js";
+import { type AffinitySet } from "./dualElements.js";
 import { inspect, type Identity } from "./ecology.js";
 import { cloneSave, type Save } from "./save.js";
 import { TRAITS, type TraitId } from "./traits.js";
@@ -17,7 +22,7 @@ import {
   allocate, axisCap, cloneLedger, defaultLedger, findUnit, grantedPoints,
   materializeTrained, type AxisPoints, type TrainingLedger,
 } from "./training.js";
-import { cloneUnlocks, type UnlockLedger } from "./unlocks.js";
+import { cloneUnlocks, companionTraitChoice, type UnlockLedger } from "./unlocks.js";
 
 export { OPEN_ARENA_FORMAT, OPEN_ARENA_LEVEL, OPEN_ARENA_TEAM_SIZE };
 
@@ -154,12 +159,31 @@ function parseElements(value: unknown): Kind[] {
   return elements;
 }
 
+/** First earned companion of this element with a valid stored trait choice. */
+export function earnedCompanionArenaTrait(session: ArenaSession, element: Kind): TraitId | null {
+  const unlocks = session.earned.unlocks;
+  if (!unlocks) return null;
+  for (const unit of session.earned.team) {
+    if (unit.element !== element) continue;
+    const chosen = companionTraitChoice(unlocks, unit);
+    if (!chosen) continue;
+    const spec = TRAITS.find(trait => trait.id === chosen);
+    if (!spec || spec.family !== element) continue;
+    if (!unlocks.sidegrades.includes(spec.id)) continue;
+    return spec.id;
+  }
+  return null;
+}
+
 export function setArenaTeam(session: ArenaSession, elements: unknown): ArenaSession {
   const kinds = parseElements(elements);
-  const team = kinds.map((element, slot) => ({
-    identity: arenaIdentity(element),
-    trait: session.team.find(member => member.identity.element === element)?.trait ?? null,
-  }));
+  const team = kinds.map(element => {
+    const previous = session.team.find(member => member.identity.element === element);
+    return {
+      identity: arenaIdentity(element),
+      trait: previous ? previous.trait : earnedCompanionArenaTrait(session, element),
+    };
+  });
   const identities = team.map(member => member.identity);
   const previous = session.training;
   const training = defaultLedger(identities, OPEN_ARENA_LEVEL);
@@ -317,4 +341,62 @@ export function viewArena(session: ArenaSession): ArenaView {
 export function leaveArena(session: ArenaSession, save: Save): Save {
   const next = cloneSave(save);
   return applyEarnedLedger(next, session.earned);
+}
+
+/** Open Arena dual affinities stay off unless a caller opts in. Live hunts ignore this. */
+export const ARENA_DUAL_AFFINITIES_DEFAULT = false;
+
+export function arenaAffinitySet(primary: Kind, secondary?: Kind | null): AffinitySet {
+  if (!secondary || secondary === primary) return { primary: primary as Element };
+  return { primary: primary as Element, secondary: secondary as Element };
+}
+
+export type ArenaDualLookupOptions = {
+  dual?: boolean;
+  attackerSecondary?: Kind | null;
+  defenderSecondary?: Kind | null;
+};
+
+/** Arena host lookup. Default ignores secondary affinities. */
+export function arenaTypeMultiplier(
+  attacker: Kind,
+  defender: Kind,
+  options: ArenaDualLookupOptions = {},
+): number {
+  const dual = options.dual ?? ARENA_DUAL_AFFINITIES_DEFAULT;
+  return dualLabTypeMultiplier(
+    arenaAffinitySet(attacker, options.attackerSecondary),
+    arenaAffinitySet(defender, options.defenderSecondary),
+    { dual },
+  );
+}
+
+export function arenaDualLookup(
+  attacker: Kind,
+  defender: Kind,
+  options: ArenaDualLookupOptions = {},
+) {
+  const dual = options.dual ?? ARENA_DUAL_AFFINITIES_DEFAULT;
+  return dualLabLookup(
+    arenaAffinitySet(attacker, options.attackerSecondary),
+    arenaAffinitySet(defender, options.defenderSecondary),
+    { dual },
+  );
+}
+
+/** Isolated Open Arena lab bout. Practice hunts stay on live createBattle unless a caller opts in. */
+export function createArenaDualLab(
+  session: ArenaSession,
+  rivalSeed: number,
+  playerName: string,
+  options: DualLabOptions = {},
+): DualLabBattle {
+  return createDualLab(
+    rivalSeed,
+    playerName,
+    arenaBattleTeam(session),
+    "Open Arena",
+    arenaRivalCreatures(rivalSeed),
+    { ...options, dual: options.dual === true },
+  );
 }

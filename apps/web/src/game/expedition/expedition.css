@@ -232,6 +232,9 @@
 .expedition .loadout-list button, .expedition .entry .loadout-open { margin-left: 8px; padding: 6px 12px; border-radius: 20px; background: #e2ead2; }
 .expedition .loadout-create { border: 1px solid #dbd5c3; border-radius: 12px; padding: 12px; margin: 12px 0; }
 .expedition .loadout-create select, .expedition .loadout-create input { display: block; width: 100%; margin-top: 4px; padding: 8px; }
+.expedition .loadout-absorb { border: 1px solid #dbd5c3; border-radius: 12px; padding: 12px; margin: 12px 0; }
+.expedition .loadout-absorb label { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.expedition .modal .loadout-absorb input[type=checkbox] { display: inline-block; width: auto; margin: 0; padding: 0; }
 .expedition .loadout-note { font-size: 13px; }
 .expedition .loadout-menu { margin-top: 0; }
 .expedition .ecology-notebook { text-align: left; }
@@ -243,6 +246,14 @@
 .expedition .homestead-actions button { padding: 8px 14px; border-radius: 20px; background: #e2ead2; }
 .expedition .station-job { text-align: left; margin: 12px 0; padding: 12px; background: #eef3e2; border-radius: 12px; }
 .expedition .station-job ol { margin: 8px 0; padding-left: 20px; }
+.expedition .unlocks { text-align: left; margin: 12px 0; padding: 12px; background: #eef3e2; border-radius: 12px; }
+.expedition .season-vote { text-align: left; margin: 12px 0; padding: 12px; background: #eef3e2; border-radius: 12px; }
+.expedition .season-vote h3 { font-size: 22px; margin: 0 0 8px; }
+.expedition .unlocks h4 { font: bold 18px/1.2 var(--serif); margin: 12px 0 6px; }
+.expedition .unlocks ul { margin: 6px 0; padding-left: 18px; }
+.expedition .unlocks-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.expedition .unlocks-row button { padding: 8px 14px; border-radius: 20px; background: #e2ead2; }
+.expedition .unlocks select { display: block; width: 100%; margin-top: 4px; padding: 8px; }
 .expedition .modal:has(.replay-card), .expedition .replay-card { width: min(100%, 680px); text-align: left; }
 .expedition .replay-note, .expedition .replay-journal p { font-size: 14px; }
 .expedition .replay-steps { justify-content: center; margin: 12px 0; }
@@ -281,6 +292,17 @@
 @media(max-width: 760px) {
   .expedition .preview-grid { grid-template-columns: 1fr; }
 }
+.expedition .privacy-link { color: var(--pine); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; background: #fff9e9ee; border-radius: 20px; padding: 8px 12px; }
+.expedition.playing .privacy-link { display: none; }
+.expedition .guest-privacy { margin-top: 18px; text-align: left; }
+.expedition .guest-privacy .dark { display: block; width: 100%; margin: 8px 0; }
+.expedition .expedition-moderation { margin-top: 18px; text-align: left; }
+.expedition .expedition-moderation ul { list-style: none; padding: 0; margin: 8px 0; }
+.expedition .expedition-moderation li { margin: 10px 0; padding: 10px; background: #e9efda; border-radius: 12px; }
+.expedition .expedition-moderation .dark { display: block; width: 100%; margin: 8px 0; }
+.expedition .expedition-moderation label { margin-top: 10px; }
+.expedition .guest-privacy label { display: block; margin: 10px 0 4px; }
+.expedition .guest-privacy input { display: block; width: 100%; margin-top: 4px; }
 .expedition .arena { text-align: left; }
 .expedition .arena-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
 .expedition .arena-catalog button { justify-content: start; }
@@ -289,3 +311,6 @@
 @media(max-width: 760px) {
   .expedition .arena-catalog { grid-template-columns: 1fr; }
 }
+.expedition .ranked-queue { text-align: left; }
+.expedition .ranked-queue .dark, .expedition .ranked-queue .gold { display: block; width: 100%; margin: 8px 0; }
+.expedition .modal:has(.ranked-queue) { width: min(100%, 520px); }

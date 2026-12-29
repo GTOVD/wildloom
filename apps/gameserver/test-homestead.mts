@@ -158,8 +158,8 @@ test("watering raises moisture and harvest grants cosmetic dye once ripe", () =>
 });
 
 test("missing homestead migrates onto a seedling and malformed gardens sanitize", () => {
-  const team = [{ seed: 11, element: "Ember" as const }];
-  const migrated = migrate({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"] });
+  const team = [{ seed: 11, element: "TH" as const }];
+  const migrated = migrate({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"] });
   assert.deepEqual(migrated.homestead, emptyHomestead());
   const written = JSON.parse(serialize(migrated));
   assert.equal(written.homestead.moisture, START_MOISTURE);
@@ -222,8 +222,8 @@ test("old saves without a garden still load", t => {
   const file = savePath(directory, "c");
   writeFileSync(file, JSON.stringify({
     name: "Fern", level: 5, xp: 0,
-    team: [{ seed: 11, element: "Ember" }],
-    visited: [], seen: ["Ember"],
+    team: [{ seed: 11, element: "TH" }],
+    visited: [], seen: ["TH"],
   }));
   const a = connect("c");
   assert.equal(a.last("ready").journal.homestead?.plant, "Station reed");

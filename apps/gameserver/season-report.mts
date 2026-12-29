@@ -10,13 +10,32 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { GENERATION_VERSION, RULESET_ID } from "@wildloom/protocol";
 import { DAZE_MULT, ELEMENTS, type Element } from "./src/arcadeBattle.js";
 import { rankedGateOpen, rankedLive } from "./src/rankedGate.js";
+import {
+  FRIENDLY_LEVEL_CAP,
+  MAX_ADDITIONAL_LEVEL_CAPS,
+  SEASON_VOTE_FILE,
+  buildClosedVoteRecord,
+  loadSeasonVote,
+  parseSeasonVote,
+  writeSeasonVote,
+  type SeasonVoteRecord,
+} from "./src/seasonVote.js";
+import {
+  LIVE_UNCERTAINTY_MIN_SAMPLES,
+  defaultSeasonTelemetryPath,
+  liveRateUncertainty,
+  loadSeasonTelemetry,
+  telemetryHasSamples,
+  type FormatTally,
+  type SeasonTelemetrySnapshot,
+} from "./src/seasonTelemetry.js";
 import type { MatchupPolicy, MatchupReport, PolicyReport } from "./balance-matchups.js";
 import type { Interval, UncertaintyReport } from "./balance-uncertainty.js";
 import { DEFAULT_SEED, surveyWorld, type HabitatAudit } from "./survey.mts";
 
 export const F11_TICKET = "F11" as const;
-export const MAX_ADDITIONAL_LEVEL_CAPS = 2;
-export const FRIENDLY_LEVEL_CAP = 5;
+export { FRIENDLY_LEVEL_CAP, MAX_ADDITIONAL_LEVEL_CAPS, SEASON_VOTE_FILE };
+export type { SeasonVoteRecord };
 export const SEASON_REPORT_FILE = "season-report.json";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -76,6 +95,7 @@ export interface SeasonGovernance {
   rankedLive: boolean;
   rankedGate: "pass" | "fail";
   openArena: OpenArenaStatus;
+  vote: SeasonVoteRecord;
   levelCaps: {
     liveFriendly: typeof FRIENDLY_LEVEL_CAP;
     maxAdditional: typeof MAX_ADDITIONAL_LEVEL_CAPS;
@@ -85,18 +105,44 @@ export interface SeasonGovernance {
   };
 }
 
+export interface LiveFormatPublication {
+  matches: number;
+  draws: number;
+  drawRate: number;
+  sampleCount: number;
+  elements: ElementPublication[];
+}
+
+export type LivePublication =
+  | {
+    available: false;
+    reason: string;
+    fallback: "simulation";
+  }
+  | {
+    available: true;
+    source: "live";
+    ranked: false;
+    matches: number;
+    sampleCount: number;
+    friendly: LiveFormatPublication;
+    wild: LiveFormatPublication;
+    reason: string;
+  };
+
 export interface SeasonReport {
   ticket: typeof F11_TICKET;
   publication: "seasonal-balance";
   ruleset: string;
   generation: number;
   generatedAt: string;
-  livePickTelemetry: false;
+  livePickTelemetry: boolean;
   sources: {
     matchups: "balance-matchups.json";
     uncertainty: "balance-uncertainty.json";
     survey: "surveyWorld";
     wildDifficulty: "console-only; not ingested";
+    vote: typeof SEASON_VOTE_FILE;
   };
   patch: {
     id: "B08";
@@ -131,10 +177,7 @@ export interface SeasonReport {
     inaccessible: string[];
     rareUnreached: string[];
   } | null;
-  live: {
-    available: false;
-    reason: string;
-  };
+  live: LivePublication;
 }
 
 const pct = (x: number): string => `${(100 * x).toFixed(2)}%`;
@@ -153,6 +196,10 @@ export function defaultUncertaintyPath(): string {
 
 export function defaultSeasonReportPath(): string {
   return join(gameserverDir(), SEASON_REPORT_FILE);
+}
+
+export function defaultSeasonVotePath(): string {
+  return join(gameserverDir(), SEASON_VOTE_FILE);
 }
 
 function readJson<T>(path: string, label: string): T {
@@ -246,18 +293,22 @@ export function detectOpenArena(opts: {
   };
 }
 
-function assertCapList(additional: readonly number[]): number[] {
-  assert.ok(
-    additional.length <= MAX_ADDITIONAL_LEVEL_CAPS,
-    `a season may vote at most ${MAX_ADDITIONAL_LEVEL_CAPS} additional level caps`,
-  );
-  const caps = additional.map((cap) => {
-    assert.ok(Number.isInteger(cap) && cap >= 1 && cap <= 100, `level cap ${cap} is outside 1-100`);
-    assert.notEqual(cap, FRIENDLY_LEVEL_CAP, "the live friendly level-5 cap is already published");
-    return cap;
-  });
-  assert.equal(new Set(caps).size, caps.length, "additional level caps must be distinct");
-  return caps;
+function resolveVote(opts: {
+  vote?: SeasonVoteRecord;
+  additionalLevelCaps?: readonly number[];
+}): SeasonVoteRecord {
+  if (opts.vote) {
+    const vote = parseSeasonVote(opts.vote);
+    if (opts.additionalLevelCaps) {
+      assert.deepEqual(
+        vote.additional,
+        [...opts.additionalLevelCaps],
+        "season vote additional caps must match additionalLevelCaps",
+      );
+    }
+    return vote;
+  }
+  return buildClosedVoteRecord({ additional: opts.additionalLevelCaps ?? [] });
 }
 
 function familyRates(
@@ -352,21 +403,95 @@ function publishPolicy(
   };
 }
 
+function publishLiveFormat(format: FormatTally, label: "friendly" | "wild"): LiveFormatPublication {
+  const appearances = format.appearances;
+  const elements = ELEMENTS.map((el) => {
+    const stats = format.elements[el] ?? { picks: 0, wins: 0, losses: 0, draws: 0 };
+    const sampleCount = stats.picks;
+    const score = sampleCount === 0 ? 0 : (stats.wins + 0.5 * stats.draws) / sampleCount;
+    const pickSuccesses = sampleCount;
+    const winSuccesses = stats.wins + 0.5 * stats.draws;
+    return {
+      element: el,
+      pickRate: rate({
+        source: "live",
+        condition: `live ${label}; opening roster elements`,
+        rate: appearances === 0 ? 0 : sampleCount / appearances,
+        sampleCount: appearances,
+        uncertainty: liveRateUncertainty(pickSuccesses, appearances),
+      }),
+      winRate: rate({
+        source: "live",
+        condition: `live ${label}; score = win + 0.5 draw`,
+        rate: score,
+        sampleCount,
+        uncertainty: liveRateUncertainty(winSuccesses, sampleCount),
+      }),
+      wins: stats.wins,
+      losses: stats.losses,
+      draws: stats.draws,
+    } satisfies ElementPublication;
+  });
+  return {
+    matches: format.matches,
+    draws: format.draws,
+    drawRate: format.matches === 0 ? 0 : format.draws / format.matches,
+    sampleCount: format.matches,
+    elements,
+  };
+}
+
+function publishLive(snapshot: SeasonTelemetrySnapshot | null | undefined): LivePublication {
+  if (!telemetryHasSamples(snapshot) || !snapshot) {
+    return {
+      available: false,
+      fallback: "simulation",
+      reason:
+        "Ranked is off. Live friendly and wild counts stay unpublished until a finished match is recorded. " +
+        "Simulation sample counts remain the fallback.",
+    };
+  }
+  const friendly = publishLiveFormat(snapshot.friendly, "friendly");
+  const wild = publishLiveFormat(snapshot.wild, "wild");
+  const matches = friendly.matches + wild.matches;
+  return {
+    available: true,
+    source: "live",
+    ranked: false,
+    matches,
+    sampleCount: matches,
+    friendly,
+    wild,
+    reason:
+      "Unranked friendly and wild counts from finished matches. Ranked stays off. " +
+      "Open Arena bouts are excluded from these tallies. Live pick and win rates " +
+      `publish a 95% Wilson score interval when the sample count is at least ${LIVE_UNCERTAINTY_MIN_SAMPLES}; ` +
+      "smaller samples keep the count and uncertainty null.",
+  };
+}
+
 export function buildSeasonReport(opts: {
   matchups: MatchupReport;
   uncertainty: UncertaintyReport;
   survey?: HabitatAudit | null;
   additionalLevelCaps?: readonly number[];
+  vote?: SeasonVoteRecord;
+  telemetry?: SeasonTelemetrySnapshot | null;
   generatedAt?: string;
   openArena?: OpenArenaStatus;
 }): SeasonReport {
   const { matchups, uncertainty } = opts;
   assert.equal(matchups.seeds, uncertainty.reportSeeds.count);
-  const additional = assertCapList(opts.additionalLevelCaps ?? []);
+  const vote = resolveVote(opts);
+  const additional = vote.additional;
   const survey = opts.survey === undefined ? null : opts.survey;
   const openArena = opts.openArena ?? detectOpenArena();
   const liveRanked = rankedLive();
   assert.equal(liveRanked, false, "F11 publication must not run with ranked live");
+  assert.equal(vote.voteOpen, false);
+  assert.equal(vote.liveFriendly, FRIENDLY_LEVEL_CAP);
+  assert.equal(vote.openArenaKept, true);
+  const live = publishLive(opts.telemetry);
 
   const policies = {} as SeasonReport["simulation"]["policies"];
   for (const policy of POLICIES) {
@@ -379,12 +504,13 @@ export function buildSeasonReport(opts: {
     ruleset: RULESET_ID,
     generation: GENERATION_VERSION,
     generatedAt: opts.generatedAt ?? new Date().toISOString(),
-    livePickTelemetry: false,
+    livePickTelemetry: live.available,
     sources: {
       matchups: "balance-matchups.json",
       uncertainty: "balance-uncertainty.json",
       survey: "surveyWorld",
       wildDifficulty: "console-only; not ingested",
+      vote: SEASON_VOTE_FILE,
     },
     patch: {
       id: "B08",
@@ -400,15 +526,16 @@ export function buildSeasonReport(opts: {
       rankedLive: liveRanked,
       rankedGate: rankedGateOpen() ? "pass" : "fail",
       openArena,
+      vote,
       levelCaps: {
         liveFriendly: FRIENDLY_LEVEL_CAP,
         maxAdditional: MAX_ADDITIONAL_LEVEL_CAPS,
         additional,
         voteOpen: false,
         note:
-          "A later season may add at most two extra level caps by vote. No vote is open while " +
+          "A closed vote record may list at most two extra level caps. No vote is open while " +
           "ranked is off. Training downscale already exists for a format cap; live duels still " +
-          "scale both parties to level 5.",
+          "scale both parties to level 5. Open Arena stays available.",
       },
     },
     simulation: {
@@ -422,7 +549,7 @@ export function buildSeasonReport(opts: {
       pickRateNote:
         "B02 enumerates every ordered element pair, so simulation pick rates are uniform by " +
         "construction. They are not player preference. Live pick rates stay unpublished until " +
-        "ranked telemetry exists after F10.",
+        "finished unranked matches are recorded.",
       policies,
     },
     survey: survey
@@ -439,11 +566,7 @@ export function buildSeasonReport(opts: {
           rareUnreached: [...survey.rareUnreached],
         }
       : null,
-    live: {
-      available: false,
-      reason:
-        "Ranked is off, the F10 gate is not fully pass, and Expedition does not record public pick or win telemetry.",
-    },
+    live,
   };
 }
 
@@ -454,6 +577,31 @@ export function formatSeasonReport(report: SeasonReport): string {
       `ranked=${report.governance.rankedLive ? "on" : "off"}`,
   );
   lines.push(report.live.reason);
+  if (report.live.available) {
+    lines.push(
+      `Live matches ${report.live.matches}; sample ${report.live.sampleCount}; ` +
+        `friendly ${report.live.friendly.matches} n=${report.live.friendly.sampleCount}; ` +
+        `wild ${report.live.wild.matches} n=${report.live.wild.sampleCount}.`,
+    );
+    for (const format of ["friendly", "wild"] as const) {
+      const row = report.live[format];
+      lines.push(`${format}: matches ${row.matches}, draws ${pct(row.drawRate)}, sample ${row.sampleCount}`);
+      for (const el of row.elements) {
+        if (el.winRate.sampleCount === 0 && el.pickRate.rate === 0) continue;
+        const pickIv = el.pickRate.uncertainty;
+        const winIv = el.winRate.uncertainty;
+        const pickBand = pickIv ? ` [${pct(pickIv.lo)}, ${pct(pickIv.hi)}]` : "";
+        const winBand = winIv ? ` [${pct(winIv.lo)}, ${pct(winIv.hi)}]` : "";
+        lines.push(
+          `  ${el.element}: pick ${pct(el.pickRate.rate)}${pickBand} n=${el.pickRate.sampleCount}; ` +
+            `win ${pct(el.winRate.rate)}${winBand} n=${el.winRate.sampleCount} ` +
+            `(W${el.wins}/L${el.losses}/D${el.draws})`,
+        );
+      }
+    }
+  } else {
+    lines.push("Live counts absent; published rates fall back to simulation sample counts.");
+  }
   lines.push(
     `Open Arena: ${report.governance.openArena.status} (${report.governance.openArena.ticket}). ` +
       report.governance.openArena.note,
@@ -461,8 +609,9 @@ export function formatSeasonReport(report: SeasonReport): string {
   lines.push(
     `Level caps: live friendly L${report.governance.levelCaps.liveFriendly}; ` +
       `additional ${report.governance.levelCaps.additional.join(", ") || "(none)"}; ` +
-      `vote ${report.governance.levelCaps.voteOpen ? "open" : "closed"}; ` +
-      `max additional ${report.governance.levelCaps.maxAdditional}.`,
+      `vote ${report.governance.vote.status}; ` +
+      `max additional ${report.governance.levelCaps.maxAdditional}; ` +
+      `live extra caps ${report.governance.vote.liveAdditional.join(", ") || "(none)"}.`,
   );
   lines.push(
     `Patch ${report.patch.id}: ${report.patch.coefficient}=${report.patch.value}. ${report.patch.rationale}`,
@@ -511,6 +660,8 @@ export function generateSeasonReport(opts: {
   surveySeed?: string;
   includeSurvey?: boolean;
   additionalLevelCaps?: readonly number[];
+  votePath?: string;
+  telemetryPath?: string;
   outPath?: string;
   generatedAt?: string;
 } = {}): SeasonReport {
@@ -518,14 +669,23 @@ export function generateSeasonReport(opts: {
   const uncertainty = loadUncertaintyReport(opts.uncertaintyPath);
   const includeSurvey = opts.includeSurvey ?? true;
   const survey = includeSurvey ? surveyWorld(opts.surveySeed ?? DEFAULT_SEED) : null;
+  const vote = opts.additionalLevelCaps
+    ? buildClosedVoteRecord({ additional: opts.additionalLevelCaps })
+    : loadSeasonVote(opts.votePath ?? defaultSeasonVotePath());
+  const telemetryPath = opts.telemetryPath ?? defaultSeasonTelemetryPath();
+  const telemetry = existsSync(telemetryPath) ? loadSeasonTelemetry(telemetryPath) : null;
   const report = buildSeasonReport({
     matchups,
     uncertainty,
     survey,
-    additionalLevelCaps: opts.additionalLevelCaps,
+    vote,
+    telemetry,
     generatedAt: opts.generatedAt,
   });
-  if (opts.outPath !== "") writeSeasonReport(report, opts.outPath ?? defaultSeasonReportPath());
+  if (opts.outPath !== "") {
+    writeSeasonReport(report, opts.outPath ?? defaultSeasonReportPath());
+    if (opts.outPath === undefined) writeSeasonVote(report.governance.vote, defaultSeasonVotePath());
+  }
   return report;
 }
 
@@ -541,6 +701,7 @@ if (ranDirectly()) {
     const report = generateSeasonReport();
     console.log(formatSeasonReport(report));
     console.log(`Wrote ${defaultSeasonReportPath()}`);
+    console.log(`Wrote ${defaultSeasonVotePath()}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

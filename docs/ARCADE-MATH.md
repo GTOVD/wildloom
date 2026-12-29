@@ -15,6 +15,7 @@ With workspace dependencies installed, from `apps/gameserver` (tested with Node 
 ```sh
 node --import tsx --test test-battle.mts
 node --import tsx --test test-dual-elements.mts
+node --import tsx --test test-dual-lab.mts
 node --import tsx balance.mts
 node node_modules/typescript/bin/tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --noUncheckedIndexedAccess --skipLibCheck --resolveJsonModule test-battle.mts balance.mts
 ```
@@ -193,6 +194,19 @@ affinities behind `DUAL_ELEMENTS_LIVE`, which stays `false`. Host lookup
 `hostTypeMultiplier` ignores any secondary affinity unless a caller passes
 `{ dual: true }`. `resolveStrike` is unchanged.
 
+Open Arena and the opt-in lab can use that same geometric-mean formula.
+`apps/gameserver/src/dualLab.ts` stays off unless a caller passes
+`{ dual: true }`. `arenaTypeMultiplier` and `createArenaDualLab` default
+to `ARENA_DUAL_AFFINITIES_DEFAULT = false`, so omitted secondaries and
+default Open Arena practice stay on the live primary chart. Live hunts
+still call `resolveTurn`. The Expedition journal dual lab reports the
+same live primary multiplier beside the opted-in dual trial as
+`dualLabJournalInspect`. That panel does not turn `DUAL_ELEMENTS_LIVE`
+on. When the lab flag is on, Strike offense is scaled by
+`dualMultiplier / livePrimaryMultiplier` so the existing resolver
+applies the trial value. Status resistance, pulse damping and combat
+log reasons still read the primary affinity.
+
 A fighter has a primary affinity and an optional distinct secondary. The
 trial multiplier is the geometric mean of every live single-affinity
 `typeMultiplier` pairing, then clamped to `[2/3, 1.5]`:
@@ -219,12 +233,14 @@ Double resistance is restricted. Each element has three chart
 disadvantages, so each attacker has `C(3,2) = 3` dual defenders that
 resist both affinities, and 30 mixed double-resistance rows in total.
 Tide vs Bloom/Frost is the worked example: both singles are `0.8`, the
-unrestricted product is `0.64`, and the trial multiplier is `0.8`. Dual
+unrestricted product is `0.64`, and the trial multiplier is `0.8`. The
+journal dual lab uses that same pair as its documented exception. Dual
 vs dual rows with at least two resisting pairings bring the
 double-resistance count to 717. No evaluated multiplier equals `0.64`.
 
 This evaluation does not change default live 1v1, `RULESET_ID`, status
-resistance, material damping, or generated teams.
+resistance, material damping, or generated teams. The pair table still
+holds, and the live switch remains false.
 
 ## E13 cooldown experiment
 
@@ -294,10 +310,12 @@ damage under either mode.
 `PRICE_ABSORB_HEAL` is 24 budget points on a custom loadout that already
 includes a Guard. `EXPEDITION_ABSORB_HEAL_LIVE` stays false, and
 `createBattle` leaves `absorbHeal` off unless a caller opts in. When the
-switch is on, the guarding creature recovers HP equal to the actual HP
-Guard prevented this turn, after rounding, remaining HP and the 60% turn
-cap. The heal never exceeds that prevention and never exceeds missing HP.
-Overtime still stops healing.
+switch is on, the host copies each brought companion's paid flag and the
+guarding creature recovers HP from the currently active companion's
+loadout, including after Switch or a KO send-in. The heal equals the
+actual HP Guard prevented this turn, after rounding, remaining HP and the
+60% turn cap. The heal never exceeds that prevention and never exceeds
+missing HP. Overtime still stops healing.
 
 **Status-at-zero decision:** statuses do **not** penetrate zero rounded
 Strike damage. A Guard that reduces the hit to 0 still denies poison,

@@ -1,13 +1,13 @@
-/** E08 training preview contract. Growth points are reallocatable; live
- * Expedition combat still uses current materialize totals unless the host
- * is called with `{ training: true }`. Initial respec is free. */
+/** E08 training contract. Growth points are reallocatable. Live Expedition
+ * combat uses a legal ledger while `EXPEDITION_TRAINING_LIVE` is true.
+ * Initial respec is free. */
 
 export const EXPEDITION_TRAINING_AXES = ["hp", "atk", "def", "spAtk", "spDef"] as const;
 export type ExpeditionTrainingAxis = (typeof EXPEDITION_TRAINING_AXES)[number];
 export type ExpeditionAxisPoints = Record<ExpeditionTrainingAxis, number>;
 
-/** Live battles stay on current growth totals. */
-export const EXPEDITION_TRAINING_LIVE = false;
+/** Live battles use trained stats from a legal ledger. */
+export const EXPEDITION_TRAINING_LIVE = true;
 /** Currency does not exist yet, so the first respec costs nothing. */
 export const EXPEDITION_RESPEC_COST = 0;
 

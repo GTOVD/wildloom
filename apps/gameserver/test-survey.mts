@@ -29,15 +29,15 @@ test("willow-reach survey walks every cohort camp and finds water nearby", () =>
     assert.ok(camp.waterTile);
     assert.equal(biomeAt(camp.waterTile!.x, camp.waterTile!.y), WATER);
     assert.ok(camp.habitats.includes("neutral_arena"));
-    assert.ok(camp.families.includes("Bloom"));
-    assert.ok(camp.residentFamilies.includes("Tide"));
-    assert.ok(camp.families.includes("Tide"));
+    assert.ok(camp.families.includes("FL"));
+    assert.ok(camp.residentFamilies.includes("AQ"));
+    assert.ok(camp.families.includes("AQ"));
   }
   assert.equal(audit.camps[0]!.camp.x, -3);
   assert.equal(audit.camps[0]!.camp.y, 3);
   assert.equal(audit.camps[0]!.waterSteps, 4);
-  assert.ok(audit.families.includes("Bloom"));
-  assert.ok(audit.families.includes("Tide"));
+  assert.ok(audit.families.includes("FL"));
+  assert.ok(audit.families.includes("AQ"));
   assert.ok(audit.residentFamilies.length >= 6);
 });
 

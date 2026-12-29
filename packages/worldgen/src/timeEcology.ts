@@ -46,16 +46,16 @@ export function localLight(
 
 function affinity(kind: string, weather: RegionalWeather, light: number): number {
   switch (kind) {
-    case "Ember": return 0.55 + 0.7 * light + 0.35 * (1 - weather.rain);
-    case "Tide": return 0.7 + 0.85 * weather.rain;
-    case "Bloom": return 0.8 + 0.45 * light + 0.3 * weather.rain;
-    case "Volt": return 0.5 + 0.9 * weather.wind + 0.25 * weather.rain;
-    case "Frost": return 0.5 + 0.75 * (1 - light) + 0.2 * weather.wind;
-    case "Stone": return 0.7 + 0.35 * light + 0.3 * (1 - weather.rain);
-    case "Zephyr": return 0.5 + 0.9 * weather.wind;
-    case "Umbra": return 0.4 + 1.05 * (1 - light);
-    case "Lux": return 0.4 + 1.05 * light;
-    case "Ferro": return 0.7 + 0.25 * (1 - weather.rain) + 0.15 * light;
+    case "TH": return 0.55 + 0.7 * light + 0.35 * (1 - weather.rain);
+    case "AQ": return 0.7 + 0.85 * weather.rain;
+    case "FL": return 0.8 + 0.45 * light + 0.3 * weather.rain;
+    case "GA": return 0.5 + 0.9 * weather.wind + 0.25 * weather.rain;
+    case "CY": return 0.5 + 0.75 * (1 - light) + 0.2 * weather.wind;
+    case "MI": return 0.7 + 0.35 * light + 0.3 * (1 - weather.rain);
+    case "AE": return 0.5 + 0.9 * weather.wind;
+    case "VO": return 0.4 + 1.05 * (1 - light);
+    case "LU": return 0.4 + 1.05 * light;
+    case "MI": return 0.7 + 0.25 * (1 - weather.rain) + 0.15 * light;
     default: return 1;
   }
 }

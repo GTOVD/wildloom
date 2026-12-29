@@ -9,8 +9,16 @@ Related: [battle math](ARCADE-MATH.md) · [current game](EXPEDITION.md) ·
 [queue](EXPEDITION-QUEUE.md)
 
 Live Expedition combat still uses `resolveTurn` in
-`apps/gameserver/src/arcadeBattle.ts`. Wetness and traits stay isolated.
-This ledger records evidence. It does not change live rules.
+`apps/gameserver/src/arcadeBattle.ts` when neither trainer has a
+family-matching unlock. An unlocked sidegrade may apply through
+`resolveAssignedTurn` in `apps/gameserver/src/traits.ts`. Wetness stays
+isolated. This ledger records evidence. It does not change live rules.
+
+Unlocked live traits, 64-seed same-element AI mirror, one side traited:
+every trait finished, 1v1 overtime stayed 0, and traited scores stayed
+inside 25–75%. The 128-seed sample ranged from 38.3% (`volt.arc`) to
+57.8% (`frost.rime`). 3v3 lead-trait deltas versus untraited stayed
+within 15 points.
 
 ## Required fields
 
@@ -123,6 +131,15 @@ rejects SI units in the scaling field.
 - Tests: apps/gameserver/test-battle.mts
 - Player-facing sentence: Mend heals the attacker on later turns if the Strike connected and overtime has not started.
 
+### status.move
+- Source: apps/gameserver/src/arcadeBattle.ts finish(); packages/protocol/src/expeditionLoadout.ts liveMoveFromDraft; docs/EXPEDITION.md.
+- Observable prediction: An equipped status move maps onto live Setup and applies that template's family after an uninterrupted turn. Poison, daze, sap and seal land on the rival; Mend lands on the user. The landing turn does not tick. Beginner Setup still adds a boost stage and applies no family.
+- Dimensionless scaling: Land uses the existing threshold 7/(7+R+W) >= 0.5. Accuracy is a dimensionless hit factor above 0. Family duration and ticks stay on the live poison, daze, sap, seal and mend fractions.
+- Counterexample: A same-turn Strike interrupts the status move. Ward Guard blocks a non-Mend family. A resisted element blocks poison, daze, sap or seal. Beginner Setup does not apply a status family. A custom loadout with no status draft still uses Setup.
+- Gameplay cost: The status move spends the turn without striking or boosting, and a rival Strike cancels the application.
+- Tests: apps/gameserver/test-loadout.mts
+- Player-facing sentence: A chosen status move applies its family if the rival does not Strike.
+
 ### damping
 - Source: apps/gameserver/src/arcadePhysics.ts pulseResponse; packages/combat/src/math.ts pulseArea; docs/ARCADE-MATH.md from a pulse to a hit.
 - Observable prediction: Higher defense and the arcade material proxy reduce the integrated pulse. At k = 1 the average intensity is 63.21% of the opening value. Damage uses that area, not the leftover endpoint.
@@ -152,8 +169,8 @@ rejects SI units in the scaling field.
 
 ## Isolated prototypes
 
-These entries are research or opt-in catalogs. Live Expedition combat does
-not import them.
+These entries are research or opt-in catalogs. Wetness stays isolated.
+Traits stay off unless a trainer unlocked a family-matching sidegrade.
 
 ### wetness
 - Source: packages/combat/src/wetness.ts; docs/WILDLOOM-MASTER-V2.md wetness equilibrates with humidity.
@@ -183,19 +200,19 @@ not import them.
 - Player-facing sentence: The same deposited energy warms the smaller heat capacity more, and fantasy HP is not that energy.
 
 ### dual-elements
-- Source: apps/gameserver/src/dualElements.ts dualMatchup; docs/ARCADE-MATH.md E05 dual-element trial.
-- Observable prediction: With the dual trial enabled, Tide vs Bloom/Frost uses multiplier 0.8, not the unrestricted product 0.64. Single vs single still matches the live chart. Live 1v1 ignores secondary affinities while DUAL_ELEMENTS_LIVE is false.
+- Source: apps/gameserver/src/dualElements.ts dualMatchup; apps/gameserver/src/dualLab.ts; apps/gameserver/src/arena.ts arenaTypeMultiplier; docs/ARCADE-MATH.md E05 dual-element trial.
+- Observable prediction: With the dual trial enabled, Tide vs Bloom/Frost uses multiplier 0.8, not the unrestricted product 0.64. Single vs single still matches the live chart. Live 1v1 ignores secondary affinities while DUAL_ELEMENTS_LIVE is false. Open Arena lookup and the dual lab stay on the primary chart unless a caller passes dual true.
 - Dimensionless scaling: Dual type multiplier is the geometric mean of live 1.25, 1 and 0.8 chart entries, clamped to [2/3, 1.5]. Elemental hits take the 1.15 affinity bonus at most once.
-- Counterexample: Default hostTypeMultiplier uses only primary affinities. A physical hit takes no affinity bonus. Live resolveStrike still calls single-element matchup.
-- Gameplay cost: The trial is isolated, so live combat pays no dual-type cost. A later format switch would make mixed pairs milder than a single advantage or resistance.
-- Tests: apps/gameserver/test-dual-elements.mts
+- Counterexample: Default hostTypeMultiplier, arenaTypeMultiplier and dualLabTypeMultiplier use only primary affinities. A physical hit takes no affinity bonus. Live resolveStrike still calls single-element matchup. Default Open Arena practice still calls createBattle.
+- Gameplay cost: Live hunts pay no dual-type cost. An opted-in mixed pair is milder than a single advantage or resistance. Status resistance and pulse damping still use the primary affinity.
+- Tests: apps/gameserver/test-dual-elements.mts; apps/gameserver/test-dual-lab.mts
 - Player-facing sentence: Two affinities average the live chart, and a second resistance does not stack to 0.64.
 
 ### ember.kindling
 - Source: apps/gameserver/src/traits.ts ember.kindling; isolated E06 catalog.
 - Observable prediction: With traits enabled, a Kindling Strike still applies poison when Guard reduces the hit to zero, and open Strike power is 90%.
 - Dimensionless scaling: strikePower is the multiplier 0.9. statusThroughGuard is a boolean gate, not a chance.
-- Counterexample: After poison lands, Switch pauses it on the bench. Live resolveTurn without traits enabled does not apply Kindling.
+- Counterexample: After poison lands, Switch pauses it on the bench. Live resolveTurn without a matching unlock does not apply Kindling.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Kindling lets poison land through a Guard, and open Strikes hit for 90% power.
@@ -204,7 +221,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts ember.flare; isolated E06 catalog.
 - Observable prediction: With traits enabled, a Strike on the turn after a successful Setup deals 110% power, and Guard power falls to 90%.
 - Dimensionless scaling: strikeAfterSetup is the multiplier 1.1. guardPower is the multiplier 0.9.
-- Counterexample: Strike the Setup turn so the later Flare bonus never arms. Live combat without traits enabled keeps ordinary Setup timing.
+- Counterexample: Strike the Setup turn so the later Flare bonus never arms. Live combat without a matching unlock keeps ordinary Setup timing.
 - Gameplay cost: Guard power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Flare hits harder after a successful Setup, and Guard power falls to 90%.
@@ -213,7 +230,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts tide.undertow; isolated E06 catalog.
 - Observable prediction: With traits enabled, sap applied by Undertow lasts one extra active turn, and open Strike power is 90%.
 - Dimensionless scaling: extraStatusTurns is the dimensionless count 1. strikePower is the multiplier 0.9. Live sap duration is 2 active turns, so Undertow sap lasts 3.
-- Counterexample: After sap lands, Switch pauses it on the withdrawn creature. Live sap without traits enabled still lasts two active turns.
+- Counterexample: After sap lands, Switch pauses it on the withdrawn creature. Live sap without a matching unlock still lasts two active turns.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Undertow makes sap last one extra active turn, and open Strikes hit for 90% power.
@@ -222,7 +239,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts tide.breakwater; isolated E06 catalog.
 - Observable prediction: With traits enabled, Breakwater Guard power rises to 112%, and open Strike power falls to 90%.
 - Dimensionless scaling: guardPower is the multiplier 1.12. strikePower is the multiplier 0.9.
-- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without traits enabled keeps ordinary brace.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Breakwater raises Guard power to 112%, and open Strikes hit for 90% power.
@@ -240,7 +257,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts bloom.canopy; isolated E06 catalog.
 - Observable prediction: With traits enabled, a successful Canopy Setup mends 3% of max HP, and open Strike power falls to 92%. Overtime still stops healing.
 - Dimensionless scaling: healOnSetup is the fraction 0.03 of max HP. strikePower is the multiplier 0.92.
-- Counterexample: Strike the Setup turn. An interrupted Setup grants neither a boost nor the mend. Live Setup without traits enabled does not heal.
+- Counterexample: Strike the Setup turn. An interrupted Setup grants neither a boost nor the mend. Live Setup without a matching unlock does not heal.
 - Gameplay cost: Open Strike power falls to 92%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Canopy mends 3% of max HP after a successful Setup, and open Strikes hit for 92% power.
@@ -258,7 +275,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts volt.capacitor; isolated E06 catalog.
 - Observable prediction: With traits enabled, a successful Capacitor Setup grants two boost stages instead of one, and Guard power falls to 88%.
 - Dimensionless scaling: setupStages is the dimensionless count 2. Each live stage still multiplies offense by 1.12. guardPower is the multiplier 0.88.
-- Counterexample: Strike the Setup turn so the extra stage is never added. Live Setup without traits enabled still grants one stage.
+- Counterexample: Strike the Setup turn so the extra stage is never added. Live Setup without a matching unlock still grants one stage.
 - Gameplay cost: Guard power falls to 88%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Capacitor grants two boost stages on a successful Setup, and Guard power falls to 88%.
@@ -267,7 +284,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts frost.rime; isolated E06 catalog.
 - Observable prediction: With traits enabled, Mend applied by Rime lasts one extra active turn, and open Strike power is 90%.
 - Dimensionless scaling: extraStatusTurns is the dimensionless count 1. strikePower is the multiplier 0.9. Live Mend duration is 2 active turns, so Rime Mend lasts 3.
-- Counterexample: Guard the Strike. A fully blocked hit deals zero damage, so Mend does not land. Live Mend without traits enabled still lasts two active turns.
+- Counterexample: Guard the Strike. A fully blocked hit deals zero damage, so Mend does not land. Live Mend without a matching unlock still lasts two active turns.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Rime makes Mend last one extra active turn, and open Strikes hit for 90% power.
@@ -276,7 +293,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts frost.hoarfrost; isolated E06 catalog.
 - Observable prediction: With traits enabled, Hoarfrost Guard power rises to 112%, and a successful Setup grants zero boost stages.
 - Dimensionless scaling: guardPower is the multiplier 1.12. setupStages is the dimensionless count 0.
-- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Setup without traits enabled still grants one stage.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Setup without a matching unlock still grants one stage.
 - Gameplay cost: A successful Setup grants zero boost stages.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Hoarfrost raises Guard power to 112%, and Setup grants no boost.
@@ -285,7 +302,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts stone.bulwark; isolated E06 catalog.
 - Observable prediction: With traits enabled, Bulwark Guard power rises to 115%, and open Strike power falls to 88%.
 - Dimensionless scaling: guardPower is the multiplier 1.15. strikePower is the multiplier 0.88.
-- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without traits enabled keeps ordinary brace.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
 - Gameplay cost: Open Strike power falls to 88%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Bulwark raises Guard power to 115%, and open Strikes hit for 88% power.
@@ -294,7 +311,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts stone.masonry; isolated E06 catalog.
 - Observable prediction: With traits enabled, Masonry Guard mends 3% of max HP, and open Strike power falls to 92%. Overtime still stops healing.
 - Dimensionless scaling: healOnGuard is the fraction 0.03 of max HP. strikePower is the multiplier 0.92.
-- Counterexample: Setup instead of striking into the healing Guard. Live Guard without traits enabled does not heal.
+- Counterexample: Setup instead of striking into the healing Guard. Live Guard without a matching unlock does not heal.
 - Gameplay cost: Open Strike power falls to 92%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Masonry mends 3% of max HP on Guard, and open Strikes hit for 92% power.
@@ -312,7 +329,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts zephyr.slipstream; isolated E06 catalog.
 - Observable prediction: With traits enabled, a voluntary Slipstream Switch keeps the outgoing boost stages, and open Strike power is 90%.
 - Dimensionless scaling: keepBoostsOnSwitch is a boolean gate. Boost stages remain a dimensionless count. strikePower is the multiplier 0.9.
-- Counterexample: Strike the Switch. The incoming creature takes the hit. Live Switch without traits enabled still clears boosts to 0.
+- Counterexample: Strike the Switch. The incoming creature takes the hit. Live Switch without a matching unlock still clears boosts to 0.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Slipstream keeps boost stages after a voluntary Switch, and open Strikes hit for 90% power.
@@ -330,7 +347,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts umbra.eclipse; isolated E06 catalog.
 - Observable prediction: With traits enabled, Eclipse Guard power rises to 110%, and open Strike power falls to 92%.
 - Dimensionless scaling: guardPower is the multiplier 1.1. strikePower is the multiplier 0.92.
-- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without traits enabled keeps ordinary brace.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
 - Gameplay cost: Open Strike power falls to 92%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Eclipse raises Guard power to 110%, and open Strikes hit for 92% power.
@@ -348,7 +365,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts lux.afterimage; isolated E06 catalog.
 - Observable prediction: With traits enabled, Afterimage Guard power rises to 112% on the turn after this creature was struck, and open Strike power falls to 92%.
 - Dimensionless scaling: guardAfterStruck is the multiplier 1.12. strikePower is the multiplier 0.92.
-- Counterexample: Setup instead of striking, so Afterimage never arms. Live Guard without traits enabled keeps ordinary brace.
+- Counterexample: Setup instead of striking, so Afterimage never arms. Live Guard without a matching unlock keeps ordinary brace.
 - Gameplay cost: Open Strike power falls to 92%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Afterimage raises Guard power after being struck, and open Strikes hit for 92% power.
@@ -357,7 +374,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts ferro.temper; isolated E06 catalog.
 - Observable prediction: With traits enabled, poison applied by Temper lasts one extra active turn, and Guard power falls to 90%.
 - Dimensionless scaling: extraStatusTurns is the dimensionless count 1. guardPower is the multiplier 0.9. Live poison duration is 3 active turns, so Temper poison lasts 4.
-- Counterexample: After poison lands, Switch pauses it on the bench. Live poison without traits enabled still lasts three active turns.
+- Counterexample: After poison lands, Switch pauses it on the bench. Live poison without a matching unlock still lasts three active turns.
 - Gameplay cost: Guard power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Temper makes poison last one extra active turn, and Guard power falls to 90%.
@@ -366,7 +383,7 @@ not import them.
 - Source: apps/gameserver/src/traits.ts ferro.plate; isolated E06 catalog.
 - Observable prediction: With traits enabled, Plate Guard power rises to 112%, and open Strike power falls to 90%.
 - Dimensionless scaling: guardPower is the multiplier 1.12. strikePower is the multiplier 0.9.
-- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without traits enabled keeps ordinary brace.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
 - Gameplay cost: Open Strike power falls to 90%.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Plate raises Guard power to 112%, and open Strikes hit for 90% power.

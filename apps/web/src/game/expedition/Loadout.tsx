@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  EXPEDITION_CUSTOM_MOVES_LIVE, EXPEDITION_LOADOUT_BUDGET, EXPEDITION_LOADOUT_MAX_MOVES,
-  EXPEDITION_MOVE_TEMPLATES, beginnerLoadout, liveActionForMove, priceExpeditionBuild,
-  priceExpeditionMove, viewLoadout,
+  EXPEDITION_ABSORB_HEAL_LIVE, EXPEDITION_CUSTOM_MOVES_LIVE, EXPEDITION_LOADOUT_BUDGET, EXPEDITION_LOADOUT_MAX_MOVES,
+  EXPEDITION_MOVE_TEMPLATES, PRICE_ABSORB_HEAL, beginnerLoadout, liveActionForMove, priceExpeditionBuild,
+  priceExpeditionMove, statusFamilyForMove, viewLoadout,
   type Companion, type Duel, type ExpeditionLoadoutMoveInput, type ExpeditionLoadoutView,
   type ExpeditionMoveDraft, type ExpeditionMoveTemplateId, type Intent, type Move,
 } from "@wildloom/protocol";
@@ -41,10 +41,24 @@ function draftsFrom(moves: ExpeditionLoadoutMoveInput[]): ExpeditionMoveDraft[] 
   });
 }
 
-function estimate(moves: ExpeditionLoadoutMoveInput[]) {
+function hasGuardMove(moves: ExpeditionLoadoutMoveInput[]): boolean {
+  return moves.some(move => EXPEDITION_MOVE_TEMPLATES[move.template_id]?.kind === "guard");
+}
+
+function estimate(moves: ExpeditionLoadoutMoveInput[], absorbHeal = false) {
   try {
     const priced = priceExpeditionBuild(draftsFrom(moves));
-    return { total: priced.total, error: priced.legal ? "" : priced.reason ?? "Illegal draft" };
+    if (absorbHeal && !hasGuardMove(moves)) {
+      return { total: priced.total, error: "absorb-heal needs a Guard move in the loadout" };
+    }
+    const total = absorbHeal
+      ? Math.ceil((priced.total + PRICE_ABSORB_HEAL) * 100 - 1e-9) / 100
+      : priced.total;
+    if (!priced.legal) return { total, error: priced.reason ?? "Illegal draft" };
+    if (total > EXPEDITION_LOADOUT_BUDGET) {
+      return { total, error: `build costs ${total} which exceeds budget ${EXPEDITION_LOADOUT_BUDGET}` };
+    }
+    return { total, error: "" };
   } catch (err) {
     return { total: 0, error: err instanceof Error ? err.message : "Illegal draft" };
   }
@@ -57,6 +71,7 @@ export function LoadoutEditor({
 }) {
   const [preset, setPreset] = useState<"beginner" | "custom">(loadout?.preset ?? "beginner");
   const [moves, setMoves] = useState<ExpeditionLoadoutMoveInput[]>(() => compactFromView(loadout));
+  const [absorbHeal, setAbsorbHeal] = useState(loadout?.preset === "custom" && loadout.absorbHeal === true);
   const [templateId, setTemplateId] = useState<ExpeditionMoveTemplateId>("expedition.physical.slam");
   const [title, setTitle] = useState("Slam");
   const [power, setPower] = useState(55);
@@ -64,22 +79,26 @@ export function LoadoutEditor({
   const [pierce, setPierce] = useState(0.1);
   const [guard, setGuard] = useState(38);
   const template = EXPEDITION_MOVE_TEMPLATES[templateId];
+  const powered = template.kind === "physical" || template.kind === "pulse";
   const preview = useMemo(() => {
     try {
       return priceExpeditionMove({
         ...template,
         move_id: `${templateId}.draft`,
         display_title: title || template.display_title,
-        base_power: template.kind === "guard" ? 0 : power,
+        base_power: powered ? power : 0,
         accuracy,
-        pierce: template.kind === "guard" ? 0 : pierce,
+        pierce: powered ? pierce : 0,
         guard_value: template.kind === "guard" ? guard : 0,
       });
     } catch {
       return undefined;
     }
-  }, [template, templateId, title, power, accuracy, pierce, guard]);
-  const local = preset === "custom" ? estimate(moves) : { total: 0, error: "" };
+  }, [template, templateId, title, power, accuracy, pierce, guard, powered]);
+  const hasGuard = hasGuardMove(moves);
+  const paidAbsorbHeal = absorbHeal && hasGuard;
+  const absorbHealLive = loadout?.absorbHealLive ?? EXPEDITION_ABSORB_HEAL_LIVE;
+  const local = preset === "custom" ? estimate(moves, paidAbsorbHeal) : { total: 0, error: "" };
   const hostTotal = loadout?.preset === "custom" ? loadout.total : 0;
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -103,9 +122,9 @@ export function LoadoutEditor({
       move_id: `${templateId}.slot${slot}.${Date.now().toString(36)}`,
       template_id: templateId,
       display_title: title.trim() || template.display_title,
-      base_power: template.kind === "guard" ? 0 : power,
+      base_power: powered ? power : 0,
       accuracy,
-      pierce: template.kind === "guard" ? 0 : pierce,
+      pierce: powered ? pierce : 0,
       guard_value: template.kind === "guard" ? guard : 0,
     }]);
     setPreset("custom");
@@ -117,7 +136,7 @@ export function LoadoutEditor({
       close();
       return;
     }
-    send({ t: "loadout", index, preset: "custom", moves, total: local.total });
+    send({ t: "loadout", index, preset: "custom", moves, total: local.total, absorbHeal: paidAbsorbHeal });
     close();
   };
 
@@ -135,7 +154,11 @@ export function LoadoutEditor({
       <ol className="loadout-list">{moves.map((move, i) =>
         <li key={move.move_id}>
           <b>{move.display_title}</b> · {move.template_id} · maps to {liveActionForMove(EXPEDITION_MOVE_TEMPLATES[move.template_id].kind)}
-          <button type="button" onClick={() => setMoves(current => current.filter((_, n) => n !== i))}>Remove</button>
+          <button type="button" onClick={() => setMoves(current => {
+            const next = current.filter((_, n) => n !== i);
+            if (!hasGuardMove(next)) setAbsorbHeal(false);
+            return next;
+          })}>Remove</button>
         </li>)}</ol>
       {moves.length < 2 && <p role="status">Custom loadouts need at least two moves so Seal has a legal default.</p>}
       <fieldset className="loadout-create">
@@ -148,13 +171,24 @@ export function LoadoutEditor({
         <label>Title<input value={title} maxLength={24} onChange={e => setTitle(e.target.value)}/></label>
         {template.kind === "guard"
           ? <label>Guard value<input type="number" min={1} max={80} value={guard} onChange={e => setGuard(Number(e.target.value))}/></label>
-          : <>
-            <label>Power<input type="number" min={0} max={160} value={power} onChange={e => setPower(Number(e.target.value))}/></label>
-            <label>Pierce<input type="number" min={0} max={1} step={0.05} value={pierce} onChange={e => setPierce(Number(e.target.value))}/></label>
-          </>}
+          : powered
+            ? <>
+              <label>Power<input type="number" min={0} max={160} value={power} onChange={e => setPower(Number(e.target.value))}/></label>
+              <label>Pierce<input type="number" min={0} max={1} step={0.05} value={pierce} onChange={e => setPierce(Number(e.target.value))}/></label>
+            </>
+            : <p>Status applies {statusFamilyForMove(template) ?? "the chosen family"} with the live resist and Ward rules.</p>}
         <label>Accuracy<input type="number" min={0} max={100} value={accuracy} onChange={e => setAccuracy(Number(e.target.value))}/></label>
         <p>Draft estimate {preview ? `${preview.total} points` : "invalid"} · slot {moves.length}/{EXPEDITION_LOADOUT_MAX_MOVES}</p>
         <button type="button" className="dark" disabled={moves.length >= EXPEDITION_LOADOUT_MAX_MOVES} onClick={addMove}>Add to loadout</button>
+      </fieldset>
+      <fieldset className="loadout-absorb">
+        <legend>Absorb-heal</legend>
+        <p>Costs {PRICE_ABSORB_HEAL} extra points if this loadout includes a Guard. The host recomputes the add-on and ignores a client total. {absorbHealLive ? "Paid Guard converts prevented HP into healing, never more than Guard actually prevented." : "Live Guard does not heal yet."}</p>
+        <label>
+          <input type="checkbox" checked={paidAbsorbHeal} disabled={!hasGuard} onChange={e => setAbsorbHeal(e.target.checked)}/>
+          Buy absorb-heal for {PRICE_ABSORB_HEAL} points
+        </label>
+        {!hasGuard && <p role="status">Add a Guard move before buying absorb-heal.</p>}
       </fieldset>
     </>}
     <button type="button" className="primary" onClick={save}>Save loadout</button>
@@ -185,19 +219,21 @@ export function customLoadoutChoices(
 ): LoadoutMenuChoice[] {
   const loadout = duel.loadout ?? viewLoadout(beginnerLoadout());
   const live: Move = category === "status" ? "setup" : category;
-  const listed = category === "status"
-    ? []
-    : loadout.moves.filter(move => move.liveAction === live);
+  const listed = loadout.moves.filter(move => move.liveAction === live);
   const equipped = listed.map(move => ({
     id: move.move_id,
     title: move.display_title,
     live: move.liveAction,
     detail: duel.customMovesLive
-      ? `${move.cost} pts · ${move.kind === "guard" ? `guard ${move.guard_value}` : `power ${move.base_power}`}`
+      ? `${move.cost} pts · ${move.kind === "guard"
+        ? `guard ${move.guard_value}`
+        : move.kind === "status"
+          ? `status ${statusFamilyForMove(move) ?? "family"}`
+          : `power ${move.base_power}`}`
       : `${move.cost} pts · resolves as ${move.liveAction} for now`,
     moveId: duel.customMovesLive ? move.move_id : undefined,
   }));
-  if (duel.customMovesLive && category !== "status") return equipped;
+  if (duel.customMovesLive && (category !== "status" || equipped.length > 0)) return equipped;
   return [
     ...equipped,
     { id: `live-${live}`, title: category === "status" ? "Setup" : `Use live ${live}`, live, detail: hints[live] },
@@ -205,7 +241,7 @@ export function customLoadoutChoices(
 }
 
 export function BattleMoves({
-  duel, locked, canSwitch, moves, onAct, onSwitch, menu, onMenu,
+  duel, locked, canSwitch, moves, onAct, onSwitch, menu, onMenu, onPreview,
 }: {
   duel: Duel; locked: boolean; canSwitch: boolean;
   moves: Record<Move, string>;
@@ -213,6 +249,7 @@ export function BattleMoves({
   onSwitch: () => void;
   menu?: LoadoutCategory;
   onMenu?: (next: LoadoutCategory | undefined) => void;
+  onPreview?: (move: Move, moveId?: string) => void;
 }) {
   const loadout = duel.loadout ?? viewLoadout(beginnerLoadout());
   const custom = loadout.preset === "custom";
@@ -228,6 +265,7 @@ export function BattleMoves({
   const choices = open ? customLoadoutChoices(duel, open, moves) : [];
   return <>
     {!duel.customMovesLive && <p className="loadout-note">Equipped moves are listed here. Live combat still resolves Strike, Guard, Setup and Switch.</p>}
+    {loadout.absorbHeal && !loadout.absorbHealLive && <p className="loadout-note">Absorb-heal is equipped. Live Guard does not heal yet.</p>}
     <div className="moves" id="battle-actions">
       {CATEGORIES.map((category, index) =>
         <button type="button" key={category.id} aria-keyshortcuts={String(index + 1)} disabled={locked} onClick={() => setOpen(open === category.id ? undefined : category.id)}>
@@ -238,9 +276,16 @@ export function BattleMoves({
       </button>
     </div>
     {open && !locked && <div className="bench loadout-menu" role="group" aria-label={`${open} abilities`}>
-      <p>{open === "status" ? "Status uses Setup until custom status moves exist." : `Choose a known ${open}.`} Keys 1–{choices.length} choose, Escape cancels.</p>
+      <p>{open === "status" && choices.some(choice => choice.moveId)
+        ? "Choose a known status."
+        : open === "status"
+          ? "No status move is equipped. Setup boosts instead."
+          : `Choose a known ${open}.`} Keys 1–{choices.length} choose, Escape cancels.</p>
       {choices.map((choice, slot) =>
-        <button key={choice.id} type="button" aria-keyshortcuts={String(slot + 1)} onClick={() => { setOpen(undefined); onAct(choice.live, choice.moveId); }}>
+        <button key={choice.id} type="button" aria-keyshortcuts={String(slot + 1)}
+          onMouseEnter={() => onPreview?.(choice.live, duel.customMovesLive ? choice.moveId : undefined)}
+          onFocus={() => onPreview?.(choice.live, duel.customMovesLive ? choice.moveId : undefined)}
+          onClick={() => { onPreview?.(choice.live, duel.customMovesLive ? choice.moveId : undefined); setOpen(undefined); onAct(choice.live, choice.moveId); }}>
           {choice.title}<small>{choice.detail} · {slot + 1}</small>
         </button>)}
       <button type="button" className="flee" onClick={() => setOpen(undefined)}>Cancel</button>

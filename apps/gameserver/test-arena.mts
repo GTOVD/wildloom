@@ -8,16 +8,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  OPEN_ARENA_LEVEL, OPEN_ARENA_TEAM_SIZE, RESUME_GRACE_MS,
+  OPEN_ARENA_LEVEL, OPEN_ARENA_TEAM_SIZE, RESUME_GRACE_MS, companionLoadoutKey,
   type ExpeditionEvent, type Intent, type Kind,
 } from "@wildloom/protocol";
 import {
-  arenaIdentity, earnedLedgerEqual, enterArena, leaveArena, openArenaCatalog,
-  setArenaTeam, setArenaTraining, snapshotEarned,
+  arenaIdentity, earnedCompanionArenaTrait, earnedLedgerEqual, enterArena, leaveArena,
+  openArenaCatalog, setArenaTeam, setArenaTrait, setArenaTraining, snapshotEarned,
 } from "./src/arena.js";
 import { createExpedition } from "./src/expedition.js";
+import { listReplays, loadReplay } from "./src/replay.js";
 import { emptySave } from "./src/save.js";
 import { axisCap, defaultLedger, grantedPoints } from "./src/training.js";
+import {
+  chooseCompanionTrait, emptyUnlocks, grantMarks, unlockSidegrade,
+} from "./src/unlocks.js";
 
 class Client extends EventEmitter {
   readyState = 1;
@@ -99,14 +103,14 @@ test("temporary teams stay off the earned save and leave restores the snapshot",
   const save = emptySave();
   save.name = "Ash";
   save.xp = 3;
-  save.team = [{ seed: 11, element: "Ember", generation: 1 }];
-  save.seen = ["Ember"];
+  save.team = [{ seed: 11, element: "TH", generation: 1 }];
+  save.seen = ["TH"];
   save.training = defaultLedger(save.team, 5);
   const session = enterArena(save);
-  const next = setArenaTeam(session, ["Tide", "Volt", "Lux"]);
+  const next = setArenaTeam(session, ["AQ", "GA", "LU"]);
   assert.equal(next.team.length, 3);
   assert.ok(next.team.every(member => member.identity.seed !== 11));
-  assert.equal(save.team[0]!.element, "Ember");
+  assert.equal(save.team[0]!.element, "TH");
   const trained = next.training.units[0]!;
   const moved = setArenaTraining(next, 0, { ...trained.trained, hp: trained.trained.hp - 1, atk: trained.trained.atk + 1 }, trained.unspent);
   assert.notDeepEqual(moved.training.units[0]!.trained, trained.trained);
@@ -118,9 +122,9 @@ test("temporary teams stay off the earned save and leave restores the snapshot",
 test("entering, rebuilding and leaving Open Arena never rewrites collection or training", t => {
   const { directory, connect, tick } = fixture(t);
   const file = savePath(directory, "a");
-  const team = [{ seed: 21, element: "Bloom" as const, generation: 1 }];
+  const team = [{ seed: 21, element: "FL" as const, generation: 1 }];
   writeFileSync(file, JSON.stringify({
-    version: 1, name: "Bloom", level: 5, xp: 4, team, visited: [], seen: ["Bloom"],
+    version: 1, name: "FL", level: 5, xp: 4, team, visited: [], seen: ["FL"],
     training: customTraining(21, 5),
   }));
   const a = connect("a");
@@ -132,8 +136,8 @@ test("entering, rebuilding and leaving Open Arena never rewrites collection or t
   assert.equal(opened.catalog.length, 10);
   assert.equal(opened.options.species.length, 10);
   assert.equal(opened.options.traits.length, 20);
-  assert.equal(opened.options.moves.length, 3);
-  a.request({ t: "arena-team", elements: ["Tide", "Volt", "Ferro"] });
+  assert.equal(opened.options.moves.length, 8);
+  a.request({ t: "arena-team", elements: ["AQ", "GA", "MI"] });
   const built = a.last("arena").arena!;
   assert.equal(built.team.length, OPEN_ARENA_TEAM_SIZE);
   assert.ok(built.team.every(member => member.unit.level === OPEN_ARENA_LEVEL));
@@ -158,7 +162,7 @@ test("entering, rebuilding and leaving Open Arena never rewrites collection or t
   a.request({ t: "arena-leave" });
   tick();
   assert.deepEqual(earnedOf(file), before);
-  assert.equal(a.last("journal").journal.roster[0]!.element, "Bloom");
+  assert.equal(a.last("journal").journal.roster[0]!.element, "FL");
   assert.equal(a.last("arena").arena, null);
 });
 
@@ -170,7 +174,7 @@ test("practice, forfeit and grace expiry leave earned collection and training un
   const file = savePath(directory, "b");
   const before = earnedOf(file);
   a.request({ t: "arena-enter" });
-  a.request({ t: "arena-team", elements: ["Ember", "Frost", "Stone"] });
+  a.request({ t: "arena-team", elements: ["TH", "CY", "MI"] });
   a.request({ t: "arena-practice" });
   const duel = a.last("duel").duel;
   assert.equal(duel.arena, true);
@@ -186,7 +190,7 @@ test("practice, forfeit and grace expiry leave earned collection and training un
   assert.deepEqual(earnedOf(file).training, before.training);
 
   a.request({ t: "arena-enter" });
-  a.request({ t: "arena-team", elements: ["Umbra"] });
+  a.request({ t: "arena-team", elements: ["VO"] });
   a.close();
   wait(RESUME_GRACE_MS);
   tick();
@@ -205,7 +209,7 @@ test("walking during Open Arena can persist visits without writing the temporary
   const file = savePath(directory, "c");
   const before = earnedOf(file);
   a.request({ t: "arena-enter" });
-  a.request({ t: "arena-team", elements: ["Lux", "Zephyr"] });
+  a.request({ t: "arena-team", elements: ["LU", "AE"] });
   a.request({ t: "walk", x: 1, y: 0 });
   tick(8);
   a.request({ t: "walk", x: 0, y: 0 });
@@ -220,7 +224,92 @@ test("walking during Open Arena can persist visits without writing the temporary
 });
 
 test("arena identities are temporary and distinct from a starter seed", () => {
-  const tide = arenaIdentity("Tide" as Kind);
+  const tide = arenaIdentity("AQ" as Kind);
   assert.notEqual(tide.seed, 21);
-  assert.equal(tide.element, "Tide");
+  assert.equal(tide.element, "AQ");
+});
+
+function emberUnlocks(choice: string | null) {
+  let unlocks = grantMarks(emptyUnlocks(), "grant:arena-ember", 16);
+  unlocks = unlockSidegrade(unlocks, "ember.kindling");
+  unlocks = unlockSidegrade(unlocks, "ember.flare");
+  if (choice) unlocks = chooseCompanionTrait(unlocks, { seed: 11, element: "TH" }, choice);
+  return unlocks;
+}
+
+function emberSave(choice: string | null = "ember.flare") {
+  const save = emptySave();
+  save.name = "Ash";
+  save.team = [{ seed: 11, element: "TH", generation: 1 }];
+  save.seen = ["TH"];
+  save.training = defaultLedger(save.team, 5);
+  save.unlocks = emberUnlocks(choice);
+  return save;
+}
+
+test("arena team members start on the matching earned companion trait choice", () => {
+  const save = emberSave("ember.flare");
+  const session = enterArena(save);
+  assert.equal(earnedCompanionArenaTrait(session, "TH"), "ember.flare");
+  const next = setArenaTeam(session, ["TH", "AQ"]);
+  assert.equal(next.team[0]!.trait, "ember.flare");
+  assert.equal(next.team[0]!.identity.seed, arenaIdentity("TH").seed);
+  assert.notEqual(next.team[0]!.identity.seed, 11);
+  assert.equal(next.team[1]!.trait, null);
+  const overridden = setArenaTrait(next, 0, "ember.kindling");
+  assert.equal(overridden.team[0]!.trait, "ember.kindling");
+  const cleared = setArenaTrait(overridden, 0, null);
+  const rebuilt = setArenaTeam(cleared, ["TH", "AQ", "GA"]);
+  assert.equal(rebuilt.team[0]!.trait, null);
+  const left = leaveArena(rebuilt, save);
+  assert.ok(earnedLedgerEqual(left, snapshotEarned(save)));
+  assert.equal(left.unlocks.chosen[companionLoadoutKey(save.team[0]!)], "ember.flare");
+  assert.equal(left.team[0]!.seed, 11);
+});
+
+test("unset, mismatched or unowned earned choices stay off a new arena member", () => {
+  const unset = enterArena(emberSave(null));
+  assert.equal(setArenaTeam(unset, ["TH"]).team[0]!.trait, null);
+
+  const mismatched = emberSave(null);
+  mismatched.unlocks.chosen[companionLoadoutKey(mismatched.team[0]!)] = "tide.undertow";
+  assert.equal(setArenaTeam(enterArena(mismatched), ["TH"]).team[0]!.trait, null);
+
+  const locked = emberSave(null);
+  locked.unlocks.chosen[companionLoadoutKey(locked.team[0]!)] = "ember.flare";
+  locked.unlocks.sidegrades = ["ember.kindling"];
+  assert.equal(setArenaTeam(enterArena(locked), ["TH"]).team[0]!.trait, null);
+});
+
+test("practice uses the earned companion trait and leaving keeps the earned choice", t => {
+  const { directory, connect, tick } = fixture(t);
+  const file = savePath(directory, "d");
+  const team = [{ seed: 11, element: "TH" as const, generation: 1 }];
+  writeFileSync(file, JSON.stringify({
+    version: 1, name: "Ash", level: 5, xp: 0, team, visited: [], seen: ["TH"],
+    training: defaultLedger(team, 5),
+    unlocks: emberUnlocks("ember.flare"),
+  }));
+  const a = connect("d");
+  tick();
+  const before = JSON.parse(readFileSync(file, "utf8"));
+  a.request({ t: "arena-enter" });
+  a.request({ t: "arena-team", elements: ["TH"] });
+  const built = a.last("arena").arena!;
+  assert.equal(built.team[0]!.trait?.id, "ember.flare");
+  a.request({ t: "arena-practice" });
+  const duel = a.last("duel").duel;
+  assert.equal(duel.arena, true);
+  a.request({ t: "arena-forfeit" });
+  tick();
+  const files = listReplays(join(directory, "replays"));
+  assert.equal(files.length, 1);
+  assert.equal(loadReplay(files[0]!).p1Traits?.[0], "ember.flare");
+  a.request({ t: "arena-leave" });
+  tick();
+  const after = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual(after.team, before.team);
+  assert.deepEqual(after.training, before.training);
+  assert.equal(after.unlocks.chosen[companionLoadoutKey(team[0]!)], "ember.flare");
+  assert.equal(a.last("journal").journal.traitChoices?.[0], "ember.flare");
 });

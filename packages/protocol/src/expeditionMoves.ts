@@ -2,26 +2,35 @@
  * `Move = "strike" | "guard" | "setup" | "switch"` from expedition.ts.
  * E10 prices these drafts in `expeditionMovePricing.ts`. E11 equips them
  * through `expeditionLoadout.ts`. Custom Slam/Blast/Brace map onto the live
- * Strike/Guard resolver when `EXPEDITION_CUSTOM_MOVES_LIVE` is on.
+ * Strike/Guard resolver when `EXPEDITION_CUSTOM_MOVES_LIVE` is on. Status
+ * templates map onto live Setup and apply the chosen family.
  *
  * V2 §§8–10 describe a full composer MoveInstance (eight frames, payload
  * split, outcome budget, twelve affinities). The old composer still authors
  * that shape. Live Expedition Strike auto-selects a physical or elemental
  * channel, then integrates a decaying pulse; Guard is a turn action, not a
- * V2 frame. This draft keeps three templates only: physical slam, pulse
- * blast, and brace. */
+ * V2 frame. Drafts cover physical slam, pulse blast, brace, and one status
+ * template per live family. */
 
-import { species, type Kind } from "./expedition";
+import { migrateAffinity, species, type Kind } from "./expeditionAffinity";
 
 export const EXPEDITION_MOVE_SCHEMA = "expedition.move.v1" as const;
 
-export const EXPEDITION_MOVE_KINDS = ["physical", "pulse", "guard"] as const;
+export const EXPEDITION_MOVE_KINDS = ["physical", "pulse", "guard", "status"] as const;
 export type ExpeditionMoveKind = (typeof EXPEDITION_MOVE_KINDS)[number];
+
+export const EXPEDITION_STATUS_FAMILIES = ["poison", "daze", "sap", "seal", "mend"] as const;
+export type ExpeditionStatusFamily = (typeof EXPEDITION_STATUS_FAMILIES)[number];
 
 export const EXPEDITION_MOVE_TEMPLATE_IDS = [
   "expedition.physical.slam",
   "expedition.pulse.blast",
   "expedition.guard.brace",
+  "expedition.status.poison",
+  "expedition.status.daze",
+  "expedition.status.sap",
+  "expedition.status.seal",
+  "expedition.status.mend",
 ] as const;
 export type ExpeditionMoveTemplateId = (typeof EXPEDITION_MOVE_TEMPLATE_IDS)[number];
 
@@ -78,6 +87,7 @@ const MODALITY_KEYS = ["concussive", "piercing", "slashing"] as const;
 const KINDS = new Set<string>(Object.keys(species));
 const TEMPLATE_IDS = new Set<string>(EXPEDITION_MOVE_TEMPLATE_IDS);
 const MOVE_KINDS = new Set<string>(EXPEDITION_MOVE_KINDS);
+const STATUS_FAMILIES = new Set<string>(EXPEDITION_STATUS_FAMILIES);
 const ID_PATTERN = /^[a-z][a-z0-9._-]*$/;
 const SUM_EPS = 1e-9;
 
@@ -157,11 +167,56 @@ export const GUARD_BRACE_TEMPLATE: ExpeditionMoveDraft = freezeMove({
   guard_value: 38,
 });
 
+const statusTemplate = (
+  family: ExpeditionStatusFamily,
+  title: string,
+): ExpeditionMoveDraft => freezeMove({
+  schema: EXPEDITION_MOVE_SCHEMA,
+  move_id: `expedition.status.${family}`,
+  template_id: `expedition.status.${family}`,
+  frame_id: family,
+  kind: "status",
+  display_title: title,
+  kinetic_share: 0,
+  strike_modalities: idleModalities(),
+  delivery_modalities: idleModalities(),
+  element: null,
+  base_power: 0,
+  accuracy: 90,
+  pierce: 0,
+  contact: false,
+  guard_value: 0,
+});
+
+/** Status drafts apply one live family. Accuracy is a price knob; land uses
+ * the existing S/(S+R+W) threshold after the turn is uninterrupted. */
+export const STATUS_POISON_TEMPLATE = statusTemplate("poison", "Poison");
+export const STATUS_DAZE_TEMPLATE = statusTemplate("daze", "Daze");
+export const STATUS_SAP_TEMPLATE = statusTemplate("sap", "Sap");
+export const STATUS_SEAL_TEMPLATE = statusTemplate("seal", "Seal");
+export const STATUS_MEND_TEMPLATE = statusTemplate("mend", "Mend");
+
 export const EXPEDITION_MOVE_TEMPLATES: Record<ExpeditionMoveTemplateId, ExpeditionMoveDraft> = {
   "expedition.physical.slam": PHYSICAL_SLAM_TEMPLATE,
   "expedition.pulse.blast": PULSE_BLAST_TEMPLATE,
   "expedition.guard.brace": GUARD_BRACE_TEMPLATE,
+  "expedition.status.poison": STATUS_POISON_TEMPLATE,
+  "expedition.status.daze": STATUS_DAZE_TEMPLATE,
+  "expedition.status.sap": STATUS_SAP_TEMPLATE,
+  "expedition.status.seal": STATUS_SEAL_TEMPLATE,
+  "expedition.status.mend": STATUS_MEND_TEMPLATE,
 };
+
+export function statusFamilyForTemplate(id: string): ExpeditionStatusFamily | null {
+  if (!id.startsWith("expedition.status.")) return null;
+  const family = id.slice("expedition.status.".length);
+  return STATUS_FAMILIES.has(family) ? family as ExpeditionStatusFamily : null;
+}
+
+export function statusFamilyForMove(move: Pick<ExpeditionMoveDraft, "kind" | "template_id">): ExpeditionStatusFamily | null {
+  if (move.kind !== "status") return null;
+  return statusFamilyForTemplate(move.template_id);
+}
 
 export function getExpeditionMoveTemplate(id: string): ExpeditionMoveDraft {
   if (!TEMPLATE_IDS.has(id)) {
@@ -324,7 +379,7 @@ function assertKindShape(
     if (fields.guard_value !== 0) {
       throw new ExpeditionMoveSchemaError("pulse guard_value must be 0");
     }
-  } else {
+  } else if (kind === "guard") {
     if (fields.base_power !== 0) {
       throw new ExpeditionMoveSchemaError("guard base_power must be 0");
     }
@@ -333,6 +388,22 @@ function assertKindShape(
     }
     if (fields.contact) {
       throw new ExpeditionMoveSchemaError("guard is not contact");
+    }
+  } else {
+    if (fields.kinetic_share !== 0) {
+      throw new ExpeditionMoveSchemaError("status kinetic_share must be 0");
+    }
+    if (fields.base_power !== 0) {
+      throw new ExpeditionMoveSchemaError("status base_power must be 0");
+    }
+    if (fields.guard_value !== 0) {
+      throw new ExpeditionMoveSchemaError("status guard_value must be 0");
+    }
+    if (fields.contact) {
+      throw new ExpeditionMoveSchemaError("status is not contact");
+    }
+    if (!statusFamilyForTemplate(fields.template_id)) {
+      throw new ExpeditionMoveSchemaError("status template must name a live family");
     }
   }
 }
@@ -353,7 +424,8 @@ function parseModalities(value: unknown, path: string): ExpeditionModalities {
 
 function parseElement(value: unknown): Kind | null {
   if (value === null) return null;
-  if (typeof value === "string" && KINDS.has(value)) return value as Kind;
+  const migrated = migrateAffinity(value);
+  if (migrated) return migrated;
   throw new ExpeditionMoveSchemaError(`invalid element ${String(value)}`);
 }
 

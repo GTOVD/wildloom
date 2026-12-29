@@ -1,7 +1,8 @@
-// E07 — training ledger conservation. Live materialize stays the default path.
+// E07/E08 — training ledger conservation. Live inspect and combat use a legal ledger.
 // Run from apps/gameserver: node --import tsx --test test-training.mts
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,20 +16,20 @@ import { load, migrate, serialize, writeAtomic } from "./src/save.js";
 import {
   LIVE_TRAINING_DEFAULT, TrainingError, allocate, appliedStats, applyTrainingEdit, axisCap,
   conserve, defaultLedger, defaultTrained, defaultUnit, downscaleUnit, fitUnit, grantedPoints,
-  materializeTrained, readLedger, statBudget, sumAxes, syncLedger, unitLegal, viewTrainingLedger,
-  type AxisPoints,
+  inspectTrained, materializeTrained, readLedger, statBudget, sumAxes, syncLedger, unitLegal,
+  viewTrainingLedger, type AxisPoints,
 } from "./src/training.js";
 
 const SEEDS = [0, 1, 11, 17, 42, 99, 1024, 0xffff_ffff];
-const identity = (seed: number): Identity => ({ seed, element: "Ember", generation: 1 });
+const identity = (seed: number): Identity => ({ seed, element: "TH", generation: 1 });
 
 function statsOf(identity: Identity, level: number) {
   const unit = materialize(identity, level);
   return { hp: unit.maxHp, atk: unit.atk, def: unit.def, spAtk: unit.spAtk, spDef: unit.spDef };
 }
 
-test("live training stays off and default growth matches current stats", () => {
-  assert.equal(LIVE_TRAINING_DEFAULT, false);
+test("live training is on and default growth matches current stats", () => {
+  assert.equal(LIVE_TRAINING_DEFAULT, true);
   for (const seed of SEEDS) {
     const id = identity(seed);
     for (let level = 1; level <= 100; level++) {
@@ -40,6 +41,11 @@ test("live training stays off and default growth matches current stats", () => {
         materializeTrained(id, level, ledger, level, { training: true }),
         materialize(id, level),
       );
+      assert.deepEqual(
+        materializeTrained(id, level, ledger, level, { training: false }),
+        materialize(id, level),
+      );
+      assert.deepEqual(inspectTrained(id, level, ledger, level), inspect(id, level));
       const flagged = materializeTrained(id, level, ledger, level, { training: true });
       assert.equal(flagged.maxHp + flagged.atk + flagged.def + flagged.spAtk + flagged.spDef, statBudget(level));
       assert.equal(statBudget(level), maxHpFor(level) + 4 * refStat(level));
@@ -83,14 +89,18 @@ test("reallocation stays inside the per-axis cap and does not add points", () =>
   assert.throws(() => allocate(unit, { ...next, atk: cap + 1, hp: cap - 9 }, 0, level));
   assert.throws(() => allocate(unit, next, -1, level));
   assert.throws(() => allocate(unit, { ...next, def: 7 }, 0, level));
-  const live = materializeTrained(id, level, moved, level);
+  const untrained = materializeTrained(id, level, moved, level, { training: false });
   assert.deepEqual(
-    { hp: live.maxHp, atk: live.atk, def: live.def, spAtk: live.spAtk, spDef: live.spDef },
+    { hp: untrained.maxHp, atk: untrained.atk, def: untrained.def, spAtk: untrained.spAtk, spDef: untrained.spDef },
     statsOf(id, level),
   );
-  const trained = materializeTrained(id, level, moved, level, { training: true });
+  const trained = materializeTrained(id, level, moved, level);
   assert.equal(trained.atk, stats.atk);
   assert.equal(trained.maxHp + trained.atk + trained.def + trained.spAtk + trained.spDef, statBudget(level));
+  const seen = inspectTrained(id, level, moved, level);
+  assert.equal(seen.atk, stats.atk);
+  assert.equal(seen.maxHp, stats.hp);
+  assert.equal(seen.maxHp + seen.atk + seen.def + seen.spAtk + seen.spDef, statBudget(level));
 });
 
 test("format downscaling never creates extra points", () => {
@@ -163,8 +173,8 @@ test("level-up grants eight growth points and keeps default totals on the growth
 });
 
 test("missing training migrates to defaults and illegal ledgers are rejected", () => {
-  const team = [{ seed: 11, element: "Ember" as const }];
-  const raw = { name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"] };
+  const team = [{ seed: 11, element: "TH" as const }];
+  const raw = { name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"] };
   const migrated = migrate(raw);
   assert.equal(migrated.training.level, 5);
   assert.deepEqual(migrated.training.units[0]!.trained, defaultTrained(5));
@@ -178,7 +188,7 @@ test("missing training migrates to defaults and illegal ledgers are rejected", (
 
   assert.equal(readLedger({ level: 5, units: [{ seed: 11, trained: defaultTrained(5), unspent: 1 }] }, team, 5), null);
   assert.throws(() => migrate({
-    version: 1, name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"],
+    version: 1, name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"],
     training: { level: 5, units: [{ seed: 11, trained: { hp: 99, atk: 0, def: 0, spAtk: 0, spDef: 0 }, unspent: 0 }] },
   }));
 
@@ -189,6 +199,12 @@ test("missing training migrates to defaults and illegal ledgers are rejected", (
     const loaded = load(file);
     assert.deepEqual(loaded.training, migrated.training);
     assert.equal(loaded.discovery !== undefined, true);
+    const illegal = join(directory, "illegal.json");
+    writeFileSync(illegal, JSON.stringify({
+      version: 1, name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"],
+      training: { level: 5, units: [{ seed: 11, trained: { hp: 99, atk: 0, def: 0, spAtk: 0, spDef: 0 }, unspent: 0 }] },
+    }));
+    assert.throws(() => load(illegal));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -231,7 +247,7 @@ test("ledger edits reject negative spends, over-cap axes and stale revisions", (
   const view = viewTrainingLedger(ledger, team, 5);
   assert.equal(view.granted, grantedPoints(5));
   assert.equal(view.cap, axisCap(5));
-  assert.equal(view.live, false);
+  assert.equal(view.live, true);
   const moved: AxisPoints = { hp: 12, atk: 8, def: 4, spAtk: 4, spDef: 4 };
   const spent = applyTrainingEdit(ledger, team, 5, {
     op: "spend", index: 0, revision: ledger.revision, level: 5, trained: moved, unspent: 0,
@@ -292,20 +308,23 @@ test("reset restores default growth, stays reversible, and the first respec is f
   assert.equal(restored.units[0]!.undo, undefined);
 });
 
-test("host training preview persists spends and keeps live combat on current stats", t => {
-  const { connect, tick } = fixture(t);
+test("host training persists spends and live inspect/battle use trained stats", t => {
+  const { directory, connect, tick } = fixture(t);
+  const team = [{ seed: 11, element: "TH" as const }];
+  const file = join(directory, createHash("sha256").update("a".repeat(64)).digest("hex") + ".json");
+  writeFileSync(file, JSON.stringify({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"] }));
   const a = connect("a");
-  a.request({ t: "choose", name: "Fern", index: 0 });
   tick();
   const start = a.last("journal").journal;
   const training = start.training;
   assert.ok(training);
-  assert.equal(training.live, false);
+  assert.equal(training.live, true);
   assert.equal(training.granted, grantedPoints(start.level));
   assert.equal(training.cap, axisCap(start.level));
   assert.equal(training.respecCost, 0);
   const unit = training.units[0]!;
   assert.deepEqual(unit.trained, defaultTrained(start.level));
+  assert.deepEqual(start.roster[0], inspect(team[0]!, start.level));
   const live = start.roster[0]!;
   const next: AxisPoints = {
     hp: Math.max(0, unit.trained.hp - 2),
@@ -322,8 +341,13 @@ test("host training preview persists spends and keeps live combat on current sta
   const saved = a.last("journal").journal;
   assert.deepEqual(saved.training?.units[0]?.trained, next);
   assert.equal(saved.training?.units[0]?.before.atk, unit.before.atk + 2);
-  assert.equal(saved.roster[0]!.atk, live.atk);
-  assert.equal(saved.roster[0]!.maxHp, live.maxHp);
+  assert.equal(saved.roster[0]!.atk, live.atk + 2);
+  assert.equal(saved.roster[0]!.maxHp, live.maxHp - 2);
+  assert.equal(
+    saved.roster[0]!.maxHp + saved.roster[0]!.atk + saved.roster[0]!.def
+      + saved.roster[0]!.spAtk + saved.roster[0]!.spDef,
+    statBudget(saved.level),
+  );
 
   a.request({
     t: "train", op: "spend", index: 0, revision: training.revision, level: training.level,
@@ -344,6 +368,8 @@ test("host training preview persists spends and keeps live combat on current sta
   assert.deepEqual(reset.training?.units[0]?.trained, defaultTrained(reset.level));
   assert.ok(reset.training?.units[0]?.undo);
   assert.equal(reset.training?.respecCost, 5);
+  assert.equal(reset.roster[0]!.atk, live.atk);
+  assert.equal(reset.roster[0]!.maxHp, live.maxHp);
 
   a.request({
     t: "train", op: "restore", index: 0, revision: reset.training!.revision, level: reset.training!.level,
@@ -351,15 +377,30 @@ test("host training preview persists spends and keeps live combat on current sta
   tick();
   const back = a.last("journal").journal;
   assert.deepEqual(back.training?.units[0]?.trained, next);
+  assert.equal(back.roster[0]!.atk, live.atk + 2);
+  assert.equal(back.roster[0]!.maxHp, live.maxHp - 2);
 
-  const wild = a.last("frame").wilds?.[0];
-  if (wild) {
-    a.request({ t: "meet", id: wild.id });
-    const duel = a.events.findLast(e => e.t === "duel");
-    if (duel && duel.t === "duel") {
-      const fighter = duel.duel.mine.find(entry => entry.active) ?? duel.duel.mine[0]!;
-      assert.equal(fighter.atk, live.atk);
-      a.request({ t: "flee", id: duel.duel.id });
-    }
-  }
+  a.request({ t: "meet", id: "-24:56" });
+  const duel = a.last("duel");
+  const fighter = duel.duel.mine.find(entry => entry.active) ?? duel.duel.mine[0]!;
+  assert.equal(fighter.atk, live.atk + 2);
+  assert.equal(fighter.maxHp, live.maxHp - 2);
+  assert.equal(
+    fighter.maxHp + fighter.atk + fighter.def + fighter.spAtk + fighter.spDef,
+    statBudget(back.level),
+  );
+  a.request({ t: "flee", id: duel.duel.id });
+});
+
+test("host rejects an illegal training ledger and leaves the save unloaded", t => {
+  const { directory, connect } = fixture(t);
+  const key = "b";
+  const file = join(directory, createHash("sha256").update(key.repeat(64)).digest("hex") + ".json");
+  writeFileSync(file, JSON.stringify({
+    version: 1, name: "Fern", level: 5, xp: 0,
+    team: [{ seed: 11, element: "TH" }], visited: [], seen: ["TH"],
+    training: { level: 5, units: [{ seed: 11, trained: { hp: 99, atk: 0, def: 0, spAtk: 0, spDef: 0 }, unspent: 0 }] },
+  }));
+  const a = connect(key);
+  assert.equal(a.events.some(event => event.t === "ready"), false);
 });

@@ -17,12 +17,13 @@ import {
   emptyGathering, packCount, readGathering,
 } from "./src/gathering.js";
 import { migrate, serialize } from "./src/save.js";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -113,8 +114,8 @@ test("same seed yields the same three resource kinds; a different seed does not 
 test("missing gathering saves load as an empty satchel and stay within pack capacity", () => {
   const migrated = migrate({
     name: "Fern", level: 5, xp: 0,
-    team: [{ seed: 11, element: "Ember" }],
-    visited: [], seen: ["Ember"],
+    team: [{ seed: 11, element: "TH" }],
+    visited: [], seen: ["TH"],
   });
   assert.deepEqual(migrated.gathering, emptyGathering());
   const written = JSON.parse(serialize(migrated));
@@ -163,9 +164,9 @@ test("host rejects a distant gather, accepts a close pick, then enforces persona
 
 test("a full pack refuses another pick and gathering is never required to duel", t => {
   const { directory, connect, tick } = fixture(t);
-  const team = [{ seed: 4, element: "Bloom" as const }];
+  const team = [{ seed: 4, element: "FL" as const }];
   writeFileSync(savePath(directory, "b"), JSON.stringify({
-    version: 1, name: "Full", level: 5, xp: 0, team, visited: [], seen: ["Bloom"],
+    version: 1, name: "Full", level: 5, xp: 0, team, visited: [], seen: ["FL"],
     gathering: { pack: { clover: 12, reed: 0, crystal: 0 }, notes: ["clover"] },
   }));
   const a = connect("b");

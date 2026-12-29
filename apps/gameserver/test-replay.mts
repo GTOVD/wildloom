@@ -15,18 +15,20 @@ import {
 import {
   ACTIONS, aiChooseAction, buildTeam, createBattle, resolveTurn, type Action,
 } from "./src/arcadeBattle.js";
+import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
 import {
   TIMEOUT_DEFAULT, compareHp, containsGuestSecret, finishReplay, isSafeReplayId, listReplays,
-  loadReplay, readPublicReplay, recordTurn, resimulate, startReplay, verifyReplay, writeReplay,
+  loadReplay, readPublicReplay, recordTurn, resimulate, serializeReplay, startReplay, verifyReplay, writeReplay,
 } from "./src/replay.js";
 import { mountReplayRoutes, replayHttpResponse } from "./src/replayHttp.js";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -36,10 +38,10 @@ class Client extends EventEmitter {
   }
 }
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, extra: { absorbHealLive?: boolean } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "wildloom-replay-"));
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 100_000 });
-  const world = createExpedition({ directory, seed: "willow-reach", battleSeed: () => 42 });
+  const world = createExpedition({ directory, seed: "willow-reach", battleSeed: () => 42, ...extra });
   t.after(() => { world.stop(); rmSync(directory, { recursive: true, force: true }); });
   function connect(key: string) {
     const c = new Client();
@@ -69,13 +71,13 @@ function playRecorded(seed: number, turns: number) {
   for (let n = 0; n < turns && !battle.over; n++) {
     const a = ACTIONS[n % ACTIONS.length]!;
     const b = ACTIONS[(n + 1) % ACTIONS.length]!;
-    resolveTurn(battle, a, b);
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveTurn(battle, a, b);
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   assert.equal(battle.over, true);
@@ -102,12 +104,12 @@ test("directed switch targets re-simulate to the same HP values", () => {
   const battle = createBattle(23, "A", buildTeam(23, "A", 5, ["A1", "A2", "A3"], 3),
     "B", buildTeam(24, "B", 5, ["B1", "B2", "B3"], 3));
   const draft = startReplay("directed-switch", battle, "duel");
-  resolveTurn(battle, { move: "switch", target: 2 }, "strike");
+  resolveV2Turn(battle, { move: "switch", target: 2 }, "strike", { p1: [], p2: [] }, "neutral_arena");
   recordTurn(draft, battle, [{ move: "switch", target: 2 }, "strike"], [false, false]);
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveTurn(battle, a, b);
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   assert.equal(battle.over, true);
@@ -138,10 +140,10 @@ test("serialized replays never contain guest bearer keys", t => {
 
 test("host persists a complete wild match and re-simulation matches every HP", t => {
   const { directory, replays, connect, tick } = fixture(t);
-  const team = [1, 2, 3].map(seed => ({ seed, element: "Stone" as const }));
+  const team = [1, 2, 3].map(seed => ({ seed, element: "MI" as const }));
   const key = "e";
   const file = join(directory, createHash("sha256").update(key.repeat(64)).digest("hex") + ".json");
-  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["Stone"] }));
+  writeFileSync(file, JSON.stringify({ name: "Bee", team, level: 5, xp: 99, visited: [], seen: ["MI"] }));
   const a = connect(key);
   tick();
   a.request({ t: "meet", id: "-24:56" });
@@ -300,4 +302,25 @@ test("read-only replay HTTP serves a stored match without guest keys", async t =
   assert.equal(blocked.status, 400);
   const missing = await fetch(`http://127.0.0.1:${address.port}/replays/does-not-exist`);
   assert.equal(missing.status, 404);
+});
+
+test("per-companion absorb-heal flags re-simulate after Switch", () => {
+  const battle = createBattle(
+    23, "A", buildTeam(23, "A", 5, ["A1", "A2", "A3"], 3),
+    "B", buildTeam(24, "B", 5, ["B1", "B2", "B3"], 3),
+    { p1AbsorbHeals: [false, true, false] },
+  );
+  const draft = startReplay("slot-absorb-switch", battle, "duel");
+  assert.deepEqual(draft.rules.p1AbsorbHeals, [false, true, false]);
+  resolveV2Turn(battle, { move: "switch", target: 1 }, "strike", { p1: [], p2: [] }, "neutral_arena");
+  recordTurn(draft, battle, [{ move: "switch", target: 1 }, "strike"], [false, false]);
+  resolveV2Turn(battle, "guard", "strike", { p1: [], p2: [] }, "neutral_arena");
+  recordTurn(draft, battle, ["guard", "strike"], [false, false]);
+  const replay = finishReplay(draft, "ended", battle.result);
+  compareHp(replay.hp, resimulate(replay).hp);
+  verifyReplay(replay);
+  assert.throws(
+    () => serializeReplay({ ...replay, rules: { ...replay.rules, p1AbsorbHeals: [true] } }),
+    /Invalid expedition replay/,
+  );
 });

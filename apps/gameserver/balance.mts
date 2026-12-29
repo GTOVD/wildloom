@@ -90,7 +90,7 @@ for (const policy of ["strike", "ai"] as const) {
 
 // B01: same seeds, teams and recorded actions; statuses on vs explicit off.
 // Statuses-on omits the rules option so this stays the production default.
-const focus: Element[] = ["Stone", "Bloom", "Volt"];
+const focus: Element[] = ["MI", "FL", "GA"];
 const emptyScores = () => new Map<Element, number>(ELEMENTS.map(el => [el, 0]));
 const addPairScore = (scores: Map<Element, number>, a: Element, d: Element, result: BattleState["result"]) => {
   const score = result === "draw" ? 0.5 : result === "p1" ? 1 : 0;

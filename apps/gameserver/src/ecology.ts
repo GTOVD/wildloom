@@ -1,35 +1,127 @@
 import { randomInt } from "node:crypto";
 import {
-  appearanceVariant, GENERATION_VERSION, habitats, LEGACY_GENERATION_VERSION, RULESET_ID,
-  species, WATER, type Companion, type Kind, type Point, type Sighting,
+  appearanceVariant, creatureDisplayName, GENERATION_VERSION, habitats,
+  LEGACY_GENERATION_VERSION, LEGACY_SPECIES_FOR_AFFINITY, migrateAffinity,
+  RULESET_ID, WATER, type Companion, type Kind, type Point, type Sighting,
 } from "@wildloom/protocol";
+import { getAllSpecies, getSpecies } from "@wildloom/data";
+import { rollAffinityEmphasis, rollMoveLoadout } from "@wildloom/species";
+import { assembleDisplayName } from "@wildloom/combat";
 import {
   campBand, createWorld, findCampTile, findFieldStationTile, hashSeed, pickResident,
   residentWeights, tileAt, tileCenter,
 } from "@wildloom/worldgen";
 import { buildTeam, ELEMENTS, STATUS_FAMILY, type Creature } from "./arcadeBattle.js";
 
-export type Identity = { seed: number; element: Kind; generation?: number };
+export type Identity = {
+  seed: number;
+  element: Kind;
+  generation?: number;
+  speciesId?: string;
+  stage?: 1 | 2 | 3;
+  secondary?: Kind;
+  composed?: import("@wildloom/types").MoveInstance[];
+};
 export const clampLevel = (n: number) => Math.max(1, Math.min(100, n));
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const freshSeed = () => randomInt(0x100000000);
+
+const ALL_SPECIES = getAllSpecies();
 
 /** Missing generation means the original algorithm, never the latest patch. */
 export function recordedGeneration(identity: Identity): number {
   return identity.generation ?? LEGACY_GENERATION_VERSION;
 }
 
-export function starters(): Identity[] {
-  const pool = [...ELEMENTS];
-  return Array.from({ length: 3 }, () => ({
-    seed: freshSeed(), element: pool.splice(randomInt(pool.length), 1)[0]!,
-    generation: GENERATION_VERSION,
+function pickSpecies(seed: number) {
+  return ALL_SPECIES[Math.abs(seed) % ALL_SPECIES.length]!;
+}
+
+function stageName(speciesId: string, stage: 1 | 2 | 3): string {
+  return getSpecies(speciesId).stage_names[stage - 1]!;
+}
+
+function dominantAndSecondary(biomeId: string, seed: string): { element: Kind; secondary?: Kind } {
+  const emphasis = rollAffinityEmphasis(biomeId, seed);
+  const ranked = [...ELEMENTS].sort((a, b) => (emphasis[b] ?? 0) - (emphasis[a] ?? 0));
+  const element = ranked[0] ?? "TH";
+  const second = ranked[1];
+  const secondary = second && (emphasis[second] ?? 0) > 0.2 ? second : undefined;
+  return { element, secondary };
+}
+
+export function identityName(identity: Identity): string {
+  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[identity.element];
+  const stage = identity.stage ?? 1;
+  return creatureDisplayName(stageName(speciesId, stage), identity.element, identity.secondary);
+}
+
+export function generatedMoves(identity: Identity, biomeId = "neutral_arena") {
+  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[identity.element];
+  const stage = identity.stage ?? 1;
+  const seed = String(identity.seed);
+  const emphasis = rollAffinityEmphasis(biomeId, seed);
+  const moves = rollMoveLoadout(
+    { stage, biomeId, tier: "common", level: 5, emphasis },
+    `${speciesId}:${identity.seed}`,
+    seed,
+  );
+  return moves.map(move => ({
+    title: assembleDisplayName(move),
+    category: move.category,
+    affinity: move.primary_affinity,
+    kineticShare: move.kinetic_share,
+    instance: move,
   }));
 }
 
+export function starters(): Identity[] {
+  const usedSpecies = new Set<string>();
+  const usedAffinity = new Set<Kind>();
+  const picks: Identity[] = [];
+  let guard = 0;
+  while (picks.length < 3 && guard++ < 200) {
+    const seed = freshSeed();
+    const rolled = pickSpecies(seed);
+    const biomeId = "ancient_rainforest";
+    const aff = dominantAndSecondary(biomeId, String(seed));
+    if (usedSpecies.has(rolled.id) && usedSpecies.size < ALL_SPECIES.length) continue;
+    if (usedAffinity.has(aff.element) && usedAffinity.size < ELEMENTS.length) continue;
+    usedSpecies.add(rolled.id);
+    usedAffinity.add(aff.element);
+    picks.push({
+      seed,
+      element: aff.element,
+      secondary: aff.secondary,
+      speciesId: rolled.id,
+      stage: 1,
+      generation: GENERATION_VERSION,
+    });
+  }
+  while (picks.length < 3) {
+    const seed = freshSeed();
+    const rolled = pickSpecies(seed);
+    const aff = dominantAndSecondary("ancient_rainforest", String(seed));
+    picks.push({
+      seed, element: aff.element, secondary: aff.secondary,
+      speciesId: rolled.id, stage: 1, generation: GENERATION_VERSION,
+    });
+  }
+  return picks;
+}
+
 function generateV1({ seed, element }: Identity, level: number): Creature {
-  const unit = buildTeam(seed, "identity", level, [species[element]], 1)[0]!;
-  return { ...unit, element, statusFamily: STATUS_FAMILY[element], variant: appearanceVariant(seed) };
+  const migrated = migrateAffinity(element) ?? "TH";
+  const name = identityName({ seed, element: migrated, speciesId: LEGACY_SPECIES_FOR_AFFINITY[migrated], stage: 1 });
+  const unit = buildTeam(seed, "identity", level, [name], 1)[0]!;
+  return { ...unit, name, element: migrated, statusFamily: STATUS_FAMILY[migrated], variant: appearanceVariant(seed) };
+}
+
+function generateV2(identity: Identity, level: number): Creature {
+  const element = migrateAffinity(identity.element) ?? "TH";
+  const name = identityName({ ...identity, element });
+  const unit = buildTeam(identity.seed, "identity", level, [name], 1)[0]!;
+  return { ...unit, name, element, statusFamily: STATUS_FAMILY[element], variant: appearanceVariant(identity.seed) };
 }
 
 // Rebuild a clean combat instance from immutable identity at the trainer's
@@ -37,16 +129,32 @@ function generateV1({ seed, element }: Identity, level: number): Creature {
 // Generation is pinned per identity so a later algorithm cannot reroll it.
 export function materialize(identity: Identity, level: number): Creature {
   const generation = recordedGeneration(identity);
+  if (identity.speciesId || generation === 2) return generateV2(identity, level);
   if (generation === 1) return generateV1(identity, level);
   throw new Error(`Unsupported companion generation ${generation}`);
 }
 
 export function inspect(identity: Identity, level: number): Companion {
   const unit = materialize(identity, level);
+  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[unit.element];
+  const stage = identity.stage ?? 1;
   return {
     ...unit, active: false, boosts: 0, guardStreak: 0,
     channel: unit.atk >= unit.spAtk ? "physical" : "elemental",
     variant: appearanceVariant(identity.seed),
+    speciesId,
+    stage,
+    ...(identity.secondary ? { secondary: identity.secondary } : {}),
+    moves: (identity.composed?.length
+      ? identity.composed.map(move => ({
+        title: move.system_display_title || move.frame_id,
+        category: move.category,
+        affinity: move.primary_affinity,
+        kineticShare: move.kinetic_share,
+      }))
+      : generatedMoves({ ...identity, element: unit.element, speciesId, stage }).map(
+        ({ title, category, affinity, kineticShare }) => ({ title, category, affinity, kineticShare }),
+      )),
     ruleset: RULESET_ID,
     generation: recordedGeneration(identity),
   };
@@ -54,7 +162,7 @@ export function inspect(identity: Identity, level: number): Companion {
 
 const center = (x: number, y: number) => ({ x: x * 16 + 8, y: y * 16 + 8 });
 const tile = (v: number) => Math.floor(v / 16);
-export type Wild = Sighting & { seed: number };
+export type Wild = Sighting & { seed: number; speciesId: string; stage: 1 | 2 | 3 };
 
 // Identity stays at the home tile encoded in `id`. Patrol is a tiny
 // closed path from that home, hashed from the id so every host tick
@@ -140,7 +248,8 @@ export function ecology(seed: string) {
         if (base % 4 === 0) continue;
         const land = center(x * 5 + 1 + base % 3, y * 5 + 1 + (base >>> 8) % 3);
         const add = (at: Point, roll: number) => {
-          const pool = habitats[biomeAt(at)]!.kinds;
+          const biomeId = biomeAt(at);
+          const pool = habitats[biomeId]!.kinds;
           const tileX = tile(at.x), tileY = tile(at.y);
           const weightKey = `${tileX}:${tileY}:${index}:${pool.join(",")}`;
           let weights = weightCache.get(weightKey);
@@ -149,10 +258,21 @@ export function ecology(seed: string) {
             if (weightCache.size > 8000) weightCache.clear();
             weightCache.set(weightKey, weights);
           }
-          const element = pickResident(pool, weights, roll) as Kind;
-          result.push({ ...at, id: `${at.x}:${at.y}`, seed: roll, element,
-            name: species[element], level: clampLevel(level + (roll >>> 20) % 3 - 1),
-            variant: appearanceVariant(roll) });
+          const rolled = pickSpecies(roll);
+          const aff = dominantAndSecondary(biomeId, String(roll));
+          const weighted = pickResident(pool, weights, roll) as Kind;
+          let element = biomeId === WATER ? "AQ" : (pool.includes(aff.element) ? aff.element : weighted);
+          if (biomeId !== WATER && element === "AQ") {
+            element = (pool.find(kind => kind !== "AQ") ?? weighted) as Kind;
+          }
+          const stage = 1 as const;
+          result.push({
+            ...at, id: `${at.x}:${at.y}`, seed: roll, element,
+            name: creatureDisplayName(stageName(rolled.id, stage), element, aff.secondary),
+            level: clampLevel(level + (roll >>> 20) % 3 - 1),
+            variant: appearanceVariant(roll),
+            speciesId: rolled.id, stage, secondary: aff.secondary,
+          });
         };
         add(land, base);
         if (biomeAt(land) === WATER || base % 2 === 0) continue;

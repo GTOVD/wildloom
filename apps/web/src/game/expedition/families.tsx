@@ -5,10 +5,10 @@ import { species, type Companion, type Duel, type Kind, type Move } from "@wildl
 
 /** Accent / wash pairs. Colour is never the only family cue. */
 export const FAMILY_COLORS: Record<Kind, [string, string]> = {
-  Bloom: ["#287548", "#b9e787"], Ember: ["#ae4120", "#ffb879"], Frost: ["#246b89", "#b6e7ff"],
-  Volt: ["#915713", "#ffdb76"], Zephyr: ["#137669", "#94e7d2"], Ferro: ["#4a586d", "#c6d7eb"],
-  Umbra: ["#614293", "#c7afe7"], Lux: ["#986020", "#ffe192"], Tide: ["#176596", "#88d6f4"],
-  Stone: ["#82502c", "#e6bf8b"],
+  FL: ["#287548", "#b9e787"], TH: ["#ae4120", "#ffb879"], CY: ["#246b89", "#b6e7ff"],
+  GA: ["#915713", "#ffdb76"], AE: ["#137669", "#94e7d2"], MI: ["#4a586d", "#c6d7eb"],
+  VO: ["#614293", "#c7afe7"], LU: ["#986020", "#ffe192"], AQ: ["#176596", "#88d6f4"],
+  SO: ["#6b3d8a", "#d7b6ef"], CR: ["#3d7a28", "#c6ef9a"], PL: ["#9a2858", "#ffb3d0"],
 };
 
 export const palette = (element: Kind) =>
@@ -19,7 +19,7 @@ export const STATUS_FAMILIES = ["poison", "daze", "sap", "seal", "mend"] as cons
 export type StatusFamily = (typeof STATUS_FAMILIES)[number];
 
 export function isKind(value: string): value is Kind {
-  return Object.hasOwn(species, value);
+  return Object.hasOwn(species, value) || ["TH","AQ","FL","GA","CY","MI","AE","VO","LU","MI"].includes(value);
 }
 
 export function isStatusFamily(value: string): value is StatusFamily {
@@ -36,57 +36,63 @@ const stroke = {
 
 /** Original 24×24 marks. Distinct silhouettes, not franchise type icons. */
 const FAMILY_GLYPH: Record<Kind, ReactNode> = {
-  Ember: <>
+  TH: <>
     <path {...stroke} d="M5 20V11.2C5 6.4 8.1 4 12 4s7 2.4 7 7.2V20"/>
     <path {...stroke} d="M9 20v-5.2c0-1.8 1.3-3 3-3s3 1.2 3 3V20"/>
     <path {...stroke} d="M8 8.2h8"/>
   </>,
-  Tide: <>
+  AQ: <>
     <path {...stroke} d="M3.5 8c2.2-2.4 4.2 2.4 6.5 0s4.3 2.4 6.5 0 4.2 2.4 6 0"/>
     <path {...stroke} d="M3.5 13c2.2-2.4 4.2 2.4 6.5 0s4.3 2.4 6.5 0 4.2 2.4 6 0"/>
     <path {...stroke} d="M3.5 18c2.2-2.4 4.2 2.4 6.5 0s4.3 2.4 6.5 0 4.2 2.4 6 0"/>
   </>,
-  Bloom: <>
+  FL: <>
     <ellipse cx="12" cy="13.2" rx="3.1" ry="4.4" {...stroke}/>
     <path {...stroke} d="M7.2 18.4c0-7.2 2-11.2 4.8-12.6 2.8 1.4 4.8 5.4 4.8 12.6"/>
     <path {...stroke} d="M8.4 9.2c1.4-1.6 5.8-1.6 7.2 0"/>
   </>,
-  Volt: <>
+  GA: <>
     <path {...stroke} d="M8 4.2v15.6M16 4.2v15.6"/>
     <path {...stroke} d="M10.2 12h3.6"/>
     <circle cx="12" cy="12" r="1.7" {...stroke}/>
     <path {...stroke} d="M8 7.2h-2.2M18.2 16.8H16"/>
   </>,
-  Frost: <>
+  CY: <>
     <path {...stroke} d="M12 3.2 19.2 7.4v8.4L12 20.8 4.8 15.8V7.4Z"/>
     <path {...stroke} d="M12 7.2v9.2M8.2 10.2 15.6 14"/>
   </>,
-  Stone: <>
+  MI: <>
     <ellipse cx="12" cy="18.1" rx="7.6" ry="2.7" {...stroke}/>
     <ellipse cx="12.2" cy="13.1" rx="5.8" ry="2.5" {...stroke}/>
     <ellipse cx="11.6" cy="8.4" rx="3.8" ry="2.2" {...stroke}/>
   </>,
-  Zephyr: <>
+  AE: <>
     <path {...stroke} d="M3.8 8.2h6.4L13 5.4"/>
     <path {...stroke} d="M6.6 13h7.2L16.6 10"/>
     <path {...stroke} d="M9.4 17.8h8.2L20.4 15"/>
   </>,
-  Umbra: <>
+  VO: <>
     <path {...stroke} d="M12 6.2v12.2"/>
     <path {...stroke} d="M12 10.2C6.4 6.4 3.2 10.2 5.2 16.2c2.6-1.8 4.6-2.6 6.8-2"/>
     <path {...stroke} d="M12 10.2c5.6-3.8 8.8 0 6.8 6-2.6-1.8-4.6-2.6-6.8-2"/>
   </>,
-  Lux: <>
+  LU: <>
     <circle cx="12" cy="12" r="3.1" {...stroke}/>
     <path {...stroke} d="M12 4.2v2.6M18.6 8.1 16.6 10M19.2 15.2 16.2 14.2M6.2 16.4 8.6 14.4M5.2 8.8 8.1 10.2"/>
   </>,
-  Ferro: <>
-    <rect x="5" y="5" width="14" height="14" rx="2.2" {...stroke}/>
-    <circle cx="8.2" cy="8.2" r="1.15" fill="currentColor"/>
-    <circle cx="15.8" cy="8.2" r="1.15" fill="currentColor"/>
-    <circle cx="8.2" cy="15.8" r="1.15" fill="currentColor"/>
-    <circle cx="15.8" cy="15.8" r="1.15" fill="currentColor"/>
-    <circle cx="12" cy="12" r="1.55" {...stroke}/>
+  SO: <>
+    <path {...stroke} d="M5 12c2-4 4-4 6 0s4 4 6 0"/>
+    <path {...stroke} d="M4 8c3-5 5-5 8 0s5 5 8 0"/>
+    <path {...stroke} d="M4 16c3 5 5 5 8 0s5-5 8 0"/>
+  </>,
+  CR: <>
+    <path {...stroke} d="M8 5h8l-1 6 3 8H6l3-8Z"/>
+    <path {...stroke} d="M9 14h6"/>
+  </>,
+  PL: <>
+    <circle cx="12" cy="12" r="3.2" {...stroke}/>
+    <path {...stroke} d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3"/>
+    <path {...stroke} d="M6.4 6.4 8.5 8.5M15.5 15.5l2.1 2.1M17.6 6.4 15.5 8.5M8.5 15.5 6.4 17.6"/>
   </>,
 };
 

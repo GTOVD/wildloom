@@ -57,12 +57,12 @@ function token(now = Date.now(), user = ACCOUNT) {
 }
 
 const fernGuest = {
-  name: "Fern", level: 5, xp: 0, visited: [], seen: ["Bloom"],
-  team: [{ seed: 11, element: "Bloom" }],
+  name: "Fern", level: 5, xp: 0, visited: [], seen: ["FL"],
+  team: [{ seed: 11, element: "FL" }],
 };
 const fernAccount = {
-  name: "Fern", level: 7, xp: 12, visited: [], seen: ["Tide"],
-  team: [{ seed: 22, element: "Tide" }],
+  name: "Fern", level: 7, xp: 12, visited: [], seen: ["AQ"],
+  team: [{ seed: 22, element: "AQ" }],
 };
 
 test("handoff signatures reject tampering, expiry and the wrong audience", () => {
@@ -118,7 +118,7 @@ test("same display names never merge collections", t => {
   const account = load(accountSavePath(directory, ACCOUNT));
   assert.equal(account.team.length, 1);
   assert.equal(account.team[0]?.seed, 22);
-  assert.equal(account.team[0]?.element, "Tide");
+  assert.equal(account.team[0]?.element, "AQ");
   assert.equal(load(guestSavePath(directory, guestDigest(key("a")))).team[0]?.seed, 11);
 });
 
@@ -225,7 +225,7 @@ test("bound guests reload the account collection; unbound guest play still works
   world.connect(linked);
   linked.request({ t: "enter", key: key("1") });
   assert.equal(linked.last("ready").journal.name, "Linked");
-  assert.equal(linked.last("ready").journal.roster[0]?.element, "Bloom");
+  assert.equal(linked.last("ready").journal.roster[0]?.element, "FL");
 
   const guest = new Client();
   world.connect(guest);

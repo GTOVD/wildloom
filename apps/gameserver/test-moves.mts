@@ -12,8 +12,14 @@ import {
   PHYSICAL_SLAM_TEMPLATE,
   PRICE_GUARD_VALUE,
   PRICE_PULSE_CHANNEL,
+  PRICE_STATUS_SWING,
   PRICE_STRIKE_VALUE,
   PULSE_BLAST_TEMPLATE,
+  STATUS_DAZE_TEMPLATE,
+  STATUS_MEND_TEMPLATE,
+  STATUS_POISON_TEMPLATE,
+  STATUS_SAP_TEMPLATE,
+  STATUS_SEAL_TEMPLATE,
   encodeExpeditionMove,
   expeditionMoveDrawbackCoupon,
   parseExpeditionMove,
@@ -29,13 +35,23 @@ const templates: ExpeditionMoveDraft[] = [
   PHYSICAL_SLAM_TEMPLATE,
   PULSE_BLAST_TEMPLATE,
   GUARD_BRACE_TEMPLATE,
+  STATUS_POISON_TEMPLATE,
+  STATUS_DAZE_TEMPLATE,
+  STATUS_SAP_TEMPLATE,
+  STATUS_SEAL_TEMPLATE,
+  STATUS_MEND_TEMPLATE,
 ];
 
-test("three draft templates keep stable string IDs through JSON round-trip", () => {
+test("draft templates keep stable string IDs through JSON round-trip", () => {
   assert.deepEqual([...EXPEDITION_MOVE_TEMPLATE_IDS], [
     "expedition.physical.slam",
     "expedition.pulse.blast",
     "expedition.guard.brace",
+    "expedition.status.poison",
+    "expedition.status.daze",
+    "expedition.status.sap",
+    "expedition.status.seal",
+    "expedition.status.mend",
   ]);
   for (const template of templates) {
     const json = serializeExpeditionMove(template);
@@ -51,6 +67,8 @@ test("three draft templates keep stable string IDs through JSON round-trip", () 
   assert.equal(PHYSICAL_SLAM_TEMPLATE.kind, "physical");
   assert.equal(PULSE_BLAST_TEMPLATE.kind, "pulse");
   assert.equal(GUARD_BRACE_TEMPLATE.kind, "guard");
+  assert.equal(STATUS_POISON_TEMPLATE.kind, "status");
+  assert.equal(STATUS_MEND_TEMPLATE.frame_id, "mend");
 });
 
 test("unknown fields are rejected at the move and modality objects", () => {
@@ -101,10 +119,11 @@ const draftFrom = (
 ): ExpeditionMoveDraft =>
   parseExpeditionMove({ ...encodeExpeditionMove(template), move_id, ...patch });
 
-test("E10 prices the three templates from live HP-swing units", () => {
+test("E10 prices the templates from live HP-swing units", () => {
   const slam = priceExpeditionMove(PHYSICAL_SLAM_TEMPLATE);
   const blast = priceExpeditionMove(PULSE_BLAST_TEMPLATE);
   const brace = priceExpeditionMove(GUARD_BRACE_TEMPLATE);
+  const poison = priceExpeditionMove(STATUS_POISON_TEMPLATE);
 
   assert.equal(slam.rules, EXPEDITION_PRICE_RULES);
   assert.equal(slam.units.strike_value, PRICE_STRIKE_VALUE);
@@ -117,8 +136,9 @@ test("E10 prices the three templates from live HP-swing units", () => {
   assert.equal(slam.expected_swing, Math.round(slamSwing * 100) / 100);
   assert.equal(blast.expected_swing, Math.round(blastSwing * 100) / 100);
   assert.equal(brace.expected_swing, PRICE_GUARD_VALUE);
+  assert.equal(poison.expected_swing, Math.round(0.9 * PRICE_STATUS_SWING.poison * 100) / 100);
 
-  for (const price of [slam, blast, brace]) {
+  for (const price of [slam, blast, brace, poison]) {
     assert.equal(price.convex_cost, 0);
     assert.equal(price.synergy_cost, 0);
     assert.equal(price.drawback_refund, 0);

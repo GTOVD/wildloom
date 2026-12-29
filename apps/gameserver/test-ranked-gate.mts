@@ -27,6 +27,8 @@ test("current tree fails the ranked gate", () => {
   assert.equal(RANKED_GATE_ITEMS.find((item) => item.id === "reconnect")?.result, "pass");
   assert.equal(RANKED_GATE_ITEMS.find((item) => item.id === "replay")?.result, "pass");
   assert.equal(RANKED_GATE_ITEMS.find((item) => item.id === "no-decay")?.result, "pass");
+  assert.equal(RANKED_GATE_ITEMS.find((item) => item.id === "placements")?.result, "fail");
+  assert.equal(RANKED_GATE_ITEMS.find((item) => item.id === "rollback")?.result, "fail");
 });
 
 test("ranked request flags parse on values only", () => {
@@ -62,11 +64,13 @@ test("ranked opens only when the flag is on and every item passes", () => {
 
 test("health reports ranked off even when EXPEDITION_RANKED=1", { timeout: 20000 }, async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "wildloom-ranked-gate-"));
+  const ratings = mkdtempSync(join(tmpdir(), "wildloom-ranked-gate-ratings-"));
   const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
     cwd: import.meta.dirname,
     env: {
       ...process.env,
       EXPEDITION_SAVES: directory,
+      EXPEDITION_RATINGS: ratings,
       WORLD_SEED: "willow-reach",
       COLYSEUS_PORT: "0",
       IO_PORT: "0",
@@ -82,6 +86,7 @@ test("health reports ranked off even when EXPEDITION_RANKED=1", { timeout: 20000
       await exited;
     }
     rmSync(directory, { recursive: true, force: true });
+    rmSync(ratings, { recursive: true, force: true });
   });
   const port = await new Promise<number>((resolve, reject) => {
     child.once("error", reject);

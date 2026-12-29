@@ -133,12 +133,14 @@ test("live combat sources stay free of wetness and trait imports", () => {
   const physics = readFileSync(new URL("./src/arcadePhysics.ts", import.meta.url), "utf8");
   for (const source of [battle, expedition, physics]) {
     assert.equal(/wetness/.test(source), false);
-    assert.equal(/traits:\s*true/.test(source), false);
   }
   for (const source of [battle, physics]) {
+    assert.equal(/traits:\s*true/.test(source), false);
     assert.equal(/from "\.\/traits/.test(source), false);
   }
   assert.equal(/resolveTraitTurn/.test(expedition), false);
+  assert.match(expedition, /resolveAssignedTurn/);
+  assert.match(expedition, /resolveV2Turn\(state, a, b/);
 });
 
 test("live combat and the wetness lab stay free of the heat lab", () => {

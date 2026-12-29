@@ -1,12 +1,15 @@
 // F01 replay contract. Persist enough of a finished match to re-simulate it
 // exactly. Guest bearer keys never belong in this store.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RULESET_ID } from "@wildloom/protocol";
+import { verifyTranscript, type FairnessTranscript } from "./fairness.js";
 import {
-  actionCustom, actionMove, actionSealFallback, actionTarget, applyReplacement, createBattle, parseAction, resolveTurn,
+  actionCustom, actionMove, actionSealFallback, actionTarget, applyReplacement, createBattle, parseAction,
   type Action, type ActionChoice, type BattleRules, type BattleState, type Creature, type CustomMoveMods, type SideState,
 } from "./arcadeBattle.js";
+import { resolveAssignedTurn, TRAITS, type TraitId } from "./traits.js";
+import { resolveV2Turn } from "./v2Battle.js";
 
 export const REPLAY_VERSION = 1;
 export const TIMEOUT_DEFAULT: Action = "strike";
@@ -22,7 +25,7 @@ export type ReplayTurn = {
   targets?: [number | null, number | null];
   /** KO send-in index. Omitted means resolveTurn auto-replaced; null means that side did not send in. */
   replacements?: [number | null, number | null];
-  /** Server-resolved custom Slam/Blast/Brace scales. Omitted on beginner turns. */
+  /** Server-resolved custom Slam/Blast/Brace/status scales. Omitted on beginner turns. */
   custom?: [CustomMoveMods | null, CustomMoveMods | null];
   sealFallback?: [CustomMoveMods | null, CustomMoveMods | null];
 };
@@ -43,6 +46,11 @@ export type ReplayDraft = {
   p2: ReplaySide;
   turns: ReplayTurn[];
   hp: HpFrame[];
+  /** Present when the match used live commit-reveal. */
+  fairness?: FairnessTranscript;
+  /** Per-creature live sidegrades. Omitted on untraited matches. */
+  p1Traits?: (TraitId | null)[];
+  p2Traits?: (TraitId | null)[];
 };
 
 export type Replay = ReplayDraft & {
@@ -93,7 +101,22 @@ export function hpFrame(state: BattleState): HpFrame {
   };
 }
 
-export function startReplay(id: string, state: BattleState, kind: "wild" | "duel"): ReplayDraft {
+const TRAIT_IDS = new Set<string>(TRAITS.map(trait => trait.id));
+
+const cloneTraits = (traits: readonly (TraitId | null)[] | undefined): (TraitId | null)[] | undefined =>
+  traits ? traits.map(trait => trait) : undefined;
+
+const traitsAssigned = (traits: readonly (TraitId | null)[] | undefined): boolean =>
+  !!traits?.some(trait => trait !== null);
+
+export function startReplay(
+  id: string,
+  state: BattleState,
+  kind: "wild" | "duel",
+  traits?: { p1?: readonly (TraitId | null)[]; p2?: readonly (TraitId | null)[] },
+): ReplayDraft {
+  const p1Traits = cloneTraits(traits?.p1);
+  const p2Traits = cloneTraits(traits?.p2);
   return {
     id,
     ruleset: RULESET_ID,
@@ -102,6 +125,10 @@ export function startReplay(id: string, state: BattleState, kind: "wild" | "duel
       statuses: state.rules.statuses !== false,
       ...(state.rules.channelGuards === "strict" ? { channelGuards: "strict" as const } : {}),
       ...(state.rules.absorbHeal ? { absorbHeal: true } : {}),
+      ...(state.rules.p1AbsorbHeal ? { p1AbsorbHeal: true } : {}),
+      ...(state.rules.p2AbsorbHeal ? { p2AbsorbHeal: true } : {}),
+      ...(state.rules.p1AbsorbHeals ? { p1AbsorbHeals: state.rules.p1AbsorbHeals.map(flag => flag === true) } : {}),
+      ...(state.rules.p2AbsorbHeals ? { p2AbsorbHeals: state.rules.p2AbsorbHeals.map(flag => flag === true) } : {}),
       ...(state.rules.statusThroughZero ? { statusThroughZero: true } : {}),
     },
     kind,
@@ -110,6 +137,7 @@ export function startReplay(id: string, state: BattleState, kind: "wild" | "duel
     p2: cloneSide(state.p2),
     turns: [],
     hp: [hpFrame(state)],
+    ...(traitsAssigned(p1Traits) || traitsAssigned(p2Traits) ? { p1Traits, p2Traits } : {}),
   };
 }
 
@@ -186,6 +214,8 @@ export function finishReplay(
     ...draft,
     p1: { name: draft.p1.name, team: cloneTeam(draft.p1.team) },
     p2: { name: draft.p2.name, team: cloneTeam(draft.p2.team) },
+    ...(draft.p1Traits ? { p1Traits: cloneTraits(draft.p1Traits) } : {}),
+    ...(draft.p2Traits ? { p2Traits: cloneTraits(draft.p2Traits) } : {}),
     turns: draft.turns.map(turn => ({
       actions: [turn.actions[0], turn.actions[1]],
       defaults: [turn.defaults[0], turn.defaults[1]],
@@ -256,7 +286,7 @@ function turn(value: unknown): ReplayTurn {
     const live = parseAction(item.liveAction);
     if (!live || (item.channel !== null && item.channel !== "physical" && item.channel !== "elemental")) invalid();
     if (![item.strikeScale, item.pierce, item.powerRatio, item.hit, item.guardScale].every(Number.isFinite)) invalid();
-    return {
+    const parsed: CustomMoveMods = {
       move_id: item.move_id,
       title: item.title,
       liveAction: live,
@@ -267,6 +297,12 @@ function turn(value: unknown): ReplayTurn {
       hit: item.hit,
       guardScale: item.guardScale,
     };
+    if (item.statusFamily !== undefined && item.statusFamily !== null) {
+      if (item.statusFamily !== "poison" && item.statusFamily !== "daze" && item.statusFamily !== "sap"
+        && item.statusFamily !== "seal" && item.statusFamily !== "mend") invalid();
+      parsed.statusFamily = item.statusFamily;
+    }
+    return parsed;
   };
   const modPair = (value: unknown): [CustomMoveMods | null, CustomMoveMods | null] => {
     if (!Array.isArray(value) || value.length !== 2) invalid();
@@ -277,8 +313,35 @@ function turn(value: unknown): ReplayTurn {
   return parsed;
 }
 
+function stripFairnessHex(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const copy = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+  const fairness = copy.fairness;
+  if (!fairness || typeof fairness !== "object") return copy;
+  const stripWindows = (windows: unknown) => {
+    if (!Array.isArray(windows)) return;
+    for (const turn of windows) {
+      if (!turn || typeof turn !== "object") continue;
+      for (const seat of ["p1", "p2"] as const) {
+        const record = (turn as Record<string, unknown>)[seat];
+        if (!record || typeof record !== "object") continue;
+        const row = record as Record<string, unknown>;
+        if (typeof row.commitment === "string") row.commitment = "";
+        if (typeof row.nonce === "string") row.nonce = "";
+      }
+    }
+  };
+  stripWindows((fairness as { turns?: unknown }).turns);
+  stripWindows((fairness as { sendIns?: unknown }).sendIns);
+  return copy;
+}
+
 export function containsGuestSecret(text: string): boolean {
-  return GUEST_KEY.test(text);
+  try {
+    return GUEST_KEY.test(JSON.stringify(stripFairnessHex(JSON.parse(text))));
+  } catch {
+    return GUEST_KEY.test(text);
+  }
 }
 
 function rejectSecrets(raw: Record<string, unknown>, json: string): void {
@@ -317,7 +380,28 @@ export function validateReplay(raw: unknown): Replay {
       !(terminal.result === "p1" || terminal.result === "p2" || terminal.result === "draw" || terminal.result === null)) {
     invalid();
   }
-  return {
+  const parseTraits = (rawTraits: unknown, size: number): (TraitId | null)[] | undefined => {
+    if (rawTraits === undefined) return undefined;
+    if (!Array.isArray(rawTraits) || rawTraits.length !== size) invalid();
+    return rawTraits.map(entry => {
+      if (entry === null) return null;
+      if (typeof entry !== "string" || !TRAIT_IDS.has(entry)) invalid();
+      return entry as TraitId;
+    });
+  };
+  const parseAbsorbHeals = (rawFlags: unknown, size: number): boolean[] | undefined => {
+    if (rawFlags === undefined) return undefined;
+    if (!Array.isArray(rawFlags) || rawFlags.length !== size) invalid();
+    return rawFlags.map(entry => {
+      if (typeof entry !== "boolean") invalid();
+      return entry;
+    });
+  };
+  const p1Traits = parseTraits(value.p1Traits, p1.team.length);
+  const p2Traits = parseTraits(value.p2Traits, p2.team.length);
+  const p1AbsorbHeals = parseAbsorbHeals((value.rules as BattleRules).p1AbsorbHeals, p1.team.length);
+  const p2AbsorbHeals = parseAbsorbHeals((value.rules as BattleRules).p2AbsorbHeals, p2.team.length);
+  const replay: Replay = {
     version: REPLAY_VERSION,
     id: value.id as string,
     ruleset: value.ruleset as string,
@@ -326,13 +410,25 @@ export function validateReplay(raw: unknown): Replay {
       statuses: (value.rules as BattleRules).statuses,
       ...((value.rules as BattleRules).channelGuards === "strict" ? { channelGuards: "strict" as const } : {}),
       ...((value.rules as BattleRules).absorbHeal === true ? { absorbHeal: true } : {}),
+      ...((value.rules as BattleRules).p1AbsorbHeal === true ? { p1AbsorbHeal: true } : {}),
+      ...((value.rules as BattleRules).p2AbsorbHeal === true ? { p2AbsorbHeal: true } : {}),
+      ...(p1AbsorbHeals ? { p1AbsorbHeals } : {}),
+      ...(p2AbsorbHeals ? { p2AbsorbHeals } : {}),
       ...((value.rules as BattleRules).statusThroughZero === true ? { statusThroughZero: true } : {}),
     },
     kind: value.kind as Replay["kind"],
     timeoutDefault: TIMEOUT_DEFAULT,
     p1, p2, turns, hp,
+    ...(p1Traits ? { p1Traits } : {}),
+    ...(p2Traits ? { p2Traits } : {}),
     terminal: { reason: terminal.reason, result: terminal.result },
   };
+  if (value.fairness !== undefined) {
+    const verified = verifyTranscript(value.fairness);
+    if (!verified.ok) invalid();
+    replay.fairness = verified.value;
+  }
+  return replay;
 }
 
 export function serializeReplay(replay: Replay): string {
@@ -379,6 +475,89 @@ export function configuredReplayDirectory(
   return replays?.trim() || join(saves, "replays");
 }
 
+/** Host-only participant index. Digests never belong in the public replay JSON. */
+const PARTICIPANT_DIGEST = /^[0-9a-f]{64}$/;
+
+export function replayParticipantsDirectory(directory: string): string {
+  return join(directory, "participants");
+}
+
+export function replayParticipantsPath(directory: string, id: string): string {
+  if (!isSafeReplayId(id)) throw new Error("Invalid expedition replay id");
+  return join(replayParticipantsDirectory(directory), `${id}.json`);
+}
+
+function removePath(file: string): boolean {
+  let removed = false;
+  for (const path of [file, `${file}.tmp`]) {
+    if (!existsSync(path)) continue;
+    unlinkSync(path);
+    removed = true;
+  }
+  return removed;
+}
+
+export function writeReplayParticipants(directory: string, id: string, digests: readonly string[]): void {
+  if (!isSafeReplayId(id)) throw new Error("Invalid expedition replay id");
+  const unique = [...new Set(digests)];
+  if (!unique.length || unique.length > 2 || unique.some(digest => !PARTICIPANT_DIGEST.test(digest))) {
+    throw new Error("Invalid replay participants");
+  }
+  mkdirSync(replayParticipantsDirectory(directory), { recursive: true });
+  const file = replayParticipantsPath(directory, id);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ version: 1, id, digests: unique }), "utf8");
+  renameSync(tmp, file);
+}
+
+export function readReplayParticipants(directory: string, id: string): string[] | undefined {
+  if (!isSafeReplayId(id)) return undefined;
+  const file = replayParticipantsPath(directory, id);
+  if (!existsSync(file)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { id?: unknown; digests?: unknown };
+    if (raw.id !== id || !Array.isArray(raw.digests)) return undefined;
+    const digests = raw.digests.filter((digest): digest is string =>
+      typeof digest === "string" && PARTICIPANT_DIGEST.test(digest));
+    return digests.length ? [...new Set(digests)] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function removeReplayParticipants(directory: string, id: string): boolean {
+  if (!isSafeReplayId(id)) return false;
+  return removePath(replayParticipantsPath(directory, id));
+}
+
+/** Erase the public replay and its host-only participant sidecar. */
+export function removeStoredReplay(directory: string, id: string): boolean {
+  if (!isSafeReplayId(id)) return false;
+  const removedReplay = removePath(join(directory, `${id}.json`));
+  const removedIndex = removeReplayParticipants(directory, id);
+  return removedReplay || removedIndex;
+}
+
+export function replayHasParticipant(directory: string, id: string, digest: string): boolean {
+  if (!PARTICIPANT_DIGEST.test(digest)) return false;
+  return readReplayParticipants(directory, id)?.includes(digest) === true;
+}
+
+/** Delete every indexed replay this digest played in. Unindexed legacy files stay. */
+export function deleteReplaysForDigest(directory: string, digest: string): number {
+  if (!PARTICIPANT_DIGEST.test(digest)) return 0;
+  const folder = replayParticipantsDirectory(directory);
+  if (!existsSync(folder)) return 0;
+  let deleted = 0;
+  for (const name of readdirSync(folder)) {
+    if (!name.endsWith(".json")) continue;
+    const id = name.slice(0, -".json".length);
+    if (!replayHasParticipant(directory, id, digest)) continue;
+    if (removeStoredReplay(directory, id)) deleted++;
+  }
+  return deleted;
+}
+
 /** Load a stored replay for the public read-only viewer. Never returns guest keys. */
 export function readPublicReplay(directory: string, id: string): Replay {
   if (!isSafeReplayId(id)) throw new Error("Invalid expedition replay id");
@@ -403,12 +582,15 @@ export function resimulate(replay: Replay): { battle: BattleState; hp: HpFrame[]
   const hp = [hpFrame(battle)];
   for (const turn of replay.turns) {
     const held = turn.replacements !== undefined;
-    resolveTurn(
-      battle,
-      choiceFromReplay(turn.actions[0], turn.targets?.[0], turn.custom?.[0], turn.sealFallback?.[0]),
-      choiceFromReplay(turn.actions[1], turn.targets?.[1], turn.custom?.[1], turn.sealFallback?.[1]),
-      held ? { autoReplace: false } : undefined,
-    );
+    const p1Trait = replay.p1Traits?.[battle.p1.activeIndex] ?? null;
+    const p2Trait = replay.p2Traits?.[battle.p2.activeIndex] ?? null;
+    const a1 = choiceFromReplay(turn.actions[0], turn.targets?.[0], turn.custom?.[0], turn.sealFallback?.[0]);
+    const a2 = choiceFromReplay(turn.actions[1], turn.targets?.[1], turn.custom?.[1], turn.sealFallback?.[1]);
+    if (!p1Trait && !p2Trait) {
+      resolveV2Turn(battle, a1, a2, { p1: [], p2: [] }, "neutral_arena", held ? { autoReplace: false } : undefined);
+    } else {
+      resolveAssignedTurn(battle, a1, a2, p1Trait, p2Trait, held ? { autoReplace: false } : undefined);
+    }
     if (held) {
       if (turn.replacements![0] !== null) applyReplacement(battle.p1, turn.replacements![0]);
       if (turn.replacements![1] !== null) applyReplacement(battle.p2, turn.replacements![1]);

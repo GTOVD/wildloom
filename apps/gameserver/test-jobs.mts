@@ -18,12 +18,13 @@ import {
   readJobs, viewJobs,
 } from "./src/jobs.js";
 import { migrate, serialize } from "./src/save.js";
+import { rememberPresence } from "./test-presence.mts";
 
 class Client extends EventEmitter {
   readyState = 1;
   bufferedAmount = 0;
   events: ExpeditionEvent[] = [];
-  send(text: string) { this.events.push(JSON.parse(text)); }
+  send(text: string) { rememberPresence(this.events, text); }
   close() { this.readyState = 3; this.emit("close"); }
   request(intent: Intent) { this.emit("message", Buffer.from(JSON.stringify(intent))); }
   last<T extends ExpeditionEvent["t"]>(t: T) {
@@ -195,8 +196,8 @@ test("job flags ignore out-of-order swim and return", () => {
 });
 
 test("missing jobs migrate empty and a completed patch round-trips", () => {
-  const team = [{ seed: 11, element: "Ember" as const }];
-  const migrated = migrate({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["Ember"] });
+  const team = [{ seed: 11, element: "TH" as const }];
+  const migrated = migrate({ name: "Fern", level: 5, xp: 0, team, visited: [], seen: ["TH"] });
   assert.deepEqual(migrated.jobs, emptyJobs());
   const written = JSON.parse(serialize({
     ...migrated,

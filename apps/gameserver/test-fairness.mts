@@ -7,7 +7,7 @@ import { RULESET_ID } from "@wildloom/protocol";
 import { battleSeedHash } from "./src/arcadeBattle.js";
 import {
   FAIRNESS_COMMIT_REVEAL_LIVE, FAIRNESS_HASH, FAIRNESS_SCHEME, NONCE_HEX_LENGTH,
-  canonicalChoice, canonicalJson, commitChoice, commitmentsEqual, createTurnSession,
+  canonicalChoice, canonicalJson, commitChoice, commitmentsEqual, createSendInSession, createTurnSession,
   encodeCommitment, fairnessLiveFromEnv, freshNonce, hashCommitment, provesHiddenSimultaneousChoices,
   publicTranscriptJson, seedPublicationProvesHiddenChoices, verifyOpening, verifyTranscript,
   viewContainsSecret, type FairnessContext, type FairnessTranscript,
@@ -24,11 +24,18 @@ function nonce(byte: number): string {
 }
 
 /** Independent reimplementation of the documented SHA-256 commitment. */
-function independentCommit(context: FairnessContext, move: string, target: number | null, open: string): string {
+function independentCommit(
+  context: FairnessContext,
+  move: string,
+  target: number | null,
+  open: string,
+  moveId?: string,
+): string {
   const payload = {
     alg: "sha256",
     matchId: context.matchId,
     move,
+    ...(moveId ? { move_id: moveId } : {}),
     nonce: open,
     ruleset: context.ruleset,
     scheme: "wildloom-commit-v1",
@@ -56,10 +63,12 @@ function honestTurn(turn: number, p1Move: "strike" | "guard" | "setup" | "switch
   return { session, left, right, turn: transcript.value };
 }
 
-test("live commit-reveal stays off and env cannot enable ranked wiring", () => {
+test("live commit-reveal stays off by default and the host flag does not open ranked", () => {
   assert.equal(FAIRNESS_COMMIT_REVEAL_LIVE, false);
-  assert.equal(fairnessLiveFromEnv("1"), false);
-  assert.equal(fairnessLiveFromEnv("true"), false);
+  assert.equal(fairnessLiveFromEnv(undefined), false);
+  assert.equal(fairnessLiveFromEnv("0"), false);
+  assert.equal(fairnessLiveFromEnv("1"), true);
+  assert.equal(fairnessLiveFromEnv("true"), true);
   assert.equal(seedPublicationProvesHiddenChoices(), false);
 });
 
@@ -281,4 +290,156 @@ test("uppercase or short nonces are rejected", () => {
   assert.throws(() => commitChoice(ctx("p1"), "strike", "AB".repeat(32)), /Invalid fairness nonce/);
   assert.throws(() => commitChoice(ctx("p1"), "strike", "aa"), /Invalid fairness nonce/);
   assert.throws(() => canonicalChoice({ move: "strike", target: 1 }), /Invalid fairness choice/);
+});
+
+test("beginner commitments omit move_id so old clients still verify", () => {
+  const opening = nonce(41);
+  const encoded = encodeCommitment(ctx("p1"), canonicalChoice("strike"), opening);
+  assert.equal(encoded.includes("move_id"), false);
+  assert.equal(encoded, canonicalJson({
+    alg: FAIRNESS_HASH,
+    matchId: MATCH,
+    move: "strike",
+    nonce: opening,
+    ruleset: RULESET_ID,
+    scheme: FAIRNESS_SCHEME,
+    seat: "p1",
+    target: null,
+    turn: 0,
+  }));
+  const committed = commitChoice(ctx("p1"), "strike", opening);
+  assert.equal(committed.commitment, independentCommit(ctx("p1"), "strike", null, opening));
+  const honest = verifyOpening(ctx("p1"), committed.commitment, { move: "strike", target: null, nonce: opening });
+  assert.equal(honest.ok, true);
+  if (!honest.ok) throw new Error("expected beginner opening");
+  assert.equal(honest.value.move_id, undefined);
+});
+
+test("custom move_id binds Slam against Blast on the same Strike action", () => {
+  const opening = nonce(42);
+  const slam = commitChoice(ctx("p1"), { move: "strike", move_id: "preview.slam" }, opening);
+  const blast = commitChoice(ctx("p1"), { move: "strike", move_id: "preview.blast" }, opening);
+  assert.notEqual(slam.commitment, blast.commitment);
+  assert.equal(slam.commitment, independentCommit(ctx("p1"), "strike", null, opening, "preview.slam"));
+  assert.equal(blast.commitment, independentCommit(ctx("p1"), "strike", null, opening, "preview.blast"));
+  assert.notEqual(slam.commitment, independentCommit(ctx("p1"), "strike", null, opening));
+  const encoded = encodeCommitment(ctx("p1"), canonicalChoice({ move: "strike", move_id: "preview.slam" }), opening);
+  assert.equal(encoded.includes("\"move_id\":\"preview.slam\""), true);
+  const honest = verifyOpening(ctx("p1"), slam.commitment, slam.opening);
+  assert.equal(honest.ok, true);
+  const swapped = verifyOpening(ctx("p1"), slam.commitment, { ...slam.opening, move_id: "preview.blast" });
+  assert.equal(swapped.ok, false);
+  if (swapped.ok) throw new Error("expected Slam vs Blast mismatch");
+  assert.equal(swapped.reason, "Commitment mismatch");
+  const dropped = verifyOpening(ctx("p1"), slam.commitment, { move: "strike", target: null, nonce: opening });
+  assert.equal(dropped.ok, false);
+  const session = createTurnSession(MATCH, 0);
+  const right = commitChoice(ctx("p2"), "guard", nonce(43));
+  session.commit("p1", slam.commitment);
+  session.commit("p2", right.commitment);
+  session.reveal("p2", right.opening);
+  const mismatch = session.reveal("p1", { move: "strike", target: null, move_id: "preview.blast", nonce: opening });
+  assert.equal(mismatch.ok, false);
+  if (mismatch.ok) throw new Error("expected live Slam vs Blast reject");
+  assert.equal(mismatch.reason, "Commitment mismatch");
+  assert.equal(session.publicView().phase, "rejected");
+  assert.equal(viewContainsSecret(session.publicView(), opening), false);
+});
+
+test("honest custom openings keep move_id on the transcript", () => {
+  const session = createTurnSession(MATCH, 0);
+  const left = commitChoice(ctx("p1"), { move: "strike", move_id: "preview.slam" }, nonce(44));
+  const right = commitChoice(ctx("p2"), { move: "strike", move_id: "preview.blast" }, nonce(45));
+  assert.equal(session.commit("p1", left.commitment).ok, true);
+  assert.equal(session.commit("p2", right.commitment).ok, true);
+  assert.equal(session.reveal("p1", left.opening).ok, true);
+  assert.equal(session.reveal("p2", right.opening).ok, true);
+  const transcript = session.transcript();
+  assert.equal(transcript.ok, true);
+  if (!transcript.ok) throw new Error("expected transcript");
+  assert.equal(transcript.value.p1.kind, "commit-reveal");
+  if (transcript.value.p1.kind !== "commit-reveal" || transcript.value.p2.kind !== "commit-reveal") {
+    throw new Error("expected openings");
+  }
+  assert.equal(transcript.value.p1.move_id, "preview.slam");
+  assert.equal(transcript.value.p2.move_id, "preview.blast");
+  const match: FairnessTranscript = {
+    scheme: FAIRNESS_SCHEME,
+    hash: FAIRNESS_HASH,
+    matchId: MATCH,
+    ruleset: RULESET_ID,
+    turns: [transcript.value],
+  };
+  assert.equal(verifyTranscript(match).ok, true);
+  const tampered = JSON.parse(JSON.stringify(match)) as FairnessTranscript;
+  const seat = tampered.turns[0]!.p1;
+  if (seat.kind !== "commit-reveal") throw new Error("expected opening");
+  seat.move_id = "preview.blast";
+  assert.equal(verifyTranscript(tampered).ok, false);
+});
+
+test("invalid or switch move_id values are rejected", () => {
+  assert.throws(() => canonicalChoice({ move: "strike", move_id: "Preview.Slam" }), /Invalid fairness choice/);
+  assert.throws(() => canonicalChoice({ move: "switch", move_id: "preview.slam" }), /Invalid fairness choice/);
+  const committed = commitChoice(ctx("p1"), "strike", nonce(46));
+  const bad = verifyOpening(ctx("p1"), committed.commitment, { move: "strike", target: null, move_id: "", nonce: nonce(46) });
+  assert.equal(bad.ok, false);
+});
+
+test("honest KO send-in session reveals the committed switch", () => {
+  const session = createSendInSession(MATCH, 1, { p1: true, p2: false });
+  const left = commitChoice(ctx("p1", 1), { move: "switch", target: 2 }, nonce(51));
+  assert.equal(session.commit("p1", left.commitment).ok, true);
+  assert.equal(session.publicView().phase, "reveal");
+  assert.equal(session.publicView().p1.move, undefined);
+  assert.equal(viewContainsSecret(session.publicView(), left.opening.nonce), false);
+  assert.equal(session.reveal("p1", left.opening).ok, true);
+  const view = session.publicView();
+  assert.equal(view.phase, "complete");
+  assert.equal(view.p1.move, "switch");
+  assert.equal(view.p1.target, 2);
+  const transcript = session.transcript();
+  assert.equal(transcript.ok, true);
+  if (!transcript.ok) throw new Error("expected send-in transcript");
+  assert.equal(transcript.value.p2.kind, "idle");
+  const match: FairnessTranscript = {
+    scheme: FAIRNESS_SCHEME,
+    hash: FAIRNESS_HASH,
+    matchId: MATCH,
+    ruleset: RULESET_ID,
+    turns: [],
+    sendIns: [transcript.value],
+  };
+  assert.equal(verifyTranscript(match).ok, true);
+});
+
+test("KO send-in mismatch rejects without publishing the opening", () => {
+  const session = createSendInSession(MATCH, 2, { p1: true, p2: true });
+  const left = commitChoice(ctx("p1", 2), { move: "switch", target: 1 }, nonce(52));
+  const right = commitChoice(ctx("p2", 2), { move: "switch", target: 2 }, nonce(53));
+  assert.equal(session.commit("p1", left.commitment).ok, true);
+  assert.equal(session.reveal("p1", left.opening).ok, false);
+  assert.equal(session.commit("p2", right.commitment).ok, true);
+  assert.equal(session.reveal("p1", left.opening).ok, true);
+  const bad = session.reveal("p2", { move: "switch", target: 1, nonce: right.opening.nonce });
+  assert.equal(bad.ok, false);
+  if (bad.ok) throw new Error("expected mismatch");
+  assert.equal(bad.reason, "Commitment mismatch");
+  const view = session.publicView();
+  assert.equal(view.phase, "rejected");
+  assert.equal(view.p1.nonce, undefined);
+  assert.equal(view.p2.move, undefined);
+  assert.equal(viewContainsSecret(view, left.opening.nonce), false);
+  assert.equal(viewContainsSecret(view, right.opening.nonce), false);
+});
+
+test("KO send-in timeout default is a public switch", () => {
+  const session = createSendInSession(MATCH, 3, { p1: true, p2: false });
+  assert.equal(session.timeoutDefault("p1", 1).ok, true);
+  const view = session.publicView();
+  assert.equal(view.phase, "complete");
+  assert.equal(view.p1.defaulted, true);
+  assert.equal(view.p1.move, "switch");
+  assert.equal(view.p1.target, 1);
+  assert.equal(view.p1.nonce, undefined);
 });

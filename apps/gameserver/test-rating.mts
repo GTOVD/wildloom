@@ -2,7 +2,7 @@
 // Run from apps/gameserver: node --import tsx --test test-rating.mts
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,14 +16,35 @@ import {
   type RatingWriter,
 } from "./src/ratingStore.js";
 
-try {
-  process.loadEnvFile(fileURLToPath(new URL("./.env", import.meta.url)));
-} catch {
-  try {
-    process.loadEnvFile();
-  } catch {
-    /* tests may inherit DATABASE_URL from the environment */
+function applyEnvFile(file: string) {
+  if (!existsSync(file)) return;
+  let text = readFileSync(file, "utf8");
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  for (const raw of text.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = raw.indexOf("=");
+    if (eq < 1) continue;
+    const key = raw.slice(0, eq).trim();
+    if (!key || process.env[key] !== undefined) continue;
+    let value = raw.slice(eq + 1);
+    if (
+      (value.startsWith("\"") && value.endsWith("\"")) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
   }
+}
+
+applyEnvFile(fileURLToPath(new URL("./.env", import.meta.url)));
+if (!process.env.DATABASE_URL) {
+  applyEnvFile(fileURLToPath(new URL("../../.env", import.meta.url)));
+}
+if (process.env.DATABASE_URL && !/[?&]connect_timeout=/.test(process.env.DATABASE_URL)) {
+  const url = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = `${url}${url.includes("?") ? "&" : "?"}connect_timeout=30`;
 }
 
 const GAME = "expedition";
@@ -64,7 +85,7 @@ test("file store keeps (game, format) ratings isolated from guest saves", async 
   const saveFile = join(saves, "guest.json");
   const save = emptySave();
   save.name = "Ada";
-  save.team = [{ seed: 1, element: "Ember", generation: 1 }];
+  save.team = [{ seed: 1, element: "TH", generation: 1 }];
   writeAtomic(saveFile, save);
 
   const { directory, store } = fileFixture(t);
@@ -98,6 +119,111 @@ test("file store settles a duplicate id once, including concurrent races", async
   const again = await reloaded.settle(result({ id: "race-file" }));
   assert.equal(again.applied, false);
   assert.deepEqual(await reloaded.getRating("alice", GAME, FORMAT), raced.playerAfter);
+});
+
+test("file store settles a calibration bot against its published rating without a bot row", async (t) => {
+  const { directory, store } = fileFixture(t);
+  const receipt = await store.settlePublishedOpponent(
+    result({ id: "bot-place-1", opponentId: "cal-1200", outcome: "win" }),
+    1200,
+  );
+  assert.equal(receipt.applied, true);
+  assert.deepEqual(await store.getRating("alice", GAME, FORMAT), {
+    phase: "placement",
+    games: [{ opponentRating: 1200, outcome: "win" }],
+  });
+  assert.deepEqual(receipt.opponentBefore, { phase: "established", rating: 1200 });
+  assert.deepEqual(receipt.opponentAfter, { phase: "established", rating: 1200 });
+  assert.deepEqual(await store.getRating("cal-1200", GAME, FORMAT), emptyRatedPlayer());
+
+  const snapshot = JSON.parse(readFileSync(join(directory, "ratings.json"), "utf8")) as {
+    ratings: Array<{ playerId: string }>;
+  };
+  assert.equal(snapshot.ratings.some(row => row.playerId === "cal-1200"), false);
+  assert.equal(snapshot.ratings.some(row => row.playerId === "alice"), true);
+
+  const duplicate = await store.settlePublishedOpponent(
+    result({ id: "bot-place-1", opponentId: "cal-1200", outcome: "win" }),
+    1200,
+  );
+  assert.equal(duplicate.applied, false);
+  await assert.rejects(
+    () => store.settle(result({ id: "bot-as-player", opponentId: "cal-1350" })),
+    /calibration bot/i,
+  );
+  assert.deepEqual(await store.getRating("cal-1350", GAME, FORMAT), emptyRatedPlayer());
+
+  for (let i = 0; i < 10; i++) {
+    await store.settle(result({
+      id: `establish-alice-${i}`,
+      playerId: "alice",
+      opponentId: "pat",
+      outcome: "draw",
+    }));
+  }
+  const established = await store.getRating("alice", GAME, FORMAT);
+  assert.equal(established.phase, "established");
+  await store.settlePublishedOpponent(
+    result({ id: "bot-established", playerId: "alice", opponentId: "cal-1650", outcome: "win" }),
+    1650,
+  );
+  assert.deepEqual(await store.getRating("alice", GAME, FORMAT), established);
+  assert.deepEqual(await store.getRating("cal-1650", GAME, FORMAT), emptyRatedPlayer());
+});
+
+test("file store drops leftover calibration-bot player rows on load and inspect", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "wildloom-rating-leftover-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(join(directory, "ratings.json"), JSON.stringify({
+    version: 1,
+    ratings: [
+      {
+        playerId: "alice",
+        game: GAME,
+        format: FORMAT,
+        player: { phase: "placement", games: [{ opponentRating: 1500, outcome: "win" }] },
+      },
+      {
+        playerId: "cal-1500",
+        game: GAME,
+        format: FORMAT,
+        player: { phase: "established", rating: 1111 },
+      },
+    ],
+    settled: [],
+  }));
+
+  const store = createFileRatingStore(directory);
+  assert.deepEqual(await store.getRating("cal-1500", GAME, FORMAT), emptyRatedPlayer());
+  assert.deepEqual(await store.getRating("alice", GAME, FORMAT), {
+    phase: "placement",
+    games: [{ opponentRating: 1500, outcome: "win" }],
+  });
+
+  const loaded = JSON.parse(readFileSync(join(directory, "ratings.json"), "utf8")) as {
+    ratings: Array<{ playerId: string }>;
+  };
+  assert.equal(loaded.ratings.some(row => row.playerId === "cal-1500"), false);
+  assert.equal(loaded.ratings.some(row => row.playerId === "alice"), true);
+
+  const receipt = await store.settlePublishedOpponent(
+    result({ id: "bot-after-leftover", opponentId: "cal-1500", outcome: "loss" }),
+    1500,
+  );
+  assert.equal(receipt.applied, true);
+  assert.deepEqual(receipt.opponentBefore, { phase: "established", rating: 1500 });
+  assert.deepEqual(await store.getRating("alice", GAME, FORMAT), {
+    phase: "placement",
+    games: [
+      { opponentRating: 1500, outcome: "win" },
+      { opponentRating: 1500, outcome: "loss" },
+    ],
+  });
+  assert.deepEqual(await store.getRating("cal-1500", GAME, FORMAT), emptyRatedPlayer());
+  const settled = JSON.parse(readFileSync(join(directory, "ratings.json"), "utf8")) as {
+    ratings: Array<{ playerId: string }>;
+  };
+  assert.equal(settled.ratings.some(row => row.playerId === "cal-1500"), false);
 });
 
 test("file store persist failure keeps the previous snapshot", async (t) => {
@@ -134,6 +260,9 @@ test("prisma store settles once in one transaction and isolates ladders", async 
   t.after(async () => {
     await prisma.ratingMatchResult.deleteMany({ where: { id: { startsWith: prefix } } });
     await prisma.ladderRating.deleteMany({ where: { playerId: { startsWith: prefix } } });
+    await prisma.ladderRating.deleteMany({
+      where: { playerId: { in: ["cal-1200", "cal-1350", "cal-1500", "cal-1650", "cal-1800"] } },
+    });
     await prisma.$disconnect();
   });
 
@@ -192,4 +321,40 @@ test("prisma store settles once in one transaction and isolates ladders", async 
     assert.ok(after.rating > before.rating + 10);
     assert.notEqual(after.rating, eloUpdate(before.rating, before.rating, "win"));
   }
+
+  await prisma.ladderRating.deleteMany({
+    where: { playerId: "cal-1500", game: GAME, format: FORMAT },
+  });
+  await prisma.ladderRating.create({
+    data: {
+      playerId: "cal-1500",
+      game: GAME,
+      format: FORMAT,
+      phase: "established",
+      rating: 1111,
+      games: [],
+    },
+  });
+  const establishedAlice = await store.getRating(alice, GAME, FORMAT);
+  assert.deepEqual(await store.getRating("cal-1500", GAME, FORMAT), emptyRatedPlayer());
+  const leftoverBot = await prisma.ladderRating.findUnique({
+    where: { playerId_game_format: { playerId: "cal-1500", game: GAME, format: FORMAT } },
+  });
+  assert.equal(leftoverBot, null);
+
+  const botId = "cal-1800";
+  const botReceipt = await store.settlePublishedOpponent(result({
+    id: `${prefix}-bot`,
+    playerId: alice,
+    opponentId: botId,
+    outcome: "loss",
+  }), 1800);
+  assert.equal(botReceipt.applied, true);
+  assert.deepEqual(botReceipt.opponentBefore, { phase: "established", rating: 1800 });
+  assert.deepEqual(await store.getRating(alice, GAME, FORMAT), establishedAlice);
+  assert.deepEqual(await store.getRating(botId, GAME, FORMAT), emptyRatedPlayer());
+  const prismaBot = await prisma.ladderRating.findUnique({
+    where: { playerId_game_format: { playerId: botId, game: GAME, format: FORMAT } },
+  });
+  assert.equal(prismaBot, null);
 });

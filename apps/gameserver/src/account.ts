@@ -100,10 +100,87 @@ export function boundAccount(directory: string, digest: string): string | undefi
   return readBindings(directory).guests[digest];
 }
 
+/** Drop one guest digest from bindings. Does not delete account save files. */
+export function unbindGuest(directory: string, digest: string): {
+  unbound: boolean;
+  accountId?: string;
+  remainingForAccount: number;
+} {
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw new AccountError(400, "Invalid guest digest");
+  const bindings = readBindings(directory);
+  const accountId = bindings.guests[digest];
+  if (!accountId) return { unbound: false, remainingForAccount: 0 };
+  delete bindings.guests[digest];
+  writeTextAtomic(bindingsPath(directory), JSON.stringify(bindings));
+  const remainingForAccount = Object.values(bindings.guests).filter(id => id === accountId).length;
+  return { unbound: true, accountId, remainingForAccount };
+}
+
 /** Play file is the account save when this guest digest is bound. */
 export function resolvePlayFile(directory: string, digest: string): string {
   const accountId = boundAccount(directory, digest);
   return accountId ? accountSavePath(directory, accountId) : guestSavePath(directory, digest);
+}
+
+export function digestsBoundToAccount(directory: string, accountId: string): string[] {
+  if (!isAccountId(accountId)) throw new AccountError(400, "Invalid account id");
+  return Object.entries(readBindings(directory).guests)
+    .filter(([, id]) => id === accountId)
+    .map(([digest]) => digest);
+}
+
+function removeSaveFile(file: string): boolean {
+  let removed = false;
+  for (const path of [file, `${file}.tmp`]) {
+    if (!existsSync(path)) continue;
+    unlinkSync(path);
+    removed = true;
+  }
+  return removed;
+}
+
+export type AccountDeleteResult = {
+  ok: true;
+  unboundGuests: number;
+  deletedAccountSave: boolean;
+};
+
+/**
+ * Delete the linked Expedition account collection for a signed handoff.
+ * Guest save files and guest keys stay. Guest play does not need this path.
+ */
+export function deleteAccountCollection({
+  directory, secret, handoff, confirm, now = Date.now(),
+  beforeDelete, afterDelete,
+}: {
+  directory: string;
+  secret: string | undefined;
+  handoff: unknown;
+  confirm: unknown;
+  now?: number;
+  beforeDelete?: (digest: string) => void;
+  afterDelete?: (digest: string) => void;
+}): AccountDeleteResult {
+  if (confirm !== true) {
+    throw new AccountError(400, "Confirm deletion of this account collection.");
+  }
+  const claims = requireHandoff(secret, handoff, now);
+  const digests = digestsBoundToAccount(directory, claims.sub);
+  for (const digest of digests) beforeDelete?.(digest);
+
+  const bindings = readBindings(directory);
+  let unboundGuests = 0;
+  for (const digest of digests) {
+    if (bindings.guests[digest] !== claims.sub) continue;
+    delete bindings.guests[digest];
+    unboundGuests++;
+  }
+  if (unboundGuests) {
+    writeTextAtomic(bindingsPath(directory), JSON.stringify(bindings));
+  }
+  const deletedAccountSave = removeSaveFile(accountSavePath(directory, claims.sub));
+  for (const digest of digests) afterDelete?.(digest);
+  return { ok: true, unboundGuests, deletedAccountSave };
 }
 
 function writeTextAtomic(file: string, data: string, write: SaveWriter = defaultWrite): void {
