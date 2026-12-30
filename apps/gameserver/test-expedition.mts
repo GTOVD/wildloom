@@ -138,7 +138,7 @@ test("reroll, keep one, fight with that identity, flee and resume without reroll
   const wild = a.last("frame").wilds!.find(w => w.id === "-24:56")!;
   a.request({ t: "meet", id: wild.id });
   const { duel } = a.last("duel");
-  const { ruleset: _ruleset, generation: _generation, speciesId: _speciesId, stage: _stage, secondary: _secondary, moves: _moves, ...starter } = options[2]!;
+  const { ruleset: _ruleset, generation: _generation, moves: _moves, ...starter } = options[2]!;
   assert.equal(options[2]!.ruleset, RULESET_ID);
   assert.equal(options[2]!.generation, GENERATION_VERSION);
   assert.deepEqual(duel.mine, [{ ...starter, active: true }]);

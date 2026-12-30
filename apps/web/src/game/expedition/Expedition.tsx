@@ -95,7 +95,7 @@ function Starter({ options, send }: { options: Companion[]; send: Send }) {
     <div className="choices">{options.map((c, i) =>
       <button key={`${i}-${c.element}`} style={palette(c.element)} className="choice paper" onClick={() => setPick(i)} disabled={rolling}>
         <span className="habitat"><span className="tag"><FamilyMark kind={c.element}/></span><span className="level">Lv. {c.level}</span>
-          <Portrait element={c.element} variant={c.variant}/>
+          <Portrait element={c.element} variant={c.variant} speciesId={c.speciesId} generation={c.generation}/>
         </span>
         <span className="card-body"><strong>{c.name}</strong>
           <span className="trait">{c.channel} · <StatusMark family={c.statusFamily}/></span>
@@ -109,7 +109,7 @@ function Starter({ options, send }: { options: Companion[]; send: Send }) {
     </button>
     {chosen && <Modal label="Confirm companion" close={() => setPick(undefined)}>
       <form style={palette(chosen.element)} onSubmit={e => { e.preventDefault(); send({ t: "choose", index: pick!, name }); }}>
-        <Portrait element={chosen.element} size={115} variant={chosen.variant}/>
+        <Portrait element={chosen.element} size={115} variant={chosen.variant} speciesId={chosen.speciesId} generation={chosen.generation}/>
         <FamilyMark kind={chosen.element}/>
         <h2>Travel with {chosen.name}?</h2>
         <p>This is your only starter. Win wild battles to grow your team.</p>
@@ -179,7 +179,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
     <h3>Collection · {data.roster.length}/{COLLECTION_SIZE}</h3>
     <p>Wild hunts use your first {PARTY_SIZE}. Friendly duels preview up to six and bring {PARTY_SIZE} when both sides can. Choose a new lead to move it to the front.</p>
     {data.roster.map((c,i) => <section className="entry" style={palette(c.element)} key={`${i}-${c.name}`}>
-      <div className="row"><Portrait element={c.element} size={42} variant={c.variant}/><b>{c.name} · <FamilyMark kind={c.element}/> · {i === 0 ? "Lead" : i < PARTY_SIZE ? "Party" : "Reserve"}</b>
+      <div className="row"><Portrait element={c.element} size={42} variant={c.variant} speciesId={c.speciesId} generation={c.generation}/><b>{c.name} · <FamilyMark kind={c.element}/> · {i === 0 ? "Lead" : i < PARTY_SIZE ? "Party" : "Reserve"}</b>
         {!!i && <button onClick={() => { setRelease(undefined); send({ t: "lead", index: i }); }}>Lead</button>}</div>
       <Details unit={c}/>
       <button type="button" onClick={() => setLoadout(i)}>Loadout · {data.loadouts?.[i]?.preset ?? "beginner"}</button>
@@ -203,7 +203,7 @@ function Fighter({ units, label }: { units: Companion[]; label: string }) {
   const c = units.find(u => u.active) ?? units[0]!;
   return <section className="fighter" style={palette(c.element)}>
     <small>{label} · {units.filter(u => u.hp > 0).length}/{units.length}</small>
-    <Portrait element={c.element} size={125} variant={c.variant}/>
+    <Portrait element={c.element} size={125} variant={c.variant} speciesId={c.speciesId} generation={c.generation}/>
     <h3>{c.name} <small>Lv. {c.level}</small></h3>
     <HpMeter hp={c.hp} maxHp={c.maxHp} label={`${c.name} health`}/>
     <b>{Math.max(0,Math.round(c.hp))}/{c.maxHp} HP</b>
@@ -392,7 +392,7 @@ function PackEncounter({ preview, send, close, huntAlone }: {
       {preview.members.map((unit, index) =>
         <section className="entry" style={palette(unit.element)} key={`${index}-${unit.name}-${unit.level}`}>
           <div className="row">
-            <Portrait element={unit.element} size={42} variant={unit.variant}/>
+            <Portrait element={unit.element} size={42} variant={unit.variant} speciesId={unit.speciesId} generation={unit.generation}/>
             <b>{unit.name} · <FamilyMark kind={unit.element}/> · Lv. {unit.level}{index === 0 ? " · Lead" : ""}</b>
           </div>
           <Details unit={unit}/>
@@ -538,7 +538,7 @@ export default function Expedition() {
     {playing && <Landscape id={ready.id} seed={ready.seed} scene={scene} paused={hosts || guide || rankedOpen || !!duel || watching || !!pack || !!lineup || !!arena} send={sendLive} interact={interact} gather={gather}/>}
     <header>
       {playing ? <button className="dark location" onClick={() => setGuide(true)}>
-        <Portrait element={journal.roster[0]!.element} size={44} variant={journal.roster[0]!.variant}/>
+        <Portrait element={journal.roster[0]!.element} size={44} variant={journal.roster[0]!.variant} speciesId={journal.roster[0]!.speciesId} generation={journal.roster[0]!.generation}/>
         <span><b>{habitats[frame.biome]?.name}</b><small>{journal.name} · Lv. {journal.level} · {journal.level === 100 ? "MAX" : `${journal.xp}/${journal.needed} XP`}</small></span>
       </button> : <Brand/>}
       <div className="row">

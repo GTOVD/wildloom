@@ -51,13 +51,19 @@ function dominantAndSecondary(biomeId: string, seed: string): { element: Kind; s
 }
 
 export function identityName(identity: Identity): string {
+  if (identity.speciesId?.startsWith("cast:")) {
+    return ORIGINAL_CAST.find(entry => entry.cast === identity.speciesId)?.name
+      ?? identity.speciesId.slice(5);
+  }
   const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[identity.element];
   const stage = identity.stage ?? 1;
   return creatureDisplayName(stageName(speciesId, stage), identity.element, identity.secondary);
 }
 
 export function generatedMoves(identity: Identity, biomeId = "neutral_arena") {
-  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[identity.element];
+  const speciesId = identity.speciesId?.startsWith("cast:")
+    ? LEGACY_SPECIES_FOR_AFFINITY[identity.element]
+    : identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[identity.element];
   const stage = identity.stage ?? 1;
   const seed = String(identity.seed);
   const emphasis = rollAffinityEmphasis(biomeId, seed);
@@ -110,9 +116,12 @@ export function starters(): Identity[] {
   return picks;
 }
 
-function generateV1({ seed, element }: Identity, level: number): Creature {
+function generateV1(identity: Identity, level: number): Creature {
+  const { seed, element } = identity;
   const migrated = migrateAffinity(element) ?? "TH";
-  const name = identityName({ seed, element: migrated, speciesId: LEGACY_SPECIES_FOR_AFFINITY[migrated], stage: 1 });
+  const name = identity.speciesId?.startsWith("cast:")
+    ? identityName({ ...identity, element: migrated })
+    : identityName({ seed, element: migrated, speciesId: LEGACY_SPECIES_FOR_AFFINITY[migrated], stage: 1 });
   const unit = buildTeam(seed, "identity", level, [name], 1)[0]!;
   return { ...unit, name, element: migrated, statusFamily: STATUS_FAMILY[migrated], variant: appearanceVariant(seed) };
 }
@@ -121,7 +130,13 @@ function generateV2(identity: Identity, level: number): Creature {
   const element = migrateAffinity(identity.element) ?? "TH";
   const name = identityName({ ...identity, element });
   const unit = buildTeam(identity.seed, "identity", level, [name], 1)[0]!;
-  return { ...unit, name, element, statusFamily: STATUS_FAMILY[element], variant: appearanceVariant(identity.seed) };
+  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[element];
+  return {
+    ...unit, name, element, statusFamily: STATUS_FAMILY[element],
+    variant: appearanceVariant(identity.seed),
+    speciesId, stage: identity.stage ?? 1,
+    ...(identity.secondary ? { secondary: identity.secondary } : {}),
+  };
 }
 
 // Rebuild a clean combat instance from immutable identity at the trainer's
@@ -129,6 +144,7 @@ function generateV2(identity: Identity, level: number): Creature {
 // Generation is pinned per identity so a later algorithm cannot reroll it.
 export function materialize(identity: Identity, level: number): Creature {
   const generation = recordedGeneration(identity);
+  if (identity.speciesId?.startsWith("cast:") || (!identity.speciesId && generation === 1)) return generateV1(identity, level);
   if (identity.speciesId || generation === 2) return generateV2(identity, level);
   if (generation === 1) return generateV1(identity, level);
   throw new Error(`Unsupported companion generation ${generation}`);
@@ -136,14 +152,17 @@ export function materialize(identity: Identity, level: number): Creature {
 
 export function inspect(identity: Identity, level: number): Companion {
   const unit = materialize(identity, level);
-  const speciesId = identity.speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[unit.element];
+  const catalogId = identity.speciesId && /^\d{3}$/.test(identity.speciesId) ? identity.speciesId : undefined;
+  const castId = identity.speciesId?.startsWith("cast:") ? identity.speciesId : undefined;
+  const speciesId = catalogId ?? (castId ? undefined : identity.speciesId) ?? LEGACY_SPECIES_FOR_AFFINITY[unit.element];
   const stage = identity.stage ?? 1;
+  const { speciesId: _artId, stage: _artStage, ...body } = unit;
   return {
-    ...unit, active: false, boosts: 0, guardStreak: 0,
+    ...body, active: false, boosts: 0, guardStreak: 0,
     channel: unit.atk >= unit.spAtk ? "physical" : "elemental",
     variant: appearanceVariant(identity.seed),
-    speciesId,
-    stage,
+    speciesId: castId ?? speciesId,
+    ...(castId ? {} : { stage }),
     ...(identity.secondary ? { secondary: identity.secondary } : {}),
     moves: (identity.composed?.length
       ? identity.composed.map(move => ({
@@ -152,7 +171,7 @@ export function inspect(identity: Identity, level: number): Companion {
         affinity: move.primary_affinity,
         kineticShare: move.kinetic_share,
       }))
-      : generatedMoves({ ...identity, element: unit.element, speciesId, stage }).map(
+      : generatedMoves({ ...identity, element: unit.element, speciesId: speciesId ?? LEGACY_SPECIES_FOR_AFFINITY[unit.element], stage }).map(
         ({ title, category, affinity, kineticShare }) => ({ title, category, affinity, kineticShare }),
       )),
     ruleset: RULESET_ID,
@@ -162,7 +181,20 @@ export function inspect(identity: Identity, level: number): Companion {
 
 const center = (x: number, y: number) => ({ x: x * 16 + 8, y: y * 16 + 8 });
 const tile = (v: number) => Math.floor(v / 16);
-export type Wild = Sighting & { seed: number; speciesId: string; stage: 1 | 2 | 3 };
+export type Wild = Sighting & { seed: number; speciesId?: string; stage?: 1 | 2 | 3 };
+
+const ORIGINAL_CAST: { name: string; element: Kind; cast: string }[] = [
+  { name: "Ember", element: "TH", cast: "cast:ember" },
+  { name: "Frost", element: "CY", cast: "cast:frost" },
+  { name: "Tide", element: "AQ", cast: "cast:tide" },
+  { name: "Volt", element: "GA", cast: "cast:volt" },
+  { name: "Stone", element: "MI", cast: "cast:stone" },
+  { name: "Bloom", element: "FL", cast: "cast:bloom" },
+  { name: "Zephyr", element: "AE", cast: "cast:zephyr" },
+  { name: "Lux", element: "LU", cast: "cast:lux" },
+  { name: "Umbra", element: "VO", cast: "cast:umbra" },
+  { name: "Ferro", element: "MI", cast: "cast:ferro" },
+];
 
 // Identity stays at the home tile encoded in `id`. Patrol is a tiny
 // closed path from that home, hashed from the id so every host tick
@@ -266,6 +298,19 @@ export function ecology(seed: string) {
             element = (pool.find(kind => kind !== "AQ") ?? weighted) as Kind;
           }
           const stage = 1 as const;
+          const landCast = ORIGINAL_CAST.filter(entry => entry.element !== "AQ" && pool.includes(entry.element));
+          const cast = landCast[roll % Math.max(1, landCast.length)] ?? ORIGINAL_CAST[0]!;
+          if (roll % 3 === 0 && (biomeId === WATER || landCast.length > 0)) {
+            const original = biomeId === WATER ? ORIGINAL_CAST[2]! : cast;
+            result.push({
+              ...at, id: `${at.x}:${at.y}`, seed: roll, element: original.element,
+              name: original.name,
+              level: clampLevel(level + (roll >>> 20) % 3 - 1),
+              variant: appearanceVariant(roll),
+              speciesId: original.cast,
+            });
+            return;
+          }
           result.push({
             ...at, id: `${at.x}:${at.y}`, seed: roll, element,
             name: creatureDisplayName(stageName(rolled.id, stage), element, aff.secondary),

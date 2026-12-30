@@ -636,7 +636,7 @@ function describe(g: Guest, match: Match, result?: string, previewMove: Move = "
         p1: match.firstTeam ?? match.first.save.team,
         p2: match.secondTeam ?? match.second?.save.team
           ?? (match.pack ?? (match.wild ? [match.wild] : [])).map(wild => ({
-            seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: 2,
+            seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
           })),
       }, "neutral_arena", { autoReplace: false });
       const mineSide = left ? clone.p1 : clone.p2;
@@ -984,8 +984,9 @@ function finish(match: Match, cancellation?: string) {
         if (!alreadyOwned) {
           if (s.team.length < COLLECTION_SIZE) {
             s.team.push({
-              seed: wild.seed, element: wild.element, generation: 2,
-              speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary,
+              seed: wild.seed, element: wild.element,
+              generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
+              ...(wild.speciesId ? { speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary } : {}),
             });
             result += ` · ${wild.name} joined you!`;
           } else result += " · Collection full";
@@ -1071,7 +1072,7 @@ function resolve(match: Match) {
       p1: match.firstTeam ?? match.first.save.team,
       p2: match.secondTeam ?? match.second?.save.team
         ?? (match.pack ?? (match.wild ? [match.wild] : [])).map(wild => ({
-          seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: 2,
+          seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
         })),
     }, "neutral_arena", { autoReplace: false }).lines
     : resolveAssignedTurn(state, a, b, p1Trait, p2Trait, { autoReplace: false }).lines;
@@ -1128,6 +1129,9 @@ const nearbyExplorers = (viewer: Guest, active: Guest[], snapshots: Explorer[]) 
 const sightingOf = (wild: Wild): Sighting => ({
   id: wild.id, x: wild.x, y: wild.y, element: wild.element, name: wild.name,
   level: wild.level, variant: wild.variant,
+  ...(wild.speciesId ? { speciesId: wild.speciesId } : {}),
+  ...(wild.stage ? { stage: wild.stage } : {}),
+  ...(wild.secondary ? { secondary: wild.secondary } : {}),
 });
 const presenceKey = (
   players: Explorer[], guests: number, biome: string, swimming: boolean, shore: boolean, timeIndex: number,

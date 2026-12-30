@@ -1,7 +1,12 @@
 # Wildloom Expedition — current game and handoff
 
 December 28, 2026 · This is the shipping-path reference for the public browser
-prototype. [Battle math and measurements](ARCADE-MATH.md) define its rules.
+prototype. Creature art follows [Elemental forms](ELEMENTAL-FORMS.md): each
+species has a physical base and a unique form for every affinity. A recolor,
+a hue shift, a darker copy, hollow eyes with a few shadow wisps, a plasma orb stamp, speaker discs stamped on an unchanged body, wet fur, a few droplets, a glow, a few drips, a
+few sparks, or tiny fin nubs is not an elemental form, and an affinity must
+not replace the species with a generic elemental animal such as a fish or a
+fire elemental. [Battle math and measurements](ARCADE-MATH.md) define its rules.
 [Seasonal publication](SEASON.md) describes the F11 report format.
 [Privacy notice](PRIVACY.md) covers guest keys, saves, and deletion. Ranked
 stays off. [Continuation queue](EXPEDITION-QUEUE.md) is the task list. The live game now uses the original scientific design: 12 affinities, the

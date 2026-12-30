@@ -56,5 +56,9 @@ export function assemblePack(
 }
 
 export function previewPack(members: Wild[]): Companion[] {
-  return members.map(wild => inspect({ seed: wild.seed, element: wild.element }, wild.level));
+  return members.map(wild => inspect({
+    seed: wild.seed, element: wild.element,
+    speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary,
+    generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
+  }, wild.level));
 }

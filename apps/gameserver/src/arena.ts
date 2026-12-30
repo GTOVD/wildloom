@@ -101,12 +101,19 @@ export function earnedLedgerEqual(save: Save, snapshot: EarnedSnapshot): boolean
   return true;
 }
 
+const ARENA_CAST: Partial<Record<Kind, string>> = {
+  TH: "cast:ember", CY: "cast:frost", AQ: "cast:tide", GA: "cast:volt",
+  MI: "cast:stone", FL: "cast:bloom", AE: "cast:zephyr", LU: "cast:lux",
+  VO: "cast:umbra", SO: "cast:zephyr", CR: "cast:bloom", PL: "cast:ember",
+};
+
 export function arenaIdentity(element: Kind, slot = 0): Identity {
   const index = KINDS.indexOf(element);
   return {
     seed: (0x0A11E000 + Math.max(0, index) * 16 + slot) >>> 0,
     element,
     generation: GENERATION_VERSION,
+    speciesId: ARENA_CAST[element],
   };
 }
 

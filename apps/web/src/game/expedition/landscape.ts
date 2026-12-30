@@ -6,7 +6,7 @@ import { createIllustrations, oval, path, random, TAU, wash } from "./woodland";
 
 type Point = { x: number; y: number };
 type Player = Point & { id: string; name: string };
-type Wild = Point & { element: string; name: string };
+type Wild = Point & { element: string; name: string; variant?: number; speciesId?: string };
 type Node = Point & { kind: string; name: string };
 type Brush = CanvasRenderingContext2D;
 type Layer =
@@ -479,7 +479,7 @@ export function createLandscape(seed: string) {
         lanternGlow(ctx, glow!, station.x + 44, station.y - 31, time);
       } else if ("wild" in layer) {
         const { wild } = layer;
-        drawCreature(ctx, wild.element, wild.x * UNITS, wild.y * UNITS, 50, poseTime);
+        drawCreature(ctx, wild.element, wild.x * UNITS, wild.y * UNITS, 50, poseTime, wild.variant, wild.speciesId);
       } else if ("node" in layer) {
         drawGatherNode(ctx, layer.node);
       } else {

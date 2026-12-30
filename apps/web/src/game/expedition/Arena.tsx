@@ -50,7 +50,7 @@ export function ArenaPanel({
         return <button key={entry.element} type="button" className={on ? "gold" : "dark"}
           style={palette(entry.element)} onClick={() => toggle(entry.element)}
           aria-pressed={on}>
-          <Portrait element={entry.element} size={36} variant={entry.unit.variant}/>
+          <Portrait element={entry.element} size={36} variant={entry.unit.variant} speciesId={entry.unit.speciesId} generation={entry.unit.generation}/>
           <span>{entry.name} · <FamilyMark kind={entry.element}/></span>
         </button>;
       })}
@@ -58,7 +58,7 @@ export function ArenaPanel({
     <p>All moves: {arena.options.moves.join(", ")}. Loadout budget {arena.options.loadoutBudget}.</p>
     {arena.team.map((slot, index) => <section className="entry" style={palette(slot.element)} key={`${slot.element}-${index}`}>
       <div className="row">
-        <Portrait element={slot.element} size={42} variant={slot.unit.variant}/>
+        <Portrait element={slot.element} size={42} variant={slot.unit.variant} speciesId={slot.unit.speciesId} generation={slot.unit.generation}/>
         <b>{slot.unit.name} · Lv. {slot.unit.level} · {slot.unit.maxHp} HP</b>
       </div>
       <label>Trait

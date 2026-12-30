@@ -56,13 +56,17 @@ assumption, not a completed clearance.
 
 ## Original Expedition art
 
-Expedition does not load PNG, JPEG, WebP, GIF, sprite sheets or icon fonts
-for its playable art. Illustrations are drawn at runtime from original
-TypeScript, Canvas 2D paths and inline SVG in this repository.
+Expedition loads original PNG creature sprites from
+`apps/web/public/art/species/`. Environment, explorer, and UI art are still
+drawn at runtime from original TypeScript, Canvas 2D paths and inline SVG.
+If a creature sprite is missing, `fauna.ts` falls back to the Canvas painters.
 
 | Asset | Where it lives | How it is made |
 |---|---|---|
-| Ten-creature cast | `apps/web/src/game/expedition/fauna.ts` | Canvas path illustrations, one painter per element |
+| Ten-creature cast | `apps/web/public/art/species/ember.png` and the other cast names | Original Canvas painters exported to PNG; `fauna.ts` remains the fallback if a file is missing |
+| Cast elemental forms | `apps/web/public/art/species/ember-AQ.png` and the other `{cast}-{affinity}.png` files | Unique elemental evolutions of the original ten; the ten base files stay unchanged |
+| Base 100 catalog sprites | `apps/web/public/art/species/001.png`–`100.png` | Original generated illustrations, one physical body per catalog species |
+| Catalog elemental forms | `apps/web/public/art/species/001-TH.png` and the other `{id}-{affinity}.png` files | Unique elemental evolutions of each catalog base. A recolor, hue shift, darker copy, hollow eyes with a few shadow wisps, a plasma orb stamp, speaker discs stamped on an unchanged body, wet fur, a few droplets, a glow, a few drips, a few sparks, or tiny fin nubs is not a form, and the affinity must not replace the species with a generic fish or fire elemental |
 | Explorer, rucksack, cap, swim pose | `apps/web/src/game/expedition/explorer.ts` | Canvas paths; self uses teal/orange, peers use violet/coral |
 | Trees, firs, bushes, ferns, flowers, stones, crystals, mushrooms, lilies | `apps/web/src/game/expedition/woodland.ts` | Seeded Canvas brushwork |
 | Terrain, trails, grass, water marks | `apps/web/src/game/expedition/terrain.ts` | Procedural colour field plus Canvas marks; biome ids and station trails come from worldgen |
@@ -93,8 +97,13 @@ Bloom→FL, Zephyr→AE, Lux→LU, Umbra→VO, Ferro→MI.
 
 Queue ticket X03 describes this as an original illustrated ten-creature
 cast, animated explorer and environment. Git history shows those art files
-entering in the Expedition commits of 2026-12-28. No third-party art pack
-is imported by the Expedition modules.
+entering in the Expedition commits of 2026-12-28. The live overworld and
+portraits load unique base sprites and unique elemental forms for the
+original ten-creature cast and for catalog species 001–100. A recolor, a
+hue shift, a darker copy, hollow eyes with a few shadow wisps, a plasma orb stamp, speaker discs stamped on an unchanged body, wet fur, a few droplets, a glow, a few drips, a
+few sparks, or tiny fin nubs is not an elemental form. See `docs/ELEMENTAL-FORMS.md`. Stage variants are
+not drawn yet. No third-party art pack is imported by the Expedition
+modules.
 
 ### Fonts used by Expedition
 

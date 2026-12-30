@@ -144,6 +144,9 @@ export interface Creature {
   statuses: ActiveStatus[];
   /** Cosmetic look copied onto public snapshots. Never used in combat math. */
   variant?: number;
+  speciesId?: string;
+  stage?: 1 | 2 | 3;
+  secondary?: Element;
 }
 
 // Two fair draws per unordered pair. Each point goes to exactly one stat,
@@ -850,6 +853,9 @@ export const previewOf = (side: SideState): Record<string, unknown>[] =>
     guardStreak: i === side.activeIndex ? side.guardStreak : 0,
     active: i === side.activeIndex,
     variant: c.variant ?? 0,
+    ...(c.speciesId ? { speciesId: c.speciesId } : {}),
+    ...(c.stage ? { stage: c.stage } : {}),
+    ...(c.secondary ? { secondary: c.secondary } : {}),
   }));
 
 // Public combat fields only. Pending locks live on the guest, never here.
@@ -870,6 +876,9 @@ export const sanitizeSide = (side: SideState): SideState => ({
     statusFamily: c.statusFamily,
     statuses: c.statuses.map((s) => ({ ...s })),
     variant: c.variant,
+    ...(c.speciesId ? { speciesId: c.speciesId } : {}),
+    ...(c.stage ? { stage: c.stage } : {}),
+    ...(c.secondary ? { secondary: c.secondary } : {}),
   })),
   activeIndex: side.activeIndex,
   boosts: side.boosts,

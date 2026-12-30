@@ -47,7 +47,7 @@ for the staged path toward the remaining research goals.
 
 Wildloom is a real-time multiplayer creature-battle game built on four interlocking commitments:
 
-**1. Procedural identity.** No two creature instances are the same. Stats, material profiles, affinity emphasis, and appearance are rolled at spawn from biome-shaped distributions. Species rows are flavor, not formulas.
+**1. Procedural identity.** No two creature instances are the same. Stats, material profiles, affinity emphasis, and appearance are rolled at spawn from biome-shaped distributions. Species rows are flavor, not formulas. A creature that leans into an affinity takes a unique elemental form of its species. A recolor, a hue shift, a darker copy, hollow eyes with a few shadow wisps, a plasma orb stamp, speaker discs stamped on an unchanged body, wet fur, a few droplets, a glow, a few drips, a few sparks, or tiny fin nubs is not a form, and the affinity must not replace the species with a generic fish or fire elemental. See `docs/ELEMENTAL-FORMS.md`.
 
 **2. Dynamic moves.** Players build moves from frames — templates that define an envelope of feasible configurations. Affinities, modality weights, payload split, and effect riders are all tunable. The display name assembles deterministically from choices made. Skill comes from understanding the physics of your opponent's material composition, not memorizing a chart.
 

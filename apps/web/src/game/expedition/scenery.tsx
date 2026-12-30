@@ -1,29 +1,31 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Intent, Kind, Point } from "@wildloom/protocol";
 import { bindCreatureLooks, drawCreature } from "./fauna";
+import { speciesSpritePending } from "./speciesSprites";
 import { createLandscape } from "./landscape";
 import { TILE } from "./terrain";
 import type { Scene } from "./connection";
 
 const UNITS = TILE / 16;
 
-export function Portrait({ element, size = 170, variant = 0 }: { element: Kind; size?: number; variant?: number }) {
+export function Portrait({ element, size = 170, variant = 0, speciesId, generation }: { element: Kind; size?: number; variant?: number; speciesId?: string; generation?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current!.getContext("2d")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0, last = -100;
     function paint(now: number) {
-      if (!reduced && size > 56) frame = requestAnimationFrame(paint);
+      const waiting = speciesSpritePending(speciesId, element);
+      if ((!reduced && size > 56) || waiting) frame = requestAnimationFrame(paint);
       if (now - last < 40) return;
       last = now;
       ctx.setTransform(2, 0, 0, 2, 0, 0);
       ctx.clearRect(0, 0, size * 1.35, size * 1.2);
-      drawCreature(ctx, element, size * .675, size * .6, size, now / 1000, variant);
+      drawCreature(ctx, element, size * .675, size * .6, size, now / 1000, variant, speciesId, generation);
     }
     paint(0);
     return () => cancelAnimationFrame(frame);
-  }, [element, size, variant]);
+  }, [element, size, variant, speciesId, generation]);
   return <canvas aria-hidden ref={ref} width={size * 2.7} height={size * 2.4} style={{ width: size * 1.35 }} />;
 }
 

@@ -51,6 +51,9 @@ prisma/*.db-journal
 apps/gameserver/data/expedition/
 apps/gameserver/data/ratings/
 
+# Elemental sprite source art before chroma key
+art-src/
+
 # Generated balance reports
 apps/gameserver/balance-b01.txt
 apps/gameserver/balance-matchups.json

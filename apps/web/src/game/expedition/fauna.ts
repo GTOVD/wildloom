@@ -1,3 +1,5 @@
+import { drawSpeciesSprite, speciesSpritePending } from "./speciesSprites";
+
 // The illustrations share a 200-unit-high artboard. Cache only the static
 // contours; gradients and joint transforms belong to the current canvas.
 const contours = new Map<string, Path2D>();
@@ -730,9 +732,12 @@ export function drawCreature(
   size: number,
   time: number,
   variant?: number,
+  speciesId?: string,
+  generation?: number,
 ): void {
   if (!(size > 0)) return;
-  const key = painterKey(element);
+  const cast = speciesId?.startsWith("cast:") ? speciesId.slice(5) : "";
+  const key = Object.hasOwn(species, cast) ? cast : painterKey(element);
   const [ink, paint] = Object.hasOwn(species, key) ? species[key]! : species.ember!;
   const flying = paint === lux || paint === umbra;
   const b = new Brush(ctx, ink, time, resolveLook(x, y, variant));
@@ -755,7 +760,7 @@ export function drawCreature(
     ctx.translate(0, 94 - (flying ? b.sway * 4 : 0));
     ctx.scale(1, 1 + b.lift * 0.007);
     ctx.translate(-100, -194);
-    paint(b);
+    if (!drawSpeciesSprite(ctx, speciesId, 100, 118, 168, element) && !speciesSpritePending(speciesId, element)) paint(b);
   } finally {
     ctx.restore();
   }
