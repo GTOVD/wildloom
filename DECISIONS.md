@@ -65,9 +65,24 @@ Scope chosen (simplest option that delivers "like boost exp"):
 - No trainer-spec UI screen this pass (WP0-C built the creature editor);
   the intent + journal field are the contract. Trainer UI = follow-up.
 
-## D4 — "Test command passes" baseline expectation
+## D4 — "Test command passes" baseline expectation — RESOLVED 2026-12-31
 
-Docs recorded "gameserver suite 400 pass / 24 fail — identical to stashed
-baseline" as of WP0-B. Whether `pnpm -r test` is green **now** is being
-verified first; if failures exist they are treated as in-scope for the goal
-(the goal requires the command to pass), fixed or explicitly noted as blocked.
+Verified with `pnpm -r test` (post-baseline commit 542410e): rating,
+matchmaking, combat, worldgen, species, web all green. Gameserver:
+**400 pass / 24 fail (424)** — count-identical to the recorded stashed
+baseline, so the failures are pre-existing, not WP0 regressions. Full log:
+`%TEMP%/wp0-test-baseline.log`.
+
+Breakdown of the 24:
+- **2 blocked (environment):** prisma store tests — `Can't reach database
+  server at localhost:5432`. Docker Desktop not running; NOT started because
+  free RAM is ~4.4 GB with the 13.6 GB Strata model server resident — a Docker
+  VM would risk OOM. Blocked on: user starts Docker + `pnpm docker:up`, or
+  tests get a DB-free path.
+- **22 code-level, pre-existing:** HP-mismatch replay cluster (4), evidence
+  ledger ("sonic.echo lacks an evidence entry" + live-ledger coverage), ecology
+  ("orion daytime 0 Bloom"), catalog completeness, arena/collection
+  deep-equals (5), fairness/ledger (4), season telemetry regex (~5).
+
+Triage order (simplest first): evidence ledger (data fix) → ecology/catalog
+→ arena/collection → HP-mismatch replay (deepest, battle-sim semantics).
