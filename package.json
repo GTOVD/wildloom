@@ -23,6 +23,7 @@
     "db:migrate": "pnpm --filter @wildloom/db migrate",
     "db:reset": "pnpm --filter @wildloom/db reset",
     "calibrate:affinities": "tsx tools/calibrate-affinities.ts",
+    "balance:derive": "tsx tools/derive-passive-values.mts",
     "docker:up": "docker compose up -d postgres redis",
     "docker:down": "docker compose down",
     "docker:full": "docker compose up --build"

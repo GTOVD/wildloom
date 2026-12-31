@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(pnpm -r test)",
+      "Bash(pnpm -r typecheck)",
+      "Bash(pnpm -r build)",
+      "Bash(pnpm -r lint)",
+      "Bash(pnpm install)",
+      "Bash(pnpm i)",
+      "Bash(pnpm --filter *)",
+      "Bash(tsx apps/gameserver/*)",
+      "Bash(tsx tools/*)",
+      "Bash(node tools/*)",
+      "Bash(node ./tools/*)",
+      "Bash(node apps/gameserver/*)",
+      "Edit(**)",
+      "mcp__plugin_context-mode_context-mode__ctx_execute",
+      "mcp__plugin_context-mode_context-mode__ctx_execute_file",
+      "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
+      "mcp__plugin_context-mode_context-mode__ctx_search",
+      "mcp__plugin_context-mode_context-mode__ctx_fetch_and_index",
+      "mcp__plugin_context-mode_context-mode__ctx_insight"
+    ]
+  }
+}

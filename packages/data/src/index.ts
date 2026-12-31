@@ -28,6 +28,38 @@ import frames from "../json/frames.json" with { type: "json" };
 import speciesCatalog from "../json/species_catalog.json" with { type: "json" };
 
 export {
+  getPassiveRegistry,
+  getPassive,
+  listPassives,
+  listLegacyPassives,
+  listCatalogPassives,
+  validatePassiveRegistry,
+  PASSIVE_HOOKS,
+  PASSIVE_FAMILIES,
+  PASSIVE_EFFECT_KINDS,
+  PASSIVE_CONDITION_KEYS,
+  type PassiveDef,
+  type PassiveEffect,
+  type PassiveEntry,
+  type PassiveFamily,
+  type PassiveHook,
+  type PassiveEffectKind,
+  type PassiveRegistry,
+} from "./passives";
+
+export {
+  getBalanceReference,
+  getMagnitudeModel,
+  getStatusBase,
+  listStatusBases,
+  getPassiveMagnitude,
+  listPassiveMagnitudes,
+  type BalanceReference,
+  type PassiveMagnitude,
+  type BalanceRegistry,
+} from "./balanceValues";
+
+export {
   affinityChart,
   affinityVectors,
   scalingCurves,

@@ -6,11 +6,14 @@ export * from "./effective_stats";
 export * from "./layer1_m1";
 export * from "./layer2_rules";
 export * from "./layer3_accumulators";
+export * from "./passives";
 export * from "./wetness";
 export * from "./heat";
 export * from "./stages";
 export * from "./resolver";
 export * from "./composer/assembleName";
+export * from "./composer/pointBuy";
+export * from "./kernels/dot";
 
 export { psiConcussive } from "./kernels/concussive";
 export { piercingResponse } from "./kernels/piercing";

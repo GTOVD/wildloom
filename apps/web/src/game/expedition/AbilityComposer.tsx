@@ -26,6 +26,26 @@ function frameOf(id: string) {
   };
 }
 
+const BUDGET_KEYS = [
+  "endurance_share", "status_guard_shred_share", "status_delivery_share",
+  "utility_field_share", "utility_pressure_share",
+] as const;
+
+/** Set one outcome share; scale the others so the budget still sums to 1. */
+function rebalanceBudget(move: MoveInstance, key: (typeof BUDGET_KEYS)[number], value: number): Partial<MoveInstance> {
+  const fixed = Math.max(0, Math.min(1, value));
+  const others = BUDGET_KEYS.filter(k => k !== key);
+  const rest = 1 - fixed;
+  const otherSum = others.reduce((sum, k) => sum + move[k], 0);
+  const patch: Partial<MoveInstance> = { [key]: fixed };
+  if (otherSum <= 0) {
+    for (const k of others) patch[k] = rest / others.length;
+  } else {
+    for (const k of others) patch[k] = (move[k] / otherSum) * rest;
+  }
+  return patch;
+}
+
 function draftFrom(unit: Companion, slot: number, frameId: string): MoveInstance {
   const frame = frameOf(frameId);
   const omega = frame.default_omega ?? { concussive: 1 / 3, piercing: 1 / 3, slashing: 1 / 3 };
@@ -139,7 +159,19 @@ export function AbilityComposer({ unit, index, send, close }: {
         value={move.accuracy} onChange={e => patch({ accuracy: Number(e.target.value) })}/>
     </label>
     <h3>6 · Outcome budget</h3>
-    <p>Endurance {move.endurance_share.toFixed(2)} · Guard shred {move.status_guard_shred_share.toFixed(2)} · Status {move.status_delivery_share.toFixed(2)} · Field {move.utility_field_share.toFixed(2)} · Pressure {move.utility_pressure_share.toFixed(2)}</p>
+    <p>The five shares must sum to 1.00. Moving one slider rebalances the others.</p>
+    {([
+      ["endurance_share", "Endurance"],
+      ["status_guard_shred_share", "Guard shred"],
+      ["status_delivery_share", "Status"],
+      ["utility_field_share", "Field"],
+      ["utility_pressure_share", "Pressure"],
+    ] as const).map(([key, label]) => (
+      <label key={key}>{label} {move[key].toFixed(2)}
+        <input type="range" min={0} max={1} step={0.01} value={move[key]}
+          onChange={e => patch(rebalanceBudget(move, key, Number(e.target.value)))}/>
+      </label>
+    ))}
     <h3>7 · Effects</h3>
     <p>Contact {move.contact ? "yes" : "no"}. Accumulators follow the chosen affinity after contact.</p>
     <p><b>{title}</b></p>

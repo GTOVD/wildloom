@@ -24,6 +24,7 @@ import {
 } from "./arcadeBattle.js";
 import { resolveV2Turn } from "./v2Battle.js";
 import { acceptComposedMove } from "./composer.js";
+import { ExpeditionPassiveError, rolledWildPassives, validatePassiveSelection } from "./passiveLoadout.js";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
@@ -638,7 +639,7 @@ function describe(g: Guest, match: Match, result?: string, previewMove: Move = "
           ?? (match.pack ?? (match.wild ? [match.wild] : [])).map(wild => ({
             seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
           })),
-      }, "neutral_arena", { autoReplace: false });
+      }, "neutral_arena", { autoReplace: false, vsWild: !!match.wild });
       const mineSide = left ? clone.p1 : clone.p2;
       const theirsSide = left ? clone.p2 : clone.p1;
       return {
@@ -987,6 +988,9 @@ function finish(match: Match, cancellation?: string) {
               seed: wild.seed, element: wild.element,
               generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
               ...(wild.speciesId ? { speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary } : {}),
+              // WP0-B: wild captures spawn with random catalog picks —
+              // deterministic per creature, fully changeable via respec.
+              passives: rolledWildPassives(wild.seed, wild.stage ?? 1),
             });
             result += ` · ${wild.name} joined you!`;
           } else result += " · Collection full";
@@ -1074,7 +1078,7 @@ function resolve(match: Match) {
         ?? (match.pack ?? (match.wild ? [match.wild] : [])).map(wild => ({
           seed: wild.seed, element: wild.element, speciesId: wild.speciesId, stage: wild.stage, secondary: wild.secondary, generation: wild.speciesId && /^\d{3}$/.test(wild.speciesId) ? 2 : 1,
         })),
-    }, "neutral_arena", { autoReplace: false }).lines
+    }, "neutral_arena", { autoReplace: false, vsWild: !!match.wild }).lines
     : resolveAssignedTurn(state, a, b, p1Trait, p2Trait, { autoReplace: false }).lines;
   recordTurn(match.replay, state, [a, b], defaults);
   if (!second && needsReplacement(state.p2)) sendOut(match, 1);
@@ -2166,6 +2170,19 @@ export function createExpedition({
           persist(g, next);
         } catch (err) {
           notice(g, err instanceof UnlockError ? err.message : "Trait choice rejected.");
+        }
+        return;
+      }
+      case "passives": {
+        // WP0-B: free passive respec. ids: [] clears to "none equipped".
+        if (!Number.isInteger(msg.index) || !s.team[msg.index]) return notice(g, "Choose a companion to spec.");
+        try {
+          const ids = validatePassiveSelection(msg.ids);
+          const next = cloneSave(s);
+          next.team[msg.index]!.passives = ids;
+          persist(g, next);
+        } catch (err) {
+          notice(g, err instanceof ExpeditionPassiveError ? err.message : "Passive picks rejected.");
         }
         return;
       }

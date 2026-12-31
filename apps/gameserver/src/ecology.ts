@@ -21,6 +21,9 @@ export type Identity = {
   stage?: 1 | 2 | 3;
   secondary?: Kind;
   composed?: import("@wildloom/types").MoveInstance[];
+  /** Player-chosen passive ids (WP0-B). Absent = spawn-roll default;
+   *  an explicit [] means "none equipped" (a respec). */
+  passives?: string[];
 };
 export const clampLevel = (n: number) => Math.max(1, Math.min(100, n));
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -176,6 +179,7 @@ export function inspect(identity: Identity, level: number): Companion {
       )),
     ruleset: RULESET_ID,
     generation: recordedGeneration(identity),
+    ...(identity.passives?.length ? { passives: identity.passives } : {}),
   };
 }
 

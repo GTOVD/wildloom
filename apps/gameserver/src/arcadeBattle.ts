@@ -1,5 +1,6 @@
 // Server-authoritative arcade engine. Replay with the same initial teams,
 // ruleset and action log. See docs/ARCADE-MATH.md for formulas and timing.
+import type { PassiveRuntime } from "@wildloom/combat";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 
 export const ELEMENTS = [
@@ -298,6 +299,8 @@ export interface BattleState {
   result: "p1" | "p2" | "draw" | null;
   actionLog: [ActionChoice, ActionChoice][]; // replay: seed + action log (§7)
   rules: BattleRules;
+  /** §18 passive runtime, per team slot. Optional so old saves/replays stay valid. */
+  passives?: { p1: PassiveRuntime[]; p2: PassiveRuntime[] };
 }
 
 // Everything the io gateway needs to render one resolved turn.
@@ -575,6 +578,9 @@ export const applyReplacement = (side: SideState, target?: number): boolean => d
 export type ResolveTurnOptions = {
   /** When false, fainted actives stay out until applyReplacement. Default true. */
   autoReplace?: boolean;
+  /** WP0-B passive context: true in wild hunts. Sets vs_wild/vs_trainer
+   * passive flags for the turn; ignored while LIVE_PASSIVES is off. */
+  vsWild?: boolean;
 };
 
 export const resolveTurn = (

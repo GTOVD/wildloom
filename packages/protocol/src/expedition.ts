@@ -92,6 +92,8 @@ export type Companion = {
   /** Present on host inspect previews. Combat snapshots may omit these IDs. */
   ruleset?: string;
   generation?: number;
+  /** Player-chosen passive ability ids (WP0-B). Absent = spawn-roll default. */
+  passives?: string[];
 };
 /** Compact 16×16-tile discovery page. `bits` is 64 lowercase hex chars. */
 export type DiscoveryPage = { x: number; y: number; bits: string };
@@ -268,6 +270,7 @@ export type Intent =
   | { t: "garden"; action: string }
   | { t: "unlock"; kind: "cosmetic" | "sidegrade"; id: string }
   | { t: "trait"; index: number; trait: string | null }
+  | { t: "passives"; index: number; ids: string[] }
   | { t: "respec"; index: number }
   | { t: "packPreview" | "packStart" | "packCancel"; id: string }
   | { t: "lock"; id: string; slots: number[] }

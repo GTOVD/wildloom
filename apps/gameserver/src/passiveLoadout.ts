@@ -1,0 +1,84 @@
+// WP0-B — passive equipment validation + deterministic wild-capture rolls.
+//
+// Player picks come from the full non-legacy catalog: species pools govern
+// wild rolls only, and pool membership is NOT a player constraint (Thomas's
+// "make almost anything" direction). The retired §18 sixteen can never be
+// newly equipped. Free respec = send a new list (or [] for none).
+
+import { getPassive, listCatalogPassives } from "@wildloom/data";
+
+export class ExpeditionPassiveError extends Error {}
+
+/** Flat 5 slots by default; slot_add effects (Boundless) raise the cap. */
+export const PASSIVE_SLOT_BASE = 5;
+
+function effectList(def: { effect?: unknown; effects?: unknown[] }): Array<Record<string, unknown>> {
+  if (Array.isArray(def.effects)) return def.effects as Array<Record<string, unknown>>;
+  if (def.effect) return [def.effect as Record<string, unknown>];
+  return [];
+}
+
+/** Open slot count for a selection: base 5 plus any slot_add (Boundless). */
+export function passiveSlotCap(ids: string[]): number {
+  let cap = PASSIVE_SLOT_BASE;
+  for (const id of ids) {
+    const def = getPassive(id);
+    if (!def) continue;
+    for (const eff of effectList(def)) {
+      if (eff.kind === "slot_add") cap += Number(eff.value ?? 0);
+    }
+  }
+  return cap;
+}
+
+/** Validate a player's passive selection. Throws ExpeditionPassiveError. */
+export function validatePassiveSelection(ids: unknown): string[] {
+  if (!Array.isArray(ids)) throw new ExpeditionPassiveError("Passive picks must be a list.");
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of ids) {
+    if (typeof raw !== "string" || !raw) throw new ExpeditionPassiveError("Unknown passive.");
+    const def = getPassive(raw);
+    if (!def) throw new ExpeditionPassiveError(`Unknown passive "${raw}".`);
+    if (def.legacy) throw new ExpeditionPassiveError("That passive was retired — pick from the new catalog.");
+    if (seen.has(raw)) throw new ExpeditionPassiveError("No duplicate passives.");
+    seen.add(raw);
+    out.push(raw);
+  }
+  const cap = passiveSlotCap(out);
+  if (out.length > cap) {
+    throw new ExpeditionPassiveError(`Only ${cap} passive slots are open for that build.`);
+  }
+  return out;
+}
+
+/** Wild-capture roll pool: the catalog minus world perks and legend capstones. */
+const WILD_POOL = listCatalogPassives()
+  .filter(p => p.family !== "world" && p.family !== "legend")
+  .map(p => p.id)
+  .sort();
+
+/** Deterministic LCG — no external RNG dependency, stable across processes. */
+function lcg(seed: number): () => number {
+  let s = (seed >>> 0) || 0x9e3779b9;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+/** Deterministic random picks for a freshly captured wild creature.
+ * Wild picks spawn random but are fully changeable (respec via the
+ * `passives` intent). Stage scales the roll: 2 / 3 / 4 picks. */
+export function rolledWildPassives(seed: number, stage: 1 | 2 | 3 = 1): string[] {
+  const count = Math.min(PASSIVE_SLOT_BASE, stage === 1 ? 2 : stage === 2 ? 3 : 4);
+  const rng = lcg((seed ^ (stage * 0x51ab3)) >>> 0);
+  const idx = WILD_POOL.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = idx[i]!;
+    idx[i] = idx[j]!;
+    idx[j] = tmp;
+  }
+  return idx.slice(0, count).map(i => WILD_POOL[i]!);
+}

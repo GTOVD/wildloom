@@ -83,10 +83,16 @@ function stampIdentity(value: unknown): Identity {
   const stage = unit.stage === 2 || unit.stage === 3 ? unit.stage : 1;
   const secondary = migrateAffinity(unit.secondary);
   const composed = Array.isArray(unit.composed) ? unit.composed : undefined;
+  // WP0-B: passive picks survive migration. An explicit [] is meaningful
+  // ("none equipped"); a missing field means the spawn-roll default.
+  const passives = Array.isArray(unit.passives)
+    ? unit.passives.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 8)
+    : undefined;
   return {
     seed: unit.seed, element, generation, speciesId, stage,
     ...(secondary && secondary !== element ? { secondary } : {}),
     ...(composed ? { composed } : {}),
+    ...(passives ? { passives } : {}),
   };
 }
 
@@ -175,6 +181,7 @@ export function serialize(save: Save): string {
       ...(unit.stage ? { stage: unit.stage } : {}),
       ...(unit.secondary ? { secondary: unit.secondary } : {}),
       ...(unit.composed ? { composed: unit.composed } : {}),
+      ...(unit.passives ? { passives: unit.passives } : {}),
     })),
     visited: save.visited,
     seen: save.seen,
@@ -204,6 +211,7 @@ export function cloneSave(save: Save): Save {
       ...(unit.stage ? { stage: unit.stage } : {}),
       ...(unit.secondary ? { secondary: unit.secondary } : {}),
       ...(unit.composed ? { composed: unit.composed } : {}),
+      ...(unit.passives ? { passives: unit.passives } : {}),
     })),
     visited: [...save.visited],
     seen: [...save.seen],

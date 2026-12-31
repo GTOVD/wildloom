@@ -4,6 +4,7 @@ import {
   encounterTiers,
   getBiome,
   getFrame,
+  getPassive,
   getSpecies,
   growthCurves,
 } from "@wildloom/data";
@@ -321,7 +322,11 @@ export function rollPassives(
   const sp = getSpecies(speciesId);
   const rng = makeRng(seed, "passives", speciesId);
   const count = stage; // §16: 1 at S1, 2 at S2, 3 at S3
-  const pool = [...sp.ability_pool];
+  // WP0-D: species pools still reference the retired 18-sixteen ids until
+  // the rewrite lands; roll only from ids the catalog knows, so dead refs
+  // never equip and spawns stay passive-less until then (by design —
+  // Thomas: no default settings the abilities spawn with, even the passives).
+  const pool = sp.ability_pool.filter(id => getPassive(id) !== undefined);
   const picked: string[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
     const idx = Math.floor(rng() * pool.length);

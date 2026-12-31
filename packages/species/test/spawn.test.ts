@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { getAllSpecies, getPassive } from "@wildloom/data";
 import { rollAffinityEmphasis, rollCoreStats, spawnCreature } from "../src/spawn";
 
 describe("spawn pipeline", () => {
@@ -40,5 +41,29 @@ describe("spawn pipeline", () => {
       totalTH += e.TH;
     }
     expect(totalTH / 30).toBeGreaterThan(0.20);
+  });
+});
+
+// WP0-D: species pools must only reference real catalog passives, and stay
+// combat-only (world/legend capstones are earned or trainer-side, never
+// rolled on a wild spawn).
+describe("species ability pools", () => {
+  it("every pool id exists in the passive catalog", () => {
+    for (const sp of getAllSpecies()) {
+      for (const id of sp.ability_pool) {
+        expect(getPassive(id), `species ${sp.id} references unknown passive ${id}`).toBeDefined();
+      }
+    }
+  });
+
+  it("pools hold 3 combat ids (no world/legend capstones)", () => {
+    for (const sp of getAllSpecies()) {
+      expect(sp.ability_pool).toHaveLength(3);
+      for (const id of sp.ability_pool) {
+        const family = getPassive(id)!.family;
+        expect(family, `${sp.id} pool has ${family}`).not.toBe("world");
+        expect(family, `${sp.id} pool has ${family}`).not.toBe("legend");
+      }
+    }
   });
 });

@@ -20,6 +20,7 @@ import {
 } from "./families";
 import { EcologyNotebook } from "./EcologyNotebook";
 import { AbilityComposer } from "./AbilityComposer";
+import { PassiveSpecEditor } from "./PassiveSpecEditor";
 import { FieldLab } from "./FieldLab";
 import { DualLab } from "./DualLab";
 import { HeatLab } from "./HeatLab";
@@ -132,6 +133,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   const [training, setTraining] = useState<number>();
   const [notebook, setNotebook] = useState(false);
   const [composer, setComposer] = useState<number>();
+  const [passives, setPassives] = useState<number>();
   if (loadout !== undefined && data.roster[loadout]) {
     return <Modal label="Creature loadout" close={() => setLoadout(undefined)}>
       <LoadoutEditor unit={data.roster[loadout]!} index={loadout} loadout={data.loadouts?.[loadout]} send={send} close={() => setLoadout(undefined)}/>
@@ -145,6 +147,11 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   if (composer !== undefined && data.roster[composer]) {
     return <Modal label="Ability creator" close={() => setComposer(undefined)}>
       <AbilityComposer unit={data.roster[composer]!} index={composer} send={send} close={() => setComposer(undefined)}/>
+    </Modal>;
+  }
+  if (passives !== undefined && data.roster[passives]) {
+    return <Modal label="Passive specs" close={() => setPassives(undefined)}>
+      <PassiveSpecEditor unit={data.roster[passives]!} index={passives} send={send} close={() => setPassives(undefined)}/>
     </Modal>;
   }
   if (notebook) {
@@ -185,6 +192,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
       <button type="button" onClick={() => setLoadout(i)}>Loadout · {data.loadouts?.[i]?.preset ?? "beginner"}</button>
       <button type="button" onClick={() => setComposer(i)}>Ability creator</button>
       <button type="button" onClick={() => setTraining(i)}>Training · {data.training?.units[i]?.unspent ?? 0} left</button>
+      <button type="button" onClick={() => setPassives(i)}>Passives · {c.passives?.length ?? 0}/5</button>
       {!!i && <button className="release" onClick={() => {
         if (release !== i) return setRelease(i);
         send({ t: "release", index: i }); setRelease(undefined);

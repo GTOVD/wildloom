@@ -9,7 +9,11 @@ not replace the species with a generic elemental animal such as a fish or a
 fire elemental. [Battle math and measurements](ARCADE-MATH.md) define its rules.
 [Seasonal publication](SEASON.md) describes the F11 report format.
 [Privacy notice](PRIVACY.md) covers guest keys, saves, and deletion. Ranked
-stays off. [Continuation queue](EXPEDITION-QUEUE.md) is the task list. The live game now uses the original scientific design: 12 affinities, the
+stays off. [Continuation queue](EXPEDITION-QUEUE.md) is the task list.
+[Unified Design v3](UNIFIED-DESIGN-V3.md) is the authoritative combat and
+ability-customization direction (calculus DoT combat, 3×4 point-buy composer,
+Giant Star balance); it supersedes the flat-damage sections of
+GAME-DESIGN-PLAN.md. The live game now uses the original scientific design: 12 affinities, the
 100-species catalog, generated move loadouts, the ability creator, and the
 V2 hit pipeline with accumulator ticks. Simultaneous hidden choices, flee,
 recruit and reconnect stay from the Expedition host.
@@ -174,6 +178,12 @@ Host environment (the server loads `apps/gameserver/.env`):
    are owned, the journal can persist one chosen trait per companion. An unset
    choice keeps the first catalog entry. If E10 price rules change, over-budget builds fall back
    to the beginner preset and the ledger refunds 8 marks once per companion.
+    Each companion also has a Passive specs panel (WP0-C): equip up to 5
+    passives (6 with Boundless) from the 171-entry catalog, filtered by
+    family, with one-line effect text and physics notes. Wild-caught
+    creatures arrive with deterministic random picks - every one is
+    changeable, and respec is free. The host validates every save
+    (catalog-only, retired S18 passives rejected, no duplicates, slot cap).
    The field lab in the journal asks the host for the same matchup and
    damping used in battle. Pick attacker, defender, contact and defense.
    The graph is intensity over one contact. It reports both total exposure
@@ -366,7 +376,15 @@ Host environment (the server loads `apps/gameserver/.env`):
 - The journal lists all 10 worldgen habitats. Wilds spawn from the 100
   species catalog with Dirichlet affinity emphasis from the current biome.
 - The ability creator writes a V2 `MoveInstance`. The host clamps frame
-  bands and ignores client totals.
+  bands and ignores client totals. The outcome budget (endurance, guard
+  shred, status, field, pressure) is now editable in the composer; moving
+  one slider rebalances the others so the saved move always sums to 1.
+- The sixteen catalog passive abilities from V2 §18 are implemented in
+  `packages/combat/src/passives.ts` (hit-time modifiers, contact
+  reactions, end-of-turn ticks) with per-battle runtime state on
+  `BattleState.passives`. Live combat stays behind `EXPEDITION_PASSIVES_LIVE=1`
+  (default off) until a balance run validates the before/after; the same
+  flag also gates applying Layer 3 contact impulses to the defender.
   Dual affinities are an E05 trial in `dualElements.ts`: geometric
   mean of the live chart, at most one 1.15 affinity bonus, clamp `[2/3, 1.5]`.
   `DUAL_ELEMENTS_LIVE` stays false, so live 1v1 still uses one element.

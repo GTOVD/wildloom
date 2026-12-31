@@ -1,5 +1,11 @@
 # Wildloom — Battle, Graphics & Full Game Design Plan
 
+> **December 31 update:** **SUPERSEDED for combat direction.** The flat
+> damage / rock-paper-scissors model described below is replaced by
+> calculus-based damage-over-time combat and full ability customization:
+> see [UNIFIED-DESIGN-V3.md](UNIFIED-DESIGN-V3.md), the authoritative
+> direction. Kept as a historical draft of the arcade engine only.
+>
 > **December 28 update:** This is the historical arcade/Godot draft.
 > [Expedition](EXPEDITION.md) supersedes its status and visual direction.
 > [Actual combat rules](ARCADE-MATH.md) · [Task queue](EXPEDITION-QUEUE.md).
