@@ -64,6 +64,11 @@ const cloneTeam = (team: readonly Identity[]): Identity[] =>
     seed: unit.seed,
     element: unit.element,
     generation: unit.generation ?? GENERATION_VERSION,
+    ...(unit.speciesId !== undefined && { speciesId: unit.speciesId }),
+    ...(unit.stage !== undefined && { stage: unit.stage }),
+    ...(unit.secondary !== undefined && { secondary: unit.secondary }),
+    ...(unit.composed !== undefined && { composed: [...unit.composed] }),
+    ...(unit.passives !== undefined && { passives: [...unit.passives] }),
   }));
 
 export function snapshotEarned(save: Save): EarnedSnapshot {

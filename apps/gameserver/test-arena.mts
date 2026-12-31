@@ -90,11 +90,13 @@ const customTraining = (seed: number, level: number) => {
 
 test("catalog lists every spirit, trait, move and the fixed arena level", () => {
   const catalog = openArenaCatalog();
-  assert.equal(catalog.length, 10);
-  assert.equal(new Set(catalog.map(entry => entry.element)).size, 10);
+  assert.equal(catalog.length, 12);
+  assert.equal(new Set(catalog.map(entry => entry.element)).size, 12);
   for (const entry of catalog) {
     assert.equal(entry.unit.level, OPEN_ARENA_LEVEL);
-    assert.equal(entry.traits.length, 2);
+    // MI carries two mineral subfamilies (stone + ferro), so 4 options; every
+    // other element carries exactly its family pair.
+    assert.ok(entry.traits.length >= 2);
     assert.ok(entry.traits.every(trait => trait.family === entry.element));
   }
 });
@@ -133,9 +135,9 @@ test("entering, rebuilding and leaving Open Arena never rewrites collection or t
   a.request({ t: "arena-enter" });
   const opened = a.last("arena").arena!;
   assert.equal(opened.level, OPEN_ARENA_LEVEL);
-  assert.equal(opened.catalog.length, 10);
-  assert.equal(opened.options.species.length, 10);
-  assert.equal(opened.options.traits.length, 20);
+  assert.equal(opened.catalog.length, 12);
+  assert.equal(opened.options.species.length, 12);
+  assert.equal(opened.options.traits.length, 26);
   assert.equal(opened.options.moves.length, 8);
   a.request({ t: "arena-team", elements: ["AQ", "GA", "MI"] });
   const built = a.last("arena").arena!;
