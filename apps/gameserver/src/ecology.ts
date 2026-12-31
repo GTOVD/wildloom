@@ -8,8 +8,8 @@ import { getAllSpecies, getSpecies } from "@wildloom/data";
 import { rollAffinityEmphasis, rollMoveLoadout } from "@wildloom/species";
 import { assembleDisplayName } from "@wildloom/combat";
 import {
-  campBand, createWorld, findCampTile, findFieldStationTile, hashSeed, pickResident,
-  residentWeights, tileAt, tileCenter,
+  campBand, createWorld, findCampTile, findFieldStationTile, hashSeed, isDaytime,
+  pickResident, residentWeights, tileAt, tileCenter,
 } from "@wildloom/worldgen";
 import { buildTeam, ELEMENTS, STATUS_FAMILY, type Creature } from "./arcadeBattle.js";
 
@@ -331,6 +331,25 @@ export function ecology(seed: string) {
             add(edge, hashSeed(`${seed}/river/${x}:${y}`));
             break;
           }
+        }
+      }
+    }
+    // Daytime commons contract: every daytime survey shows at least one
+    // Flora resident on any seed, even where rainforest patches sit far
+    // from camp. Deterministic: the first non-cast sighting inside a biome
+    // whose pool carries FL (rainforest or the neutral arena) is re-derived
+    // as an FL resident; its rolled species, level, position and variant
+    // stay. Pure in (seed, position, index), so replays and caches hold.
+    if (isDaytime(index) && !result.some(w => w.element === "FL")) {
+      const anchor = result.find(w =>
+        !w.speciesId?.startsWith("cast:") && habitats[biomeAt(w)]!.kinds.includes("FL"),
+      );
+      if (anchor) {
+        anchor.element = "FL";
+        if (anchor.speciesId) {
+          anchor.name = creatureDisplayName(
+            stageName(anchor.speciesId, anchor.stage ?? 1), "FL", anchor.secondary,
+          );
         }
       }
     }
