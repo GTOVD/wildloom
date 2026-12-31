@@ -388,6 +388,60 @@ Traits stay off unless a trainer unlocked a family-matching sidegrade.
 - Tests: apps/gameserver/test-traits.mts
 - Player-facing sentence: Plate raises Guard power to 112%, and open Strikes hit for 90% power.
 
+### sonic.echo
+- Source: apps/gameserver/src/traits.ts sonic.echo; isolated E06 catalog.
+- Observable prediction: With traits enabled, Echo Strike still applies daze when Guard reduces the hit to zero, and open Strike power falls to 90%.
+- Dimensionless scaling: statusThroughGuard is the boolean flag 1 (true); strikePower is the multiplier 0.9.
+- Counterexample: On the dazed turn, Switch before snapshots; the incoming creature is not dazed. Live Strike without the matching unlock loses daze-on-zero.
+- Gameplay cost: Open Strike power falls to 90%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Echo lets Strikes still daze through a zeroed Guard, and open Strikes hit for 90% power.
+
+### sonic.dampen
+- Source: apps/gameserver/src/traits.ts sonic.dampen; isolated E06 catalog.
+- Observable prediction: With traits enabled, Dampen Guard power rises to 112%, and open Strike power falls to 90%.
+- Dimensionless scaling: guardPower is the multiplier 1.12. strikePower is the multiplier 0.9.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
+- Gameplay cost: Open Strike power falls to 90%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Dampen raises Guard power to 112%, and open Strikes hit for 90% power.
+
+### corrosive.etch
+- Source: apps/gameserver/src/traits.ts corrosive.etch; isolated E06 catalog.
+- Observable prediction: With traits enabled, poison applied by Etch lasts one extra active turn, and Guard power falls to 90%.
+- Dimensionless scaling: extraStatusTurns is the dimensionless count 1. guardPower is the multiplier 0.9. Live poison duration is 3 active turns, so Etch poison lasts 4.
+- Counterexample: After poison lands, Switch pauses it on the bench. Live poison without a matching unlock still lasts three active turns.
+- Gameplay cost: Guard power falls to 90%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Etch makes poison last one extra active turn, and Guard power falls to 90%.
+
+### corrosive.ward
+- Source: apps/gameserver/src/traits.ts corrosive.ward; isolated E06 catalog.
+- Observable prediction: With traits enabled, Ward Guard power rises to 112%, and open Strike power falls to 90%.
+- Dimensionless scaling: guardPower is the multiplier 1.12. strikePower is the multiplier 0.9.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
+- Gameplay cost: Open Strike power falls to 90%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Ward raises Guard power to 112%, and open Strikes hit for 90% power.
+
+### plasmic.arc
+- Source: apps/gameserver/src/traits.ts plasmic.arc; isolated E06 catalog.
+- Observable prediction: With traits enabled, Arc Strike still applies poison when Guard reduces the hit to zero, and open Strike power falls to 90%.
+- Dimensionless scaling: statusThroughGuard is the boolean flag 1 (true); strikePower is the multiplier 0.9.
+- Counterexample: After poison lands, Switch pauses it on the bench. Live Strike without the matching unlock loses poison-on-zero.
+- Gameplay cost: Open Strike power falls to 90%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Arc lets Strikes still poison through a zeroed Guard, and open Strikes hit for 90% power.
+
+### plasmic.screen
+- Source: apps/gameserver/src/traits.ts plasmic.screen; isolated E06 catalog.
+- Observable prediction: With traits enabled, Screen Guard power rises to 110%, and open Strike power falls to 92%.
+- Dimensionless scaling: guardPower is the multiplier 1.1. strikePower is the multiplier 0.92.
+- Counterexample: Setup on the Guard turn. Guard does not interrupt Setup. Live Guard without a matching unlock keeps ordinary brace.
+- Gameplay cost: Open Strike power falls to 92%.
+- Tests: apps/gameserver/test-traits.mts
+- Player-facing sentence: Screen raises Guard power to 110%, and open Strikes hit for 92% power.
+
 ### cooldown.experiment
 - Source: apps/gameserver/src/cooldown.ts; docs/ARCADE-MATH.md E13 cooldown experiment.
 - Observable prediction: With policy none, spam Strike stays at 100% use and level-5 1v1 ends in a median of 4 turns. One-turn cooldown on a Slam+Brace pair leaves one legal move on 86.06% of spam 1v1 side turns. Repetition decay keeps every equipped move legal and lowers the second consecutive Strike.
