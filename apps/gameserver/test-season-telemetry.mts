@@ -158,9 +158,9 @@ test("recording a finished friendly match stores pick and win counts with sample
   assert.equal(recorded.duplicate, false);
   assert.equal(recorded.snapshot.friendly.matches, 1);
   assert.equal(recorded.snapshot.friendly.appearances, 6);
-  assert.equal(recorded.snapshot.friendly.elements.Ember.picks, 2);
-  assert.equal(recorded.snapshot.friendly.elements.Ember.wins, 2);
-  assert.equal(recorded.snapshot.friendly.elements.Stone.losses, 1);
+  assert.equal(recorded.snapshot.friendly.elements.TH.picks, 2);
+  assert.equal(recorded.snapshot.friendly.elements.TH.wins, 2);
+  assert.equal(recorded.snapshot.friendly.elements.MI.losses, 1);
   assert.equal(recorded.snapshot.wild.matches, 0);
   const again = recordFinishedMatch(recorded.snapshot, {
     matchId: "friendly-1",
@@ -183,9 +183,9 @@ test("recording a finished wild hunt counts the trainer roster only", () => {
   });
   assert.equal(recorded.snapshot.wild.matches, 1);
   assert.equal(recorded.snapshot.wild.appearances, 3);
-  assert.equal(recorded.snapshot.wild.elements.Stone.picks, 3);
-  assert.equal(recorded.snapshot.wild.elements.Stone.wins, 3);
-  assert.equal(recorded.snapshot.wild.elements.Ember.picks, 0);
+  assert.equal(recorded.snapshot.wild.elements.MI.picks, 3);
+  assert.equal(recorded.snapshot.wild.elements.MI.wins, 3);
+  assert.equal(recorded.snapshot.wild.elements.TH.picks, 0);
 });
 
 test("season telemetry files never store guest keys", () => {
@@ -207,7 +207,7 @@ test("season telemetry files never store guest keys", () => {
   assert.ok(loaded);
   assert.equal(loaded!.friendly.matches, 1);
   assert.equal(loaded!.friendly.draws, 1);
-  assert.equal(loaded!.friendly.elements.Lux.draws, 1);
+  assert.equal(loaded!.friendly.elements.LU.draws, 1);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -402,7 +402,7 @@ test("season report publishes Wilson intervals for live rates once samples are l
   assert.equal(frost!.winRate.uncertainty, null);
   const text = formatSeasonReport(report);
   assert.match(text, /Wilson score interval/);
-  assert.match(text, /Ember: pick /);
+  assert.match(text, /TH: pick /);
   assert.match(text, /\[/);
   const json = JSON.stringify(report.live);
   assert.equal(json.includes("guest"), false);
@@ -438,7 +438,7 @@ test("host records a finished wild match into season telemetry", (t) => {
   assert.ok(snapshot);
   assert.equal(snapshot!.wild.matches, 1);
   assert.equal(snapshot!.wild.appearances, 3);
-  assert.equal(snapshot!.wild.elements.Stone.picks, 3);
+  assert.equal(snapshot!.wild.elements.MI.picks, 3);
   assert.equal(snapshot!.friendly.matches, 0);
   const json = readFileSync(telemetry, "utf8");
   assert.equal(json.includes(key.repeat(64)), false);
@@ -495,7 +495,7 @@ test("host finished-match hook writes beside the save directory", () => {
   const loaded = loadSeasonTelemetry(seasonTelemetryPath(dir));
   assert.ok(loaded);
   assert.equal(loaded!.friendly.matches, 1);
-  assert.equal(loaded!.friendly.elements.Tide.wins, 1);
+  assert.equal(loaded!.friendly.elements.AQ.wins, 1);
   const second = recordHostFinishedMatch({
     matchId: "hook-1",
     replayDir,
