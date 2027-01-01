@@ -24,7 +24,7 @@ import {
 } from "./arcadeBattle.js";
 import { resolveV2Turn } from "./v2Battle.js";
 import { acceptComposedMove } from "./composer.js";
-import { ExpeditionPassiveError, rolledWildPassives, validatePassiveSelection, validateTrainerPassiveSelection } from "./passiveLoadout.js";
+import { ExpeditionPassiveError, applyTrainerBonuses, rolledWildPassives, validatePassiveSelection, validateTrainerPassiveSelection } from "./passiveLoadout.js";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
@@ -974,10 +974,9 @@ function finish(match: Match, cancellation?: string) {
       } else {
         const s = cloneSave(liveSave(g));
         // WP0-F: trainer passives apply at wild-win settlement (D5).
-        const has =(id: string) => (s.trainerPassives ?? []).includes(id);
-        const xpPct = (has("ut_scholar") ? 10 : 0) + (has("lg_enlightened") ? 25 : 0);
         const gain0 = s.level < 100 ? 5 + wild.level * 2 : 0;
-        const gain = Math.round(gain0 * (1 + xpPct / 100));
+        const trainer = applyTrainerBonuses(gain0, MARKS_PER_WILD_WIN, s.trainerPassives, false);
+        const gain = trainer.xp;
         s.xp += gain;
         result += gain ? ` · +${gain} XP` : " · Max level";
         if (s.xp >= needed(s.level)) {
@@ -1002,20 +1001,13 @@ function finish(match: Match, cancellation?: string) {
         }
         const recruited = !alreadyOwned && s.team.some(i => i.seed === wild.seed && i.element === wild.element);
         s.unlocks = grantWildWin(s.unlocks ?? emptyUnlocks(), match.id, wild, recruited);
-        if (has("ut_mentor") && recruited) {
-          const bonus = Math.round(MARKS_PER_WILD_WIN * 0.1);
-          if (bonus > 0) {
-            s.unlocks = grantMarks(s.unlocks, `grant:trainer:mentor:${match.id}`, bonus);
-            result += ` · +${bonus} marks (Mentor)`;
-          }
+        // WP0-F: trainer marks bonuses (scavenger flat +2, enlightened +25%,
+        // mentor +10% on recruits) ride on top of the standard wild-win grant.
+        const bonusMarks = trainer.marks - MARKS_PER_WILD_WIN;
+        if (bonusMarks > 0) {
+          s.unlocks = grantMarks(s.unlocks, `grant:trainer:marks:${match.id}`, bonusMarks);
         }
-        let marks = MARKS_PER_WILD_WIN;
-        if (has("ut_scav")) marks += 2;
-        if (has("lg_enlightened")) marks = Math.round(marks * 1.25);
-        if (marks !== MARKS_PER_WILD_WIN) {
-          s.unlocks = grantMarks(s.unlocks, `grant:trainer:marks:${match.id}`, marks - MARKS_PER_WILD_WIN);
-        }
-        result += ` · +${marks} marks`;
+        result += ` · +${trainer.marks} marks${trainer.marks > MARKS_PER_WILD_WIN ? " (trainer)" : ""}`;
         for (const member of match.pack ?? [wild]) {
           if (!isPackMateId(member.id)) g.rested.set(member.id, Date.now() + 60_000);
         }

@@ -6,8 +6,8 @@ import { getPassive } from "@wildloom/data";
 import { inspect } from "./src/ecology.js";
 import { emptySave, serialize, validate } from "./src/save.js";
 import {
-  ExpeditionPassiveError, TRAINER_PASSIVE_CAP, passiveSlotCap, rolledWildPassives,
-  validatePassiveSelection, validateTrainerPassiveSelection,
+  ExpeditionPassiveError, TRAINER_PASSIVE_CAP, applyTrainerBonuses, passiveSlotCap,
+  rolledWildPassives, validatePassiveSelection, validateTrainerPassiveSelection,
 } from "./src/passiveLoadout.js";
 import { buildTeam, createBattle, maxHpFor, refStat, STATUS_FAMILY } from "./src/arcadeBattle.js";
 
@@ -202,4 +202,37 @@ test("saves round-trip trainerPassives; old saves load without them", () => {
   assert.throws(() => validate(bad));
   const over = { ...JSON.parse(serialize(save)), trainerPassives: ["ut_scholar", "ut_scav", "ut_mentor", "ut_trail", "ut_forage", "ut_luck"] };
   assert.throws(() => validate(over));
+});
+
+test("settlement math: each trainer passive applies per D5", () => {
+  // Base wild win: level 5 creature → gain 15, standard marks 2.
+  const base = applyTrainerBonuses(15, 2, undefined, false);
+  assert.equal(base.xp, 15);
+  assert.equal(base.marks, 2);
+  // Scholar: +10% XP.
+  assert.equal(applyTrainerBonuses(15, 2, ["ut_scholar"], false).xp, 17); // 16.5 → 17
+  // Enlightened: +25% XP and +25% marks (rounded).
+  const enl = applyTrainerBonuses(15, 2, ["lg_enlightened"], false);
+  assert.equal(enl.xp, 19); // 18.75 → 19
+  assert.equal(enl.marks, 3); // 2.5 → 3 (round-half-up via Math.round... 2.5→3)
+  // Scholar + enlightened stack: +35% XP.
+  assert.equal(applyTrainerBonuses(15, 2, ["ut_scholar", "lg_enlightened"], false).xp, 20); // 20.25 → 20
+  // Scavenger: +2 flat marks.
+  assert.equal(applyTrainerBonuses(15, 2, ["ut_scav"], false).marks, 4);
+  // Scavenger + enlightened: (2+2)×1.25 = 5.
+  assert.equal(applyTrainerBonuses(15, 2, ["ut_scav", "lg_enlightened"], false).marks, 5);
+  // Mentor: +10% on recruits only (0.2 → 0, so no line at base marks).
+  const mentRecruit = applyTrainerBonuses(15, 2, ["ut_mentor"], true);
+  assert.equal(mentRecruit.marks, 2);
+  assert.doesNotMatch(mentRecruit.line, /Mentor/);
+  // Mentor at 10 base marks: +1 recruit marks.
+  const ment10 = applyTrainerBonuses(15, 10, ["ut_mentor"], true);
+  assert.equal(ment10.marks, 11);
+  assert.match(ment10.line, /Mentor/);
+  // Mentor without a recruit: no bonus.
+  assert.equal(applyTrainerBonuses(15, 10, ["ut_mentor"], false).marks, 10);
+  // Max level: base gain 0 stays 0 with any trainer bonus.
+  assert.equal(applyTrainerBonuses(0, 2, ["ut_scholar", "lg_enlightened"], false).xp, 0);
+  // Payout line carries XP and marks.
+  assert.match(applyTrainerBonuses(15, 2, ["ut_scav"], false).line, /\+15 XP · \+4 marks/);
 });

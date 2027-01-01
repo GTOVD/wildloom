@@ -6,6 +6,7 @@
 // newly equipped. Free respec = send a new list (or [] for none).
 
 import { TRAINER_PASSIVE_IDS, getPassive, listCatalogPassives } from "@wildloom/data";
+import { MARKS_PER_WILD_WIN } from "./unlocks.js";
 
 export class ExpeditionPassiveError extends Error {}
 
@@ -79,6 +80,31 @@ export function validateTrainerPassiveSelection(ids: unknown): string[] {
     throw new ExpeditionPassiveError(`Trainers carry at most ${TRAINER_PASSIVE_CAP} passives.`);
   }
   return out;
+}
+
+/** WP0-F (D5): trainer-passive settlement math for a wild win. Pure —
+ *  baseGain is the pre-bonus XP (0 at max level), baseMarks the standard
+ *  wild-win marks. Returns XP/marks to grant plus the payout-line suffix. */
+export function applyTrainerBonuses(
+  baseGain: number, baseMarks: number, trainerPassives: string[] | undefined, recruited: boolean,
+): { xp: number; marks: number; line: string } {
+  const ids = trainerPassives ?? [];
+  const has = (id: string) => ids.includes(id);
+  const xpPct = (has("ut_scholar") ? 10 : 0) + (has("lg_enlightened") ? 25 : 0);
+  const xp = Math.round(baseGain * (1 + xpPct / 100));
+  let marks = baseMarks;
+  let mentorLine = "";
+  if (has("ut_mentor") && recruited) {
+    const bonus = Math.round(baseMarks * 0.1);
+    if (bonus > 0) {
+      marks += bonus;
+      mentorLine = ` +${bonus} (Mentor)`;
+    }
+  }
+  if (has("ut_scav")) marks += 2;
+  if (has("lg_enlightened")) marks = Math.round(marks * 1.25);
+  const line = `${xp ? `+${xp} XP` : "Max level"} · +${marks} marks${mentorLine}`;
+  return { xp, marks, line };
 }
 
 /** Wild-capture roll pool: the catalog minus world perks, legend capstones and trainer perks. */
