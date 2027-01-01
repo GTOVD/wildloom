@@ -35,8 +35,10 @@ export function passiveSlotCap(ids: string[]): number {
   return cap;
 }
 
-/** Validate a player's passive selection. Throws ExpeditionPassiveError. */
-export function validatePassiveSelection(ids: unknown): string[] {
+/** Validate a player's passive selection. Throws ExpeditionPassiveError.
+ *  `roomSlotCap` (WP0-G) tightens the cap when the room allows fewer slots;
+ *  absent = flat catalog cap (5 + Boundless). */
+export function validatePassiveSelection(ids: unknown, roomSlotCap?: number): string[] {
   if (!Array.isArray(ids)) throw new ExpeditionPassiveError("Passive picks must be a list.");
   const out: string[] = [];
   const seen = new Set<string>();
@@ -52,9 +54,13 @@ export function validatePassiveSelection(ids: unknown): string[] {
     seen.add(raw);
     out.push(raw);
   }
-  const cap = passiveSlotCap(out);
+  const cap = Math.min(passiveSlotCap(out), roomSlotCap ?? Infinity);
   if (out.length > cap) {
-    throw new ExpeditionPassiveError(`Only ${cap} passive slots are open for that build.`);
+    throw new ExpeditionPassiveError(
+      roomSlotCap !== undefined
+        ? `This room allows only ${roomSlotCap} passive slots per companion.`
+        : `Only ${cap} passive slots are open for that build.`,
+    );
   }
   return out;
 }

@@ -97,6 +97,11 @@ export type Companion = {
 };
 /** Compact 16×16-tile discovery page. `bits` is 64 lowercase hex chars. */
 export type DiscoveryPage = { x: number; y: number; bits: string };
+/** WP0-G: room-creation settings. Host-picked at room creation and persisted
+ *  with the room, so joiners see them before entering. `levelCap` clamps the
+ *  creature levels used in this room's battles/spawns (D7); `slotCap` caps
+ *  creature passive slots per companion (flat 5 default; room may lower it). */
+export type RoomSettings = { levelCap: number; slotCap: number };
 /** Private station-garden snapshot. Cosmetic dye only; no combat stats. */
 export type HomesteadView = {
   plant: string; moisture: number; growth: number;
@@ -225,7 +230,9 @@ export type ModerationReportItem = {
   id: string; at: number; from: string; target: string; reason: string;
 };
 export type ExpeditionEvent =
-  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[]; timeIndex?: number; commitReveal?: boolean; moderation?: boolean; moderator?: boolean; ranked?: boolean; rankedRequested?: boolean }
+  | { t: "ready"; id: string; seed: string; host: string; journal: Journal; options: Companion[]; timeIndex?: number; commitReveal?: boolean; moderation?: boolean; moderator?: boolean; ranked?: boolean; rankedRequested?: boolean; room?: RoomSettings }
+  /** WP0-G: host changed room settings; every linked guest receives the new caps. */
+  | { t: "roomSettings"; room: RoomSettings }
   | { t: "journal"; journal: Journal }
   | { t: "frame"; players: Explorer[]; guests: number; biome: string; swimming: boolean; shore: boolean; wilds?: Sighting[]; nodes?: GatherSighting[]; timeIndex?: number }
   | { t: "duel"; duel: Duel }
@@ -274,6 +281,8 @@ export type Intent =
   | { t: "trait"; index: number; trait: string | null }
   | { t: "passives"; index: number; ids: string[] }
   | { t: "trainerPassives"; ids: string[] }
+  /** WP0-G: host sets room caps (level + passive slots). Host-persisted. */
+  | { t: "roomSettings"; levelCap: number; slotCap: number }
   | { t: "respec"; index: number }
   | { t: "packPreview" | "packStart" | "packCancel"; id: string }
   | { t: "lock"; id: string; slots: number[] }

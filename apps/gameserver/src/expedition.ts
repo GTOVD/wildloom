@@ -9,7 +9,7 @@ import {
   findLoadoutMove, liveActionForMove, liveMoveFromDraft, loadoutForCompanion, sealDefaultMove,
   timeoutDefaultAction, viewLoadout,
   type Companion, type Duel, type ExpeditionEvent, type Explorer, type Intent,
-  type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type Sighting, type TeamPreview,
+  type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type RoomSettings, type Sighting, type TeamPreview,
   isArenaIntent, isRankedQueueIntent, parseCommitment,
 } from "@wildloom/protocol";
 import {
@@ -25,6 +25,9 @@ import {
 import { resolveV2Turn } from "./v2Battle.js";
 import { acceptComposedMove } from "./composer.js";
 import { ExpeditionPassiveError, applyTrainerBonuses, rolledWildPassives, validatePassiveSelection, validateTrainerPassiveSelection } from "./passiveLoadout.js";
+import {
+  RoomSettingsError, clampRoomLevel, readRoomSettings, validateRoomSettings, writeRoomSettings,
+} from "./roomSettings.js";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
@@ -721,12 +724,14 @@ function begin(
   picked?: { first: Identity[]; second: Identity[] },
   commitReveal = false,
   absorbHealLive = EXPEDITION_ABSORB_HEAL_LIVE,
+  // WP0-G (D7): room level cap — creature levels used in this battle clamp.
+  roomLevelCap = 100,
 ) {
   const second = "save" in opponent ? opponent : undefined;
   const wild = "element" in opponent ? opponent : undefined;
   const foes = pack?.length ? pack : wild ? [wild] : undefined;
   const team = (g: Guest) => g.save.team.slice(0, PARTY_SIZE)
-    .map(i => trainedCreature(g.save, i, second ? 5 : g.save.level));
+    .map(i => trainedCreature(g.save, i, Math.min(second ? 5 : g.save.level, roomLevelCap)));
   // Equal team sizes and levels in friendly duels, regardless of progression.
   const n = second ? Math.min(first.save.team.length, second.save.team.length) : PARTY_SIZE;
   const firstIds = picked?.first ?? first.save.team.slice(0, n);
@@ -739,7 +744,7 @@ function begin(
     picked ? firstIds.map(i => trainedCreature(first.save, i, 5)) : team(first).slice(0, n),
     second?.save.name ?? "Wild",
     second ? (picked ? secondIds!.map(i => trainedCreature(second.save, i, 5)) : team(second).slice(0, n))
-      : foes!.map(foe => materialize(foe, foe.level)),
+      : foes!.map(foe => materialize(foe, Math.min(foe.level, roomLevelCap))),
     absorbHealRules(
       paidLoadoutAbsorbHeals(first.save.loadouts, firstFightIds, absorbHealLive),
       paidLoadoutAbsorbHeals(second?.save.loadouts, secondFightIds, absorbHealLive && !!second),
@@ -759,6 +764,9 @@ function begin(
       secondLineup!.map(unit => companionTraitChoice(second.save.unlocks, unit)),
     )
     : state.p2.team.map(() => null);
+  // Replays must re-simulate the exact combat identities the turn used, so the
+  // same values resolve() hands to resolveV2Turn are recorded on the draft.
+  const replayIdentities = { p1: firstLineup };
   const match: Match = {
     id, first, second, wild, pack: foes && foes.length > 1 ? foes : undefined,
     state, lines: [], deadline: Date.now() + (wild ? WILD_TURN_MS : DUEL_WINDOW_MS + DUEL_BANK_MS),
@@ -768,7 +776,8 @@ function begin(
     timedOut: [false, false],
     replacing: false,
     biomeId: "neutral_arena",
-    replay: startReplay(id, state, wild ? "wild" : "duel", { p1: p1Traits, p2: p2Traits }), replayDir,
+    replay: startReplay(id, state, wild ? "wild" : "duel", { p1: p1Traits, p2: p2Traits },
+      { p1: replayIdentities.p1, ...(second ? { p2: secondLineup! } : {}) }), replayDir,
     p1Traits, p2Traits,
     firstTeam: second ? firstIds : undefined, secondTeam: secondIds,
     watchers: second ? new Set() : undefined, watchLog: second ? [] : undefined,
@@ -1338,6 +1347,12 @@ export function createExpedition({
   const collide = trunkCollision ?? trunkCollisionFromEnv(process.env.EXPEDITION_TRUNK_COLLISION);
   const guests = new Map<string, Guest>();
   const limit = hostCapacity(String(capacity), 32);
+  // WP0-G: room-creation caps. Persisted with the room (D7); the first guest
+  // to connect claims host rights, and only that guest (or an empty room)
+  // may change them afterwards.
+  let roomSettings: RoomSettings = readRoomSettings(directory);
+  let roomSettingsSetter: string | undefined;
+  const roomLevelCap = () => roomSettings.levelCap;
   const codes = createInviteBook();
   const lingering = new Map<string, { log: WatchFrame[]; watchers: Set<string>; closedAt: number }>();
   const mods = createModerationStore(directory, configuredModeration(process.env, moderation));
@@ -1494,7 +1509,7 @@ export function createExpedition({
   function refreshWilds(g: Guest, now: number) {
     const index = hostTimeIndex(now);
     g.timeIndex = index;
-    g.wilds = pinBattleWild(g, map.survey(g, liveSave(g).level, index).filter(w => !g.rested.has(w.id)))
+    g.wilds = pinBattleWild(g, map.survey(g, clampRoomLevel(liveSave(g).level, roomSettings), index).filter(w => !g.rested.has(w.id)))
       .map(w => map.locate(w, now));
   }
   function locateMeetTarget(g: Guest, id: string): Wild | undefined {
@@ -1654,7 +1669,7 @@ export function createExpedition({
     if (!hold.second) return;
     const secondIds = hold.secondSlots.map(i => previewPool(hold.second!)[i]!);
     hold.second.preview = undefined;
-    const started = begin(hold.first, hold.second, hold.seed, replayDirectory, undefined, { first: firstIds, second: secondIds }, commitRevealLive, absorbHealLive);
+    const started = begin(hold.first, hold.second, hold.seed, replayDirectory, undefined, { first: firstIds, second: secondIds }, commitRevealLive, absorbHealLive, roomLevelCap());
     if (started?.second) {
       started.archive = lingerWatch;
       started.settleRating = queueRatingSettle;
@@ -1779,6 +1794,7 @@ export function createExpedition({
   function readyPayload(g: Guest, options: Companion[]): Extract<ExpeditionEvent, { t: "ready" }> {
     return {
       t: "ready", seed, host, id: g.id, journal: journal(g), options, timeIndex: hostTimeIndex(),
+      room: { ...roomSettings },
       ...(commitRevealLive ? { commitReveal: true } : {}),
       ...(moderationConfigured(mods.config) ? { moderation: true } : {}),
       ...(mods.authorize(g.digest) ? { moderator: true } : {}),
@@ -2072,7 +2088,7 @@ export function createExpedition({
         noteMeadowMeet(g, wild);
         clearPackPreview(g, false);
         // Solo hunts stay the default, including after a party grows and 3v1 is easy.
-        const started = begin(g, wild, battleSeed(), replayDirectory, undefined, undefined, false, absorbHealLive);
+        const started = begin(g, wild, battleSeed(), replayDirectory, undefined, undefined, false, absorbHealLive, roomLevelCap());
         if (started) started.biomeId = map.biomeAt(g);
         return started;
       }
@@ -2096,7 +2112,7 @@ export function createExpedition({
         }
         const members = hold.members.map(member => member.id === lead.id ? lead : member);
         clearPackPreview(g, false);
-        const started = begin(g, lead, battleSeed(), replayDirectory, members, undefined, false, absorbHealLive);
+        const started = begin(g, lead, battleSeed(), replayDirectory, members, undefined, false, absorbHealLive, roomLevelCap());
         if (started) started.biomeId = map.biomeAt(g);
         return started;
       }
@@ -2185,9 +2201,10 @@ export function createExpedition({
       }
       case "passives": {
         // WP0-B: free passive respec. ids: [] clears to "none equipped".
+        // WP0-G: the room's slot cap tightens validation when it is lower.
         if (!Number.isInteger(msg.index) || !s.team[msg.index]) return notice(g, "Choose a companion to spec.");
         try {
-          const ids = validatePassiveSelection(msg.ids);
+          const ids = validatePassiveSelection(msg.ids, roomSettings.slotCap);
           const next = cloneSave(s);
           next.team[msg.index]!.passives = ids;
           persist(g, next);
@@ -2205,6 +2222,27 @@ export function createExpedition({
           persist(g, next);
         } catch (err) {
           notice(g, err instanceof ExpeditionPassiveError ? err.message : "Trainer picks rejected.");
+        }
+        return;
+      }
+      case "roomSettings": {
+        // WP0-G: host-picked room caps. Only the guest that claimed the room
+        // (first to connect) may change them; the book persists with the room.
+        try {
+          const next = validateRoomSettings(msg);
+          const linked = [...guests.values()].filter(other => other !== g && other.link);
+          if (roomSettingsSetter !== undefined && roomSettingsSetter !== g.id && linked.length) {
+            return notice(g, "Only the room host can change room settings.");
+          }
+          roomSettingsSetter ??= g.id;
+          roomSettings = next;
+          writeRoomSettings(directory, next);
+          for (const other of guests.values()) {
+            if (other.link) other.send({ t: "roomSettings", room: { ...next } });
+          }
+          return notice(g, `Room caps set: level ${next.levelCap}, ${next.slotCap} passive slots.`);
+        } catch (err) {
+          notice(g, err instanceof RoomSettingsError ? err.message : "Room settings rejected.");
         }
         return;
       }
@@ -2357,7 +2395,7 @@ export function createExpedition({
       const rotated = g.timeIndex >= 0 && index !== g.timeIndex;
       g.cell = cell;
       g.timeIndex = index;
-      g.wilds = pinBattleWild(g, map.survey(g, g.save.level, index).filter(w => !g.rested.has(w.id)))
+      g.wilds = pinBattleWild(g, map.survey(g, clampRoomLevel(g.save.level, roomSettings), index).filter(w => !g.rested.has(w.id)))
         .map(w => map.locate(w, now));
       g.nodes = forage.survey(g);
       if (rotated) notice(g, ROTATION_NOTICE);
@@ -2593,6 +2631,8 @@ export function createExpedition({
           cell: "", timeIndex: -1, wilds: [], nodes: [], gathered: new Map(), rested: new Map(), dirty: true, lastHeard: Date.now(), drop,
           link: socket, goneUntil: 0, write, granted: new Set(), saveFailed: false, world: seed };
         guests.set(id, guest);
+        // WP0-G: first guest to connect claims room-host rights (D7).
+        if (roomSettingsSetter === undefined) roomSettingsSetter = id;
         reveal(guest);
         send(readyPayload(guest, guest.choices.map(i => inspect(i, save.level))));
         offerModeration(guest);
