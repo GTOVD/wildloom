@@ -24,7 +24,7 @@ import {
 } from "./arcadeBattle.js";
 import { resolveV2Turn } from "./v2Battle.js";
 import { acceptComposedMove } from "./composer.js";
-import { ExpeditionPassiveError, rolledWildPassives, validatePassiveSelection } from "./passiveLoadout.js";
+import { ExpeditionPassiveError, rolledWildPassives, validatePassiveSelection, validateTrainerPassiveSelection } from "./passiveLoadout.js";
 import { matchup, pulseResponse } from "./arcadePhysics.js";
 import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
@@ -32,7 +32,7 @@ import {
 import { cloneSave, load, syncSaveProgress, writeAtomic, type Save, type SaveWriter } from "./save.js";
 import {
   UnlockError, buyCosmetic, chooseCompanionTrait, companionTraitChoice, emptyUnlocks,
-  grantCosmetic, grantWildWin, respecCost, respecTraining, unlockSidegrade,
+  grantCosmetic, grantMarks, grantWildWin, MARKS_PER_WILD_WIN, respecCost, respecTraining, unlockSidegrade,
 } from "./unlocks.js";
 import {
   LIVE_TRAINING_DEFAULT, TrainingError, applyTrainingEdit, findUnit, inspectTrained,
@@ -516,6 +516,7 @@ const journal = (g: Guest): Journal => {
     training: viewTrainingLedger(s.training, team, level, respecCost(s.unlocks ?? emptyUnlocks())),
     satchel: satchelView(s.gathering),
     marks: (s.unlocks ?? emptyUnlocks()).marks,
+    trainerPassives: s.trainerPassives ? [...s.trainerPassives] : undefined,
     cosmetics: [...(s.unlocks ?? emptyUnlocks()).cosmetics],
     sidegrades: [...(s.unlocks ?? emptyUnlocks()).sidegrades],
     traitChoices: team.map(unit => companionTraitChoice(s.unlocks, unit)),
@@ -972,7 +973,11 @@ function finish(match: Match, cancellation?: string) {
         result = g.payout?.line ?? result;
       } else {
         const s = cloneSave(liveSave(g));
-        const gain = s.level < 100 ? 5 + wild.level * 2 : 0;
+        // WP0-F: trainer passives apply at wild-win settlement (D5).
+        const has =(id: string) => (s.trainerPassives ?? []).includes(id);
+        const xpPct = (has("ut_scholar") ? 10 : 0) + (has("lg_enlightened") ? 25 : 0);
+        const gain0 = s.level < 100 ? 5 + wild.level * 2 : 0;
+        const gain = Math.round(gain0 * (1 + xpPct / 100));
         s.xp += gain;
         result += gain ? ` · +${gain} XP` : " · Max level";
         if (s.xp >= needed(s.level)) {
@@ -997,7 +1002,20 @@ function finish(match: Match, cancellation?: string) {
         }
         const recruited = !alreadyOwned && s.team.some(i => i.seed === wild.seed && i.element === wild.element);
         s.unlocks = grantWildWin(s.unlocks ?? emptyUnlocks(), match.id, wild, recruited);
-        result += ` · +2 marks`;
+        if (has("ut_mentor") && recruited) {
+          const bonus = Math.round(MARKS_PER_WILD_WIN * 0.1);
+          if (bonus > 0) {
+            s.unlocks = grantMarks(s.unlocks, `grant:trainer:mentor:${match.id}`, bonus);
+            result += ` · +${bonus} marks (Mentor)`;
+          }
+        }
+        let marks = MARKS_PER_WILD_WIN;
+        if (has("ut_scav")) marks += 2;
+        if (has("lg_enlightened")) marks = Math.round(marks * 1.25);
+        if (marks !== MARKS_PER_WILD_WIN) {
+          s.unlocks = grantMarks(s.unlocks, `grant:trainer:marks:${match.id}`, marks - MARKS_PER_WILD_WIN);
+        }
+        result += ` · +${marks} marks`;
         for (const member of match.pack ?? [wild]) {
           if (!isPackMateId(member.id)) g.rested.set(member.id, Date.now() + 60_000);
         }
@@ -2183,6 +2201,18 @@ export function createExpedition({
           persist(g, next);
         } catch (err) {
           notice(g, err instanceof ExpeditionPassiveError ? err.message : "Passive picks rejected.");
+        }
+        return;
+      }
+      case "trainerPassives": {
+        // WP0-F: trainer loadout. Trainer-owned ids only, no dupes, flat cap 5.
+        try {
+          const ids = validateTrainerPassiveSelection(msg.ids);
+          const next = cloneSave(s);
+          next.trainerPassives = ids.length ? ids : undefined;
+          persist(g, next);
+        } catch (err) {
+          notice(g, err instanceof ExpeditionPassiveError ? err.message : "Trainer picks rejected.");
         }
         return;
       }

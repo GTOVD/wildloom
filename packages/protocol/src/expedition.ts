@@ -118,6 +118,8 @@ export type Journal = {
   homestead?: HomesteadView;
   /** Earned marks. Never purchased and never converted into combat power. */
   marks?: number;
+  /** WP0-F: trainer-owned passive ids. Display + settlement contract only. */
+  trainerPassives?: string[];
   cosmetics?: string[];
   sidegrades?: string[];
   /** Parallel to `roster`. Null means the first unlocked catalog entry. */
@@ -271,6 +273,7 @@ export type Intent =
   | { t: "unlock"; kind: "cosmetic" | "sidegrade"; id: string }
   | { t: "trait"; index: number; trait: string | null }
   | { t: "passives"; index: number; ids: string[] }
+  | { t: "trainerPassives"; ids: string[] }
   | { t: "respec"; index: number }
   | { t: "packPreview" | "packStart" | "packCancel"; id: string }
   | { t: "lock"; id: string; slots: number[] }

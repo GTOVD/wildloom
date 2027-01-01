@@ -5,12 +5,15 @@
 // "make almost anything" direction). The retired §18 sixteen can never be
 // newly equipped. Free respec = send a new list (or [] for none).
 
-import { getPassive, listCatalogPassives } from "@wildloom/data";
+import { TRAINER_PASSIVE_IDS, getPassive, listCatalogPassives } from "@wildloom/data";
 
 export class ExpeditionPassiveError extends Error {}
 
 /** Flat 5 slots by default; slot_add effects (Boundless) raise the cap. */
 export const PASSIVE_SLOT_BASE = 5;
+
+/** WP0-F: trainer loadout cap is flat 5 — slot_add is creature-only. */
+export const TRAINER_PASSIVE_CAP = 5;
 
 function effectList(def: { effect?: unknown; effects?: unknown[] }): Array<Record<string, unknown>> {
   if (Array.isArray(def.effects)) return def.effects as Array<Record<string, unknown>>;
@@ -41,6 +44,9 @@ export function validatePassiveSelection(ids: unknown): string[] {
     const def = getPassive(raw);
     if (!def) throw new ExpeditionPassiveError(`Unknown passive "${raw}".`);
     if (def.legacy) throw new ExpeditionPassiveError("That passive was retired — pick from the new catalog.");
+    if ((def.owner ?? "creature") === "trainer") {
+      throw new ExpeditionPassiveError(`"${raw}" belongs to your trainer, not your companion.`);
+    }
     if (seen.has(raw)) throw new ExpeditionPassiveError("No duplicate passives.");
     seen.add(raw);
     out.push(raw);
@@ -52,9 +58,32 @@ export function validatePassiveSelection(ids: unknown): string[] {
   return out;
 }
 
-/** Wild-capture roll pool: the catalog minus world perks and legend capstones. */
+/** WP0-F trainer loadout: trainer-owned ids only. Flat cap 5 — no slot_add
+ *  for trainers (lg_boundless is a creature legend). Throws ExpeditionPassiveError. */
+export function validateTrainerPassiveSelection(ids: unknown): string[] {
+  if (!Array.isArray(ids)) throw new ExpeditionPassiveError("Trainer picks must be a list.");
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of ids) {
+    if (typeof raw !== "string" || !raw) throw new ExpeditionPassiveError("Unknown passive.");
+    const def = getPassive(raw);
+    if (!def) throw new ExpeditionPassiveError(`Unknown passive "${raw}".`);
+    if (!TRAINER_PASSIVE_IDS.includes(raw as (typeof TRAINER_PASSIVE_IDS)[number])) {
+      throw new ExpeditionPassiveError(`"${raw}" is not a trainer passive.`);
+    }
+    if (seen.has(raw)) throw new ExpeditionPassiveError("No duplicate passives.");
+    seen.add(raw);
+    out.push(raw);
+  }
+  if (out.length > TRAINER_PASSIVE_CAP) {
+    throw new ExpeditionPassiveError(`Trainers carry at most ${TRAINER_PASSIVE_CAP} passives.`);
+  }
+  return out;
+}
+
+/** Wild-capture roll pool: the catalog minus world perks, legend capstones and trainer perks. */
 const WILD_POOL = listCatalogPassives()
-  .filter(p => p.family !== "world" && p.family !== "legend")
+  .filter(p => p.family !== "world" && p.family !== "legend" && (p.owner ?? "creature") === "creature")
   .map(p => p.id)
   .sort();
 

@@ -37,6 +37,8 @@ export type Save = {
   training: TrainingLedger;
   loadouts: ExpeditionLoadoutBook;
   unlocks: UnlockLedger;
+  /** WP0-F: trainer-owned passive ids (max 5, trainer-only). Absent = none. */
+  trainerPassives?: string[];
   homestead: Homestead;
   gathering: GatherBook;
   jobs: JobBook;
@@ -117,6 +119,15 @@ export function validate(raw: unknown): Save {
   const unlocks = readUnlocks(s.unlocks);
   if (!unlocks) invalid();
   const revised = applyPriceRevision(unlocks, s.loadouts, team);
+  // WP0-F: trainer passives survive migration. Absent = none equipped.
+  let trainerPassives: string[] | undefined;
+  if (s.trainerPassives !== undefined) {
+    if (!Array.isArray(s.trainerPassives)
+        || !s.trainerPassives.every(x => typeof x === "string" && x.length > 0)
+        || new Set(s.trainerPassives).size !== s.trainerPassives.length
+        || s.trainerPassives.length > 5) invalid();
+    trainerPassives = s.trainerPassives as string[];
+  }
   return {
     version: SAVE_VERSION,
     ruleset: stampRuleset(s.ruleset),
@@ -130,6 +141,7 @@ export function validate(raw: unknown): Save {
     training,
     loadouts: revised.loadouts,
     unlocks: revised.ledger,
+    ...(trainerPassives ? { trainerPassives } : {}),
     homestead: readHomestead(s.homestead),
     gathering: readGathering(s.gathering),
     jobs: readJobs(s.jobs),
@@ -156,6 +168,7 @@ export function migrate(raw: unknown): Save {
     team: s.team,
     visited: s.visited,
     seen: s.seen,
+    trainerPassives: s.trainerPassives,
     discovery: s.discovery,
     training: s.training,
     loadouts: s.loadouts,
