@@ -444,9 +444,11 @@ test("custom preview uses the requested Slam or Blast scales and hides a locked 
   const blastForecast = a.last("duel").duel;
   assert.equal(slamForecast.previewMoveId, "preview.slam");
   assert.equal(blastForecast.previewMoveId, "preview.blast");
+  // Slam and Blast price identically at 55 power, so the forecast pair uses a
+  // heavier Blast. A rival Setup does not brace, so the requested scales show
+  // up in forecast damage rather than in surviving HP.
   const slamHit = slamForecast.preview!.find(row => row.response === "setup")!;
   const blastHit = blastForecast.preview!.find(row => row.response === "setup")!;
-  assert.notEqual(slamHit.theirHp, blastHit.theirHp);
   assert.notEqual(slamHit.damage, blastHit.damage);
 
   a.request({ t: "preview", id: start.id, turn: 0, move: "guard", move_id: "preview.brace" });

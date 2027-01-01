@@ -635,8 +635,12 @@ function describe(g: Guest, match: Match, result?: string, previewMove: Move = "
       sanitizeSide(me), sanitizeSide(them), previewMove, previewOptions, mineTrait, theirsTrait,
     ).map(row => {
       const clone = structuredClone(state);
-      const mineChoice = left ? previewMove : row.response;
-      const theirsChoice = left ? row.response : previewMove;
+      // The forecast has to resolve the same custom scales the live turn would,
+      // otherwise a Slam/Blast preview repeats the plain Strike numbers.
+      const customChoice = (move: Move, mine: boolean): ActionChoice => !previewDraft || !mine ? move
+        : { move, custom: previewOptions.custom as CustomMoveMods, sealFallback: previewOptions.sealFallback as CustomMoveMods };
+      const mineChoice = customChoice(left ? previewMove : row.response, left);
+      const theirsChoice = customChoice(left ? row.response : previewMove, !left);
       resolveV2Turn(clone, mineChoice, theirsChoice, {
         p1: match.firstTeam ?? match.first.save.team,
         p2: match.secondTeam ?? match.second?.save.team
