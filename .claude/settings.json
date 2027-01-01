@@ -7,6 +7,8 @@
       "Bash(pnpm -r typecheck)",
       "Bash(pnpm -r build)",
       "Bash(pnpm -r lint)",
+      "Bash(npm test *)",
+      "Bash(npm run *)",
       "Bash(pnpm install)",
       "Bash(pnpm i)",
       "Bash(pnpm --filter *)",
@@ -22,6 +24,10 @@
       "mcp__plugin_context-mode_context-mode__ctx_search",
       "mcp__plugin_context-mode_context-mode__ctx_fetch_and_index",
       "mcp__plugin_context-mode_context-mode__ctx_insight"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Bash(git push *)"
     ]
   }
 }
