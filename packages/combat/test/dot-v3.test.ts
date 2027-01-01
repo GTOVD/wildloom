@@ -128,15 +128,17 @@ describe("point-buy calculator (V3 §5)", () => {
   });
 
   it("status tiers are super-linear and capped at 2 statuses", () => {
-    const t1 = priceAbilityBuild({ ...legal, statuses: [{ status_id: "burn", tier: 1 }] });
-    const t3 = priceAbilityBuild({ ...legal, statuses: [{ status_id: "burn", tier: 3 }] });
-    expect(t3.status_cost).toBeGreaterThan(t1.status_cost * 2); // 38 > 2*10
+    // WP1 §5: status ids are validated against the balance registry, so these
+    // use real status_conditions.json ids (was: burn/freeze/stun placeholders).
+    const t1 = priceAbilityBuild({ ...legal, statuses: [{ status_id: "seared", tier: 1 }] });
+    const t3 = priceAbilityBuild({ ...legal, statuses: [{ status_id: "seared", tier: 3 }] });
+    expect(t3.status_cost).toBeGreaterThan(t1.status_cost * 2); // 3.2× > 2× tier curve
     const three = priceAbilityBuild({
       ...legal,
       statuses: [
-        { status_id: "burn", tier: 1 },
-        { status_id: "freeze", tier: 1 },
-        { status_id: "stun", tier: 1 },
+        { status_id: "seared", tier: 1 },
+        { status_id: "frozen", tier: 1 },
+        { status_id: "paralyzed", tier: 1 },
       ],
     });
     expect(three.ok).toBe(false);
@@ -290,7 +292,7 @@ describe("determinism (V3 §2.4)", () => {
       curve: "oscillate" as const,
       kinetic_share: 0.7,
       pierce: 0.4,
-      statuses: [{ status_id: "corrode", tier: 2 }],
+      statuses: [{ status_id: "corroded", tier: 2 }],
     };
     expect(priceAbilityBuild(input)).toEqual(priceAbilityBuild(input));
   });

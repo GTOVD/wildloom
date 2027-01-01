@@ -293,12 +293,22 @@ with a quantifiable magnitude — not the old §18 sixteen.
   `pnpm --filter @wildloom/data test` → Test Files 1 passed, Tests 10 passed;
   `pnpm --filter @wildloom/combat test` → Test Files 9 passed, Tests 102
   passed + 1 todo (WP0-E drift guard green on the rewritten registry).
-- **Step 3 — pointBuy refactor.** §5: every `COST_*`/`REFUND_*`/
+- [x] **Step 3 — pointBuy refactor.** §5: every `COST_*`/`REFUND_*`/
   `ABILITY_POINT_BUDGET` constant becomes a registry getter (same exported
   names); status costing `base × tier_mult`; `PointBuyStatus.status_id`
   validated against registry ids; specials from rider registry with
   `_default`. Accept: grep-clean of hardcoded balance numbers in pointBuy.ts;
   existing `dot-v3.test.ts` point-buy block passes.
+  **DONE 2027-01-01** — all constants registry-backed (D13: flat
+  `COST_STATUS_TIER`/`COST_SPECIAL_LEVEL` removed, no external importers;
+  `COST_STATUS_TIER_MULT` exported; pricing reads accessors live per call).
+  Status ids validated against the registry (unknown → error); specials price
+  per rider with `_default`. dot-v3 placeholder ids → real registry ids.
+  Evidence: grep of pointBuy.ts shows no hardcoded balance numbers;
+  `pnpm --filter @wildloom/combat typecheck` clean;
+  `pnpm --filter @wildloom/combat test` → Test Files 9 passed, Tests 102
+  passed + 1 todo (dot-v3 point-buy block green); `pnpm -r typecheck` green
+  (all 10 packages + gameserver + web).
 - **Step 4 — Registry tests.** New `packages/combat/test/pointBuyRegistry.test.ts`
   (§5a-c): runtime registry mutation changes prices; invalid shapes throw with
   key; derived ordering sane. Accept: combat suite green.

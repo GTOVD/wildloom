@@ -317,3 +317,31 @@ acceptance ordering is restated to what the formulas produce.
   plus `value` (= magnitude, the WP0-E model already expresses expected
   stress-points over the reference battle), `formula_id` (effect kinds),
   `note` (provenance).
+
+## D13 — WP1 step 3: two flat-table constants removed; snapshot + live-read design — 2027-01-01
+
+§5's "same exported names → no call-site churn" cannot hold for the two
+constants whose *values* no longer exist in the registry:
+- `COST_STATUS_TIER` (flat `[0, 10, 22, 38]`) is replaced by per-status
+  `base × tier_mult[tier]` (§3 derivation, D12). Exported in its place:
+  `COST_STATUS_TIER_MULT` (the shared `[0, 1.0, 1.8, 3.2]` curve).
+- `COST_SPECIAL_LEVEL` (flat `[0, 14, 26]`) is replaced by per-rider
+  `specials` pricing (level 1 = `base`, level 2 = `base × level2_mult`,
+  `_default` fallback). No successor export; callers use
+  `getSpecialPricing(rider_id)`.
+Repo-wide grep verified neither name has an importer outside pointBuy.ts
+(combat's index re-exports `*`, but nothing consumes them), so removal is
+zero-call-site-churn in practice.
+
+Design: exported `COST_*`/`REFUND_*`/`ABILITY_POINT_BUDGET` stay as
+module-level snapshots initialized from registry accessors (compatibility +
+grep-clean), while `priceAbilityBuild` reads the accessors **live per call**
+so step 4's runtime-mutation test (§5a "mutate a loaded copy, price changes")
+can observe registry edits.
+
+Intended price deltas vs the old flat tables (registry-driven, not regressions):
+reflect lvl2 26 → 25.9 (14 × 1.85); thermal_sink/ground_charge lvl1 14 → 12,
+lvl2 26 → 22.2; status tier costs now per-status derived (seared t1 10 → 30,
+t3 38 → 96). dot-v3.test.ts placeholder status ids (burn/freeze/stun/corrode)
+updated to registry ids (seared/frozen/paralyzed/corroded) — unknown ids are
+now a hard error (§5), so the placeholders could not survive the refactor.

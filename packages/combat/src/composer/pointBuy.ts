@@ -18,40 +18,60 @@
 // Pure and deterministic; the same functions price builds on the host and
 // preview costs live in the composer UI.
 
+import {
+  getBudget,
+  getCurveMultipliers,
+  getDrawbacks,
+  getKnobs,
+  getSpecialPricing,
+  getStatusPricing,
+  getStatusTierMult,
+  getStress,
+} from "@wildloom/data";
 import type { DotCurveShape } from "../kernels/dot";
 
-/// Default point cap per ability (V3 §5.1).
-export const ABILITY_POINT_BUDGET = 100;
+// WP1 §5 — every balance number lives in the registry
+// (packages/data/json/balance_values.json); this module holds no hardcoded
+// costs. The exported constants below are registry-backed snapshots kept for
+// compatibility (same names, zero call-site churn); `priceAbilityBuild` reads
+// the accessors live per call so runtime registry edits are reflected (step 4
+// mutation tests).
 
-// --- cost constants (tuned against E10 expedition pricing scale) ----------
-/// 1 stress point per turn of delivered kernel area, before curve multiplier.
-export const COST_PER_STRESS = 1;
-/// Convex split cost: 12 points at a full 100/0 extreme, 0 at 50/50.
-export const COST_SPLIT_CONVEX = 12;
-/// Convex geometry cost over the ω simplex (uniform = free).
-export const COST_GEOMETRY_CONVEX = 8;
-/// Pierce trim cost, super-linear (pierce^1.5 × 20).
-export const COST_PIERCE_K = 20;
-/// Status tier costs, super-linear: tier 1/2/3.
-export const COST_STATUS_TIER = [0, 10, 22, 38] as const;
-/// Special rider costs by level 1/2.
-export const COST_SPECIAL_LEVEL = [0, 14, 26] as const;
-/// Curve delivery multipliers applied to the stress cost. Front-loaded
-/// delivery is the most reliable, so it carries a small premium; delayed and
-/// oscillating delivery is discounted because part of it can be warded.
+/// Default point cap per ability (V3 §5.1) — registry `budget.ability_cap`.
+export const ABILITY_POINT_BUDGET = getBudget().ability_cap;
+
+// --- cost constants (registry snapshots; see WP1-PLAN §5) ------------------
+/// Stress points per turn of delivered kernel area, before curve multiplier
+/// (`stress.points_per_unit`).
+export const COST_PER_STRESS = getStress().points_per_unit;
+/// Convex split cost at a full extreme (`knobs.split_convex`).
+export const COST_SPLIT_CONVEX = getKnobs().split_convex;
+/// Convex geometry cost over the ω simplex, uniform = free (`knobs.geometry_convex`).
+export const COST_GEOMETRY_CONVEX = getKnobs().geometry_convex;
+/// Pierce trim cost, super-linear (`knobs.pierce_k`, `knobs.pierce_exponent`).
+export const COST_PIERCE_K = getKnobs().pierce_k;
+export const COST_PIERCE_EXPONENT = getKnobs().pierce_exponent;
+/// Shared super-linear status tier curve (`status_tier_mult`, e.g.
+/// [0, 1.0, 1.8, 3.2]); per-status cost = base × tier_mult[tier] with the
+/// base derived per status (§3, D12). Replaces the old flat [0, 10, 22, 38]
+/// table (placeholder numbers, removed — no external importers).
+export const COST_STATUS_TIER_MULT = getStatusTierMult();
+/// Curve delivery multipliers applied to the stress cost (`curve_mult`).
+/// Front-loaded delivery is the most reliable, so it carries a small premium;
+/// delayed and oscillating delivery is discounted because part can be warded.
 export const COST_CURVE_MULT: Record<DotCurveShape, number> = {
-  decay: 1.0,
-  ramp: 0.9,
-  oscillate: 0.95,
-  threshold: 1.05,
+  ...getCurveMultipliers(),
 };
-/// Drawback refunds.
-export const REFUND_PER_EXTRA_COOLDOWN = 4;
-export const REFUND_PER_RECOIL = 30; // per 1.0 of self accumulator impulse
-export const REFUND_PER_ACCURACY_POINT = 0.5; // per point below 90
-export const REFUND_TELEGRAPH = 6;
-/// Refunds can never exceed this fraction of the gross cost (E10 parity).
-export const REFUND_CAP_FRACTION = 0.35;
+/// Drawback refunds (`drawbacks` section). Specials no longer have a flat
+/// level table: they price per rider from the `specials` registry
+/// (base × level2_mult at level 2) with `_default` fallback (§5) — the old
+/// COST_SPECIAL_LEVEL [0, 14, 26] is removed (no external importers).
+export const REFUND_PER_EXTRA_COOLDOWN = getDrawbacks().refund_per_extra_cooldown;
+export const REFUND_PER_RECOIL = getDrawbacks().refund_per_recoil; // per 1.0 self accumulator impulse
+export const REFUND_PER_ACCURACY_POINT = getDrawbacks().refund_per_accuracy_point; // per point below 90
+export const REFUND_TELEGRAPH = getDrawbacks().refund_telegraph;
+/// Refunds can never exceed this fraction of the gross cost (`drawbacks.refund_cap_fraction`).
+export const REFUND_CAP_FRACTION = getDrawbacks().refund_cap_fraction;
 
 export interface PointBuyStatus {
   status_id: string;
@@ -113,20 +133,25 @@ const roundUp2 = (v: number): number => Math.ceil(v * 100) / 100;
 
 export function priceAbilityBuild(
   input: PointBuyInput,
-  budget: number = ABILITY_POINT_BUDGET,
+  budget: number = getBudget().ability_cap,
 ): PointBuyBreakdown {
   const errors: string[] = [];
+  // Live registry reads (WP1 §5): edits to the loaded registry are reflected
+  // at the next price call — no import-time snapshotting inside the pricing
+  // path. The exported COST_*/REFUND_* constants are compatibility snapshots.
+  const knobs = getKnobs();
+  const drawbacksReg = getDrawbacks();
 
   const stress = Math.max(0, input.stress_per_turn);
   if (stress <= 0) errors.push("Ability must deliver some stress per turn.");
 
   const wk = Math.min(1, Math.max(0, input.kinetic_share));
-  const curveMult = COST_CURVE_MULT[input.curve] ?? 1;
-  const stressCost = roundUp2(stress * COST_PER_STRESS * curveMult);
+  const curveMult = getCurveMultipliers()[input.curve] ?? 1;
+  const stressCost = roundUp2(stress * getStress().points_per_unit * curveMult);
 
   // Super-linear split cost: 0 at 50/50, max at either extreme.
   const extreme = Math.abs(wk - 0.5) * 2; // 0..1
-  const splitCost = roundUp2(COST_SPLIT_CONVEX * extreme * extreme);
+  const splitCost = roundUp2(knobs.split_convex * extreme * extreme);
 
   // Geometry cost: distance of ω from uniform, squared (super-linear).
   let geometryCost = 0;
@@ -134,14 +159,16 @@ export function priceAbilityBuild(
     const w = input.omega;
     const d =
       (w.concussive - 1 / 3) ** 2 + (w.piercing - 1 / 3) ** 2 + (w.slashing - 1 / 3) ** 2;
-    geometryCost = roundUp2(COST_GEOMETRY_CONVEX * d * 3);
+    geometryCost = roundUp2(knobs.geometry_convex * d * 3);
   }
 
-  // Pierce: super-linear in pierce.
+  // Pierce: super-linear in pierce (exponent from the registry).
   const pierce = Math.min(1, Math.max(0, input.pierce ?? 0));
-  const pierceCost = roundUp2(COST_PIERCE_K * Math.pow(pierce, 1.5));
+  const pierceCost = roundUp2(knobs.pierce_k * Math.pow(pierce, knobs.pierce_exponent));
 
-  // Statuses: max 2, tiers 1..3, super-linear per-tier costs.
+  // Statuses: max 2, tiers 1..3, cost = registry base × tier_mult[tier]
+  // (§3 derived bases, D12). Unknown status ids are a hard error so typos
+  // can't silently price as zero (§5).
   const statuses = input.statuses ?? [];
   if (statuses.length > 2) errors.push("At most 2 statuses per ability.");
   let statusCost = 0;
@@ -151,10 +178,23 @@ export function priceAbilityBuild(
       errors.push(`Status tier must be 1..3 (got ${s.tier}).`);
       continue;
     }
-    statusCost += COST_STATUS_TIER[tier]!;
+    const pricing = getStatusPricing(s.status_id);
+    if (!pricing) {
+      errors.push(
+        `Unknown status id "${s.status_id}" — not in the balance registry statuses section.`,
+      );
+      continue;
+    }
+    const tm = pricing.tier_mult[tier];
+    if (tm === undefined) {
+      errors.push(`Status "${s.status_id}" has no tier_mult entry for tier ${tier}.`);
+      continue;
+    }
+    statusCost += pricing.base * tm;
   }
 
-  // Specials: max 2, levels 1..2.
+  // Specials: max 2, levels 1..2, priced per rider from the specials registry
+  // with `_default` fallback (§5). Level 2 = base × level2_mult.
   const specials = input.specials ?? [];
   if (specials.length > 2) errors.push("At most 2 special riders per ability.");
   let specialCost = 0;
@@ -164,7 +204,8 @@ export function priceAbilityBuild(
       errors.push(`Special level must be 1..2 (got ${sp.level}).`);
       continue;
     }
-    specialCost += COST_SPECIAL_LEVEL[level]!;
+    const pricing = getSpecialPricing(sp.rider_id);
+    specialCost += level === 2 ? pricing.base * pricing.level2_mult : pricing.base;
   }
 
   const gross = roundUp2(stressCost + splitCost + geometryCost + pierceCost + statusCost + specialCost);
@@ -172,12 +213,12 @@ export function priceAbilityBuild(
   // Drawback refunds, capped.
   const db = input.drawbacks ?? {};
   let refunds = 0;
-  refunds += Math.max(0, db.extra_cooldown ?? 0) * REFUND_PER_EXTRA_COOLDOWN;
-  refunds += Math.max(0, db.self_recoil ?? 0) * REFUND_PER_RECOIL;
-  refunds += Math.max(0, db.accuracy_give_up ?? 0) * REFUND_PER_ACCURACY_POINT;
-  if (db.telegraph) refunds += REFUND_TELEGRAPH;
+  refunds += Math.max(0, db.extra_cooldown ?? 0) * drawbacksReg.refund_per_extra_cooldown;
+  refunds += Math.max(0, db.self_recoil ?? 0) * drawbacksReg.refund_per_recoil;
+  refunds += Math.max(0, db.accuracy_give_up ?? 0) * drawbacksReg.refund_per_accuracy_point;
+  if (db.telegraph) refunds += drawbacksReg.refund_telegraph;
   refunds = roundUp2(refunds);
-  const cap = roundUp2(gross * REFUND_CAP_FRACTION);
+  const cap = roundUp2(gross * drawbacksReg.refund_cap_fraction);
   const refund_capped = refunds > cap;
   refunds = Math.min(refunds, cap);
 
