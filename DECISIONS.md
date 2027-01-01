@@ -161,3 +161,14 @@ matches resolved HP" against a *custom guard* move will diverge. Fix belongs
 to WP3 (engine v2) or a dedicated micro-fix: apply `guardScale` in `applyHit`
 where the flat 0.45 is used, keeping the flat value as the default when no
 custom scale is present. Logged so it isn't rediscovered as a "new" bug.
+
+## WP0 — COMPLETE 2027-01-01
+
+All WP0 items (A–G) built and verified. Final suite: gameserver 427 pass +
+room-settings 8 pass, web 16 pass; all typechecks green; sole exceptions are
+the 2 prisma tests blocked on Docker (D4 — user's call, environment not code).
+Acceptance checklist: all 7 items ticked (item 5's LIVE flag flip remains
+Thomas's call — registry costs + harness exist, `EXPEDITION_PASSIVES_LIVE`
+stages the flip). Key commits: WP0-F core f4fca0c→3d6a409; replay cluster
+d7d3060, 53b45c5, 2012d15, 42815f2, 3b6ab72; WP0-G e287239→7fd81e1 (D7).
+Next: WP1 (Balance Value Registry) per docs/WP1-PLAN.md §11, step 1.

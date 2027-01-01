@@ -506,7 +506,10 @@ trainer-side passives (WP10) land here when the harness shows headroom.
 - [x] Player can equip/unequip within slot count; host validates; respec free.
 - [ ] Every passive has registry cost + harness measurement before live.
 - [x] Pool table reviewed by Thomas.
-- [ ] Typecheck + suites green at each step.
+- [x] Typecheck + suites green at each step. (2027-01-01: all typechecks
+  green; gameserver 427 pass + room-settings 8 pass, web 16 pass; sole
+  exceptions are the 2 prisma tests blocked on Docker per D4 — environment,
+  not code.)
 
 ## Decisions (locked 2026-12-31, Thomas)
 
