@@ -309,9 +309,19 @@ with a quantifiable magnitude — not the old §18 sixteen.
   `pnpm --filter @wildloom/combat test` → Test Files 9 passed, Tests 102
   passed + 1 todo (dot-v3 point-buy block green); `pnpm -r typecheck` green
   (all 10 packages + gameserver + web).
-- **Step 4 — Registry tests.** New `packages/combat/test/pointBuyRegistry.test.ts`
+- [x] **Step 4 — Registry tests.** New `packages/combat/test/pointBuyRegistry.test.ts`
   (§5a-c): runtime registry mutation changes prices; invalid shapes throw with
   key; derived ordering sane. Accept: combat suite green.
+  **DONE 2027-01-01** — 13 tests: (a) live mutations of budget cap, split
+  knob, status base, special rider base all change prices; unknown status id
+  is a hard error; (b) `validateBalanceSections` throws naming
+  `knobs`/`knobs.pierce_k`/`statuses.seared.base`/`drawbacks.refund_cap_fraction`
+  on a minimal fixture; (c) D12 ordering frozen > seared > hypothermic, top
+  tier waterlogged/fractured > frozen, all 12 statuses carry
+  `{base, value, tier_mult, formula_id, note}`. Evidence:
+  `pnpm --filter @wildloom/combat typecheck` clean;
+  `pnpm --filter @wildloom/combat test` → Test Files 10 passed, Tests 115
+  passed + 1 todo.
 - **Step 5 — E10 conversion.** §6: `expeditionMovePricing.ts` internals
   convert via `EXPEDITION_V3_TO_E10_RATE = 0.8`; signatures unchanged; no
   second source of truth. Accept: loadout tests unchanged vs pre-WP1 state;
