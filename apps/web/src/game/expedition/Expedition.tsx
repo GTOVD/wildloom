@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   COLLECTION_SIZE, habitats, PARTY_SIZE, REACH, species,
-  type Companion, type Duel, type Experiment, type Intent, type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type TeamPreview,
+  type Companion, type Duel, type Experiment, type Intent, type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type RoomSettings, type TeamPreview,
 } from "@wildloom/protocol";
 import { AccountLink } from "./AccountLink";
 import { GuestPrivacy } from "./GuestPrivacy";
@@ -123,10 +123,12 @@ function Starter({ options, send }: { options: Companion[]; send: Send }) {
   </section>;
 }
 
-function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, host, onWatch }: {
+function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, host, onWatch, room }: {
   data: Journal; biome: string; send: Send; close: () => void; example?: Experiment;
   seed: string; x: number; y: number; explored: ReadonlySet<string>;
   host?: string; onWatch?: (id: string) => void;
+  /** WP0-G: host-picked room caps (level + passive slots). */
+  room?: RoomSettings;
 }) {
   const [release, setRelease] = useState<number>();
   const [loadout, setLoadout] = useState<number>();
@@ -151,7 +153,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   }
   if (passives !== undefined && data.roster[passives]) {
     return <Modal label="Passive specs" close={() => setPassives(undefined)}>
-      <PassiveSpecEditor unit={data.roster[passives]!} index={passives} send={send} close={() => setPassives(undefined)}/>
+      <PassiveSpecEditor unit={data.roster[passives]!} index={passives} send={send} close={() => setPassives(undefined)} roomSlotCap={room?.slotCap}/>
     </Modal>;
   }
   if (notebook) {
@@ -162,6 +164,8 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   return <Modal label="Field journal" close={close}>
     <h2>Field journal</h2>
     <p>{data.seen.length} of {Object.keys(species).length} affinities met · {data.visited.length} of {Object.keys(habitats).length} habitats explored</p>
+    {room && (room.levelCap < 100 || room.slotCap < 5) &&
+      <p>Room caps: creature levels clamp to {room.levelCap} · {room.slotCap} passive slots per companion.</p>}
     <h3>{habitats[biome]?.name}</h3><p>{habitats[biome]?.note}</p>
     <p>Local affinities: {habitats[biome]?.kinds.map(k => species[k]).join(", ")}.</p>
     <p>All habitats: {Object.values(habitats).map(h => h.name).join(", ")}.</p>
@@ -192,7 +196,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
       <button type="button" onClick={() => setLoadout(i)}>Loadout · {data.loadouts?.[i]?.preset ?? "beginner"}</button>
       <button type="button" onClick={() => setComposer(i)}>Ability creator</button>
       <button type="button" onClick={() => setTraining(i)}>Training · {data.training?.units[i]?.unspent ?? 0} left</button>
-      <button type="button" onClick={() => setPassives(i)}>Passives · {c.passives?.length ?? 0}/5</button>
+      <button type="button" onClick={() => setPassives(i)}>Passives · {c.passives?.length ?? 0}/{room?.slotCap ?? 5}</button>
       {!!i && <button className="release" onClick={() => {
         if (release !== i) return setRelease(i);
         send({ t: "release", index: i }); setRelease(undefined);
@@ -463,7 +467,7 @@ function TeamLineup({ lineup, send, close }: { lineup: TeamPreview; send: Send; 
 }
 
 export default function Expedition() {
-  const { ready, journal, target, join, invitation, example, error, frame, scene, duel, setDuel, pack, setPack, lineup, setLineup, arena, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch, moderation, queue, setQueue } = useExpedition();
+  const { ready, journal, room, target, join, invitation, example, error, frame, scene, duel, setDuel, pack, setPack, lineup, setLineup, arena, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch, moderation, queue, setQueue } = useExpedition();
   const [server, setServer] = useState(false);
   const [guide, setGuide] = useState(false);
   const [rankedOpen, setRankedOpen] = useState(false);
@@ -587,7 +591,7 @@ export default function Expedition() {
         <button onClick={() => sendLive({ t: "rematch", id: duel.id })}>Rematch</button>
         <button onClick={() => sendLive({ t: "decline", id: duel.id })}>Decline</button>
       </div>}
-      {guide && !duel && !watching && <FieldGuide data={journal} biome={frame.biome} close={() => setGuide(false)} send={sendLive} example={example} seed={ready.seed} x={me.x} y={me.y} explored={trail.seed === ready.seed ? trail.cells : new Set()} host={target?.url} onWatch={watchReplay}/>}
+      {guide && !duel && !watching && <FieldGuide data={journal} biome={frame.biome} close={() => setGuide(false)} send={sendLive} example={example} seed={ready.seed} x={me.x} y={me.y} explored={trail.seed === ready.seed ? trail.cells : new Set()} host={target?.url} onWatch={watchReplay} room={room}/>}
       {pack && !duel && !watching && <PackEncounter preview={pack} send={sendLive} close={() => { sendLive({ t: "packCancel", id: pack.id }); setPack(undefined); }} huntAlone={() => { if (near) sendLive({ t: "meet", id: near.id }); setPack(undefined); }}/>}
       {lineup && !duel && !watching && <TeamLineup lineup={lineup} send={sendLive} close={() => setLineup(undefined)}/>}
       {arena && !duel && !watching && <Modal label="Open Arena" close={() => sendLive({ t: "arena-leave" })}>

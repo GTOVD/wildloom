@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HEARTBEAT_MS, RESUME_GRACE_MS, type ArenaView, type Duel, type ExpeditionEvent, type Experiment, type Explorer, type GatherSighting, type IntegrityReviewItem, type Intent, type Journal, type ModerationReportItem, type PackPreview, type Sighting, type TeamPreview } from "@wildloom/protocol";
-import { decodeReady, type Ready } from "./ready";
+import { HEARTBEAT_MS, RESUME_GRACE_MS, type ArenaView, type Duel, type ExpeditionEvent, type Experiment, type Explorer, type GatherSighting, type IntegrityReviewItem, type Intent, type Journal, type ModerationReportItem, type PackPreview, type RoomSettings, type Sighting, type TeamPreview } from "@wildloom/protocol";
+import { decodeReady, decodeRoomSettings, type Ready } from "./ready";
 import { inviteCodeFromSearch, normalizeInviteCode } from "./invites";
 import { decodeRankedPreview, RANKED_QUEUE_CLOSED, type RankedPreview } from "./RankedQueue";
 
@@ -169,6 +169,9 @@ export function useExpedition() {
   const [target, setTarget] = useState<{ url: string }>();
   const [ready, setReady] = useState<Ready>();
   const [journal, setJournal] = useState<Journal>();
+  // WP0-G: room caps (level + passive slots) from the host's ready payload,
+  // updated live when the host changes them.
+  const [room, setRoom] = useState<RoomSettings>();
   const [frame, setFrame] = useState<Frame>();
   const [duel, setDuel] = useState<Duel>();
   const [pack, setPack] = useState<PackPreview>();
@@ -349,6 +352,7 @@ export function useExpedition() {
             localStorage.setItem("wildloom.host", url);
             setReady(ready);
             setJournal(ready.journal);
+            setRoom(ready.room);
             setSaveError("");
             if (!ready.moderator) setModeration(undefined);
             if (ready.moderation && modSecret.current) send({ t: "modauth", secret: modSecret.current });
@@ -359,6 +363,11 @@ export function useExpedition() {
             break;
           }
           case "journal": setJournal(msg.journal); setSaveError(""); break;
+          case "roomSettings": {
+            const caps = decodeRoomSettings(msg.room);
+            if (caps) setRoom(caps);
+            break;
+          }
           case "retry": setSaveError(msg.line); break;
           case "study": setExample(msg.example); break;
           case "frame":
@@ -440,5 +449,5 @@ export function useExpedition() {
     redeemed.current = pendingInvite;
     send({ t: "redeem", code });
   }, [pendingInvite, ready?.id, journal?.roster?.length, send]);
-  return { target, join, invitation, example, ready, frame, scene, journal, duel, setDuel, pack, setPack, lineup, setLineup, arena, error, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch, moderation, queue, setQueue };
+  return { target, join, invitation, example, ready, frame, scene, journal, room, duel, setDuel, pack, setPack, lineup, setLineup, arena, error, send, notice, setNotice, invite, setInvite, saveError, retrySave, privateLink, liveWatch, setLiveWatch, moderation, queue, setQueue };
 }

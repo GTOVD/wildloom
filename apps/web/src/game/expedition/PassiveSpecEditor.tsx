@@ -155,8 +155,10 @@ function describePassive(def: PassiveDef): string {
 
 // ---------------------------------------------------------------------------
 
-export function PassiveSpecEditor({ unit, index, send, close }: {
+export function PassiveSpecEditor({ unit, index, send, close, roomSlotCap }: {
   unit: Companion; index: number; send: Send; close: () => void;
+  /** WP0-G: room slot cap — tightens the local cap when the room allows fewer. */
+  roomSlotCap?: number;
 }) {
   const catalog = useMemo(() => listCatalogPassives(), []);
   const byId = useMemo(() => new Map(catalog.map(p => [p.id, p])), [catalog]);
@@ -168,7 +170,8 @@ export function PassiveSpecEditor({ unit, index, send, close }: {
   const [family, setFamily] = useState("all");
   const [notice, setNotice] = useState<string>();
 
-  const cap = slotCap(draft, byId);
+  // WP0-G: the room cap wins when it is lower than the build's open slots.
+  const cap = Math.min(slotCap(draft, byId), roomSlotCap ?? Infinity);
   const shown = family === "all" ? catalog : catalog.filter(p => p.family === family);
 
   const toggle = (id: string) => {
@@ -183,9 +186,10 @@ export function PassiveSpecEditor({ unit, index, send, close }: {
 
   return <div>
     <h2>Passive specs · {unit.name}</h2>
-    <p>Equip up to {cap} passives from the catalog. Wild-caught creatures arrive
-      with random picks — every one of them is changeable here. Respec is free;
-      the host validates every save.</p>
+    <p>Equip up to {cap} passives from the catalog{roomSlotCap !== undefined
+      ? ` — this room allows at most ${roomSlotCap} slots per companion` : ""}.
+      Wild-caught creatures arrive with random picks — every one of them is
+      changeable here. Respec is free; the host validates every save.</p>
 
     <h3>Equipped · {draft.length}/{cap}</h3>
     <div className="row" role="status" aria-label={`${draft.length} of ${cap} passive slots used`}>
