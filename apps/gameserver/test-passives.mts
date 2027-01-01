@@ -6,7 +6,8 @@ import { getPassive } from "@wildloom/data";
 import { inspect } from "./src/ecology.js";
 import { emptySave, serialize, validate } from "./src/save.js";
 import {
-  ExpeditionPassiveError, passiveSlotCap, rolledWildPassives, validatePassiveSelection,
+  ExpeditionPassiveError, TRAINER_PASSIVE_CAP, passiveSlotCap, rolledWildPassives,
+  validatePassiveSelection, validateTrainerPassiveSelection,
 } from "./src/passiveLoadout.js";
 import { buildTeam, createBattle, maxHpFor, refStat, STATUS_FAMILY } from "./src/arcadeBattle.js";
 
@@ -144,4 +145,61 @@ test("player passive picks reach live combat: negation cancels the V2 contact la
     negated[1]!.some(line => /Hunter uses Sonic/.test(line)),
     "negation is once-per-battle; the turn-2 strike must contact",
   );
+});
+
+// ---- WP0-F: trainer passives ----
+
+test("trainer loadout: trainer-owned ids only, no dupes, flat cap 5", () => {
+  const five = ["ut_scholar", "ut_scav", "ut_mentor", "ut_trail", "ut_forage"];
+  assert.deepEqual(validateTrainerPassiveSelection(five), five);
+  assert.deepEqual(validateTrainerPassiveSelection([]), []);
+  assert.throws(() => validateTrainerPassiveSelection("ut_scholar"), ExpeditionPassiveError);
+  assert.throws(() => validateTrainerPassiveSelection(["not_a_passive"]), /Unknown/i);
+  // Creature-only passives are rejected on the trainer loadout.
+  assert.throws(() => validateTrainerPassiveSelection(["th_edge"]), /not a trainer passive/i);
+  assert.throws(() => validateTrainerPassiveSelection(["lg_boundless"]), /not a trainer passive/i);
+  assert.throws(() => validateTrainerPassiveSelection([...five, "ut_luck"]), /at most 5/i);
+  assert.throws(() => validateTrainerPassiveSelection(["ut_scholar", "ut_scholar"]), /duplicate/i);
+  assert.equal(TRAINER_PASSIVE_CAP, 5);
+});
+
+test("creature picks reject trainer-owned ids (and the reverse)", () => {
+  assert.throws(() => validatePassiveSelection(["ut_scholar"]), /trainer/i);
+  assert.throws(() => validatePassiveSelection(["lg_enlightened"]), /trainer/i);
+  assert.throws(() => validatePassiveSelection(["ut_nav"]), /trainer/i);
+  // A creature pick mixed with a valid one still rejects.
+  assert.throws(() => validatePassiveSelection(["th_edge", "ut_scav"]), /trainer/i);
+});
+
+test("wild rolls never include trainer-owned passives", () => {
+  const trainerIds = new Set(["ut_scholar", "ut_scav", "ut_mentor", "ut_trail", "ut_forage", "ut_garden", "ut_luck", "ut_nav", "lg_enlightened"]);
+  for (const stage of [1, 2, 3]) {
+    for (const seed of [1, 42, 999]) {
+      for (const id of rolledWildPassives(seed, stage)) {
+        assert.ok(!trainerIds.has(id), `roll ${seed}/${stage} leaked ${id}`);
+      }
+    }
+  }
+});
+
+test("saves round-trip trainerPassives; old saves load without them", () => {
+  const save = emptySave();
+  save.name = "TP";
+  save.team.push({ seed: 11, element: "SO", generation: 2, speciesId: "003", stage: 1 });
+  save.trainerPassives = ["ut_scholar", "ut_luck"];
+  const round = validate(JSON.parse(serialize(save)));
+  assert.deepEqual(round.trainerPassives, ["ut_scholar", "ut_luck"]);
+
+  // Old saves without the field keep loading (none equipped).
+  const save2 = emptySave();
+  save2.name = "TP2";
+  save2.team.push({ seed: 12, element: "TH", generation: 2, speciesId: "003", stage: 1 });
+  const round2 = validate(JSON.parse(serialize(save2)));
+  assert.equal(round2.trainerPassives, undefined);
+
+  // Corrupt lists reject: dupes and over-cap.
+  const bad = { ...JSON.parse(serialize(save)), trainerPassives: ["ut_scholar", "ut_scholar"] };
+  assert.throws(() => validate(bad));
+  const over = { ...JSON.parse(serialize(save)), trainerPassives: ["ut_scholar", "ut_scav", "ut_mentor", "ut_trail", "ut_forage", "ut_luck"] };
+  assert.throws(() => validate(over));
 });
