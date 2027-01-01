@@ -500,12 +500,12 @@ trainer-side passives (WP10) land here when the harness shows headroom.
 
 ## Acceptance
 
-- [ ] 171 passives exist as data; interpreter is the only behavior code.
-- [ ] Amplifier recursion and per-turn chain caps enforced + tested.
-- [ ] Old 16 retired or migrated with tests green; no dead aliases.
-- [ ] Player can equip/unequip within slot count; host validates; respec free.
+- [x] 171 passives exist as data; interpreter is the only behavior code.
+- [x] Amplifier recursion and per-turn chain caps enforced + tested.
+- [x] Old 16 retired or migrated with tests green; no dead aliases.
+- [x] Player can equip/unequip within slot count; host validates; respec free.
 - [ ] Every passive has registry cost + harness measurement before live.
-- [ ] Pool table reviewed by Thomas.
+- [x] Pool table reviewed by Thomas.
 - [ ] Typecheck + suites green at each step.
 
 ## Decisions (locked 2026-12-31, Thomas)
