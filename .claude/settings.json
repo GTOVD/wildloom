@@ -3,10 +3,12 @@
     "GATEGUARD_EXEMPT_GLOBS": "**",
     "GATEGUARD_BASH_ROUTINE_DISABLED": "1"
   },
+  "voiceEnabled": true,
   "permissions": {
     "allow": [
       "Bash(git add *)",
       "Bash(git commit *)",
+      "Bash(git push *)",
       "Bash(git checkout *)",
       "Bash(git status *)",
       "Bash(git log *)",
@@ -33,8 +35,7 @@
       "mcp__plugin_context-mode_context-mode__ctx_insight"
     ],
     "deny": [
-      "Read(./.env)",
-      "Bash(git push *)"
+      "Read(./.env)"
     ]
   }
 }
