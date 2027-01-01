@@ -19,7 +19,7 @@ const token = readFileSync(tokenPath, "utf8").trim();
 const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
 const CH = cfg.channelId;
 const H = { Authorization: "Bot " + token, "Content-Type": "application/json" };
-const api = (p, init) => fetch(`https://discord.com/api/v10${p}`, init).then(async (r) => {
+const api = (p, init) => fetch(`https://discord.com/api/v10${p}`, { headers: H, ...init }).then(async (r) => {
   if (!r.ok) throw new Error(`Discord ${r.status} ${p}: ${(await r.text()).slice(0, 120)}`);
   return r.json();
 });

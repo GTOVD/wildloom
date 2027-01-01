@@ -16,6 +16,7 @@ a direction, E to meet a creature, Space to prepare to swim.
 - [Current design, hosting and controls](docs/EXPEDITION.md)
 - [Battle equations, tests and measured balance](docs/ARCADE-MATH.md)
 - [Small-task roadmap and AI handoff prompt](docs/EXPEDITION-QUEUE.md)
+- [Autonomous factory plan and Discord relay](docs/FACTORY-SCALE-PLAN.md)
 - [Privacy notice](docs/PRIVACY.md)
 
 The original account lobby, Godot and Phaser experiments are separate. Use
