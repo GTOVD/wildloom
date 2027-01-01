@@ -274,6 +274,12 @@ with a quantifiable magnitude — not the old §18 sixteen.
   prints old→new→why diff table (commit it in the message). Run it. Accept:
   every status + every current passive has `{value, formula_id, note}`;
   tier-1 sanity ordering frozen > seared > irradiated.
+  **AMENDED 2027-01-01 per D12** (formulas normative; §3 table wins over the
+  plan's claims): the ordering acceptance is restated as tier-1
+  **frozen > seared > hypothermic** (76 > 30 > 20 under the literal §3
+  formulas); the "frozen most expensive" claim is dropped — the
+  incoming-amplification statuses (waterlogged/fractured/corroded/ionized)
+  are the documented top tier. Original ordering line kept above for history.
 - **Step 3 — pointBuy refactor.** §5: every `COST_*`/`REFUND_*`/
   `ABILITY_POINT_BUDGET` constant becomes a registry getter (same exported
   names); status costing `base × tier_mult`; `PointBuyStatus.status_id`

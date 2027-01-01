@@ -227,3 +227,93 @@ drift-guarded by the combat suite). Simplest compatible option, chosen:
 - **Test infrastructure**: `packages/data` had no `test` script (FACTORY-SETUP
   §5 item 3) — added vitest devDep, `"test": "vitest run"`,
   `vitest.config.ts` (rating/species pattern), `test/balanceValues.test.ts`.
+
+## D11 — WP1 step 2 RED GATE: §3 formulas contradict the acceptance ordering — 2027-01-01
+
+**Halted before building the derivation tool.** Step 2's accept requires
+"every status + every current passive has {value, formula_id, note}" AND
+"tier-1 sanity ordering frozen > seared > irradiated" (with §3 calling frozen
+"the most expensive status, correctly"). Computing §3's formula table
+literally over `status_conditions.json` with the §2 reference block makes
+both claims impossible:
+
+| status | DoT (dot×dur×250) | mitigation shred ((1−m)×dur×60) | incoming amp ((m−1)×dur×60) | denial (chance×dur×40) | precision/acc (|1−m|×dur×30) | outgoing null (dur×20) | base |
+|---|---|---|---|---|---|---|---|
+| seared | 30 | — (offense excluded, D9.3) | — | — | — | — | **30** |
+| hypothermic | 20 | — | — | — | — | — | **20** |
+| frozen | — | 36 (spec 0.70; phys 1.20 is a buff, skipped) | — | 40 (skip 0.50) | — | — | **76** |
+| waterlogged | — | — | 315 (GA .5 + AE .3 + SO .25)×5×60 | — | — | — | **315** |
+| paralyzed | — | — | — | 40 (fail 0.25) | — | — | **40** |
+| fractured | — | 90 (phys 0.70) | 150 (pierce .3 + slash .2)×5×60 | — | — | — | **240** |
+| concussed | — | — | — | — | 45 (precision 0.5) + 27 (accuracy_mod 0.7) | — | **72** |
+| bleeding | 25 | — | — | — | — | — | **25** |
+| corroded | — | 60 (phys+spec 0.80) | 105 (CR 0.35)×5×60 | — | — | — | **165** |
+| irradiated | 22.5 | **90 (spec 0.75)** | — | — | — | — | **112.5** |
+| deafened | — | — | — | — | 45 (precision 0.5) | 60 (SO 0) | **105** |
+| ionized | — | — | 75 (GA+PL 0.25 each)×5×60 | — | — | — | **75** |
+
+Ordering: frozen 76 > seared 30 ✓, but **seared 30 < irradiated 112.5** ✗ and
+frozen is not the most expensive (waterlogged 315, fractured 240, corroded
+165). The contradiction is structural, not tunable: seared prices as DoT-only
+(offense excluded per D9.3/§3), while irradiated's `special_mitigation: 0.75`
+is a 90-pt shred under the formula table's mitigation row — any discount small
+enough to put irradiated under seared (<7.5 pts) also kills frozen's worked
+example, which explicitly counts its 36-pt spec shred. The plan's own worked
+examples are mutually inconsistent: "irradiated ≈ 30" and "deafened ≈ 75"
+(=60+15) silently drop effects the formula table prices (90 and 45→105).
+WP0-E's share-discounted model (incoming_element_share 0.25 etc.) tames
+waterlogged/fractured/corroded but still yields irradiated 45 > seared 30.
+
+**Options for Thomas (human decision — balance design):**
+- **(a) Formulas normative, fix the acceptance**: compute literal values
+  (table above), optionally add WP0-E-style element shares to incoming amps to
+  tame waterlogged/fractured/corroded; restate step 2's ordering check to what
+  the formulas produce (e.g. frozen > seared holds; irradiated/waterlogged
+  top tier) and drop/adjust the "frozen most expensive" claim.
+- **(b) Examples normative**: price DoT + action denial + precision/accuracy +
+  outgoing nullification + incoming amps, but NOT raw mitigation shreds
+  (treat `special_mitigation`/`physical_mitigation` < 1 as unpriced for now).
+  Ordering then holds (frozen 40 > seared 30 > irradiated 22.5), but §3's
+  mitigation row and frozen's worked example need amending, and waterlogged
+  (315) still outranks frozen unless incoming amps get a share discount.
+- **(c) Tune to the claim**: introduce share/discount coefficients (WP0-E
+  precedent) chosen so frozen is the most expensive AND frozen > seared >
+  irradiated — requires design judgment on which discounts are honest.
+
+No tool code was written; the run is halted at step 2 with a clean tree
+(only this D11 entry uncommitted). Step 1 remains committed and ticked.
+
+## D12 — D11 resolved: formulas are normative (Thomas, 2027-01-01)
+
+Thomas picked **option (a)**: the §3 formula table is normative; the
+acceptance ordering is restated to what the formulas produce.
+
+- **Literal computation, summed across all applicable entries.** Each
+  status's base sums every §3 formula row that applies, across *all*
+  applicable `stat_mods` / `incoming_mods` entries (not a representative
+  single entry). This corrects two undercounts in D11's illustrative table:
+  corroded prices both mitigation shreds (phys+spec 0.80 → 120, not 60;
+  base 225, not 165) and ionized both incoming amps (GA+PL → 150, not 75).
+  The waterlogged/fractured rows in D11 already summed multiple entries, so
+  summing is the reading consistent with the plan's own worked example.
+- **No element shares added** (simplest option; the shares in (a) were
+  optional). Consequence, documented not hidden: the incoming-amplification
+  statuses form the top tier — waterlogged 315, fractured 240, corroded 225,
+  ionized 150, irradiated 112.5, deafened 105 — and frozen is NOT the most
+  expensive status. WP0-E-style element shares on incoming amps remain a
+  future tuning option (registry-editable coefficients).
+- **Restated step 2 sanity ordering** (plan amended in place): tier-1
+  `frozen > seared > hypothermic` (76 > 30 > 20) must hold; the "frozen is
+  the most expensive status" claim is dropped.
+- **Unpriced by §3's table, stay unpriced:** offense stat mods (D9.3, WP3),
+  defensive *buffs* (mitigation > 1, e.g. frozen phys 1.2), initiative and
+  recovery mods, `incoming_mods` < 1 (deafened SO 0.5), ally mods,
+  `passive_per_turn`. The tool's diff table lists what it priced per status.
+- **Output shapes:** status entries become `{base, value, tier_mult,
+  formula_id, note}` with `value === base` — `base` keeps the §2 schema and
+  step 3's `base × tier_mult` costing; `value` satisfies step 2's
+  `{value, formula_id, note}` acceptance literally. Passive entries extend
+  additively per D10: WP0-E `{magnitude, formula}` keys stay (drift guard),
+  plus `value` (= magnitude, the WP0-E model already expresses expected
+  stress-points over the reference battle), `formula_id` (effect kinds),
+  `note` (provenance).
