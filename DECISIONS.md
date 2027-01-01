@@ -384,3 +384,14 @@ forecast path or parallel-file contention.
 Flagged for WP2/WP8 (replay-contract review): seed or serialize the duel
 preview math, or isolate these tests from parallel file execution. No gate
 allowlist change (intermittent, pre-existing, out of WP1 scope).
+
+## D16 — ESLint configured for web (Thomas pre-approved, 2027-01-01)
+
+Thomas: "you can go ahead and configure eslint and drop it from the gate, you
+dont need my approval for it." Resolves D14's blocker by fixing the gap:
+`apps/web/.eslintrc.json` (extends `next/core-web-vitals`) + devDeps
+`eslint@^8.57` / `eslint-config-next@^14.2.18`. `next lint` now runs
+non-interactively; the first run surfaced 4 pre-existing
+`react/no-unescaped-entities` errors (AccountLink ×2, Expedition,
+GuestPrivacy) — fixed with `&apos;`. Warnings (exhaustive-deps ×6) left as
+advisory. `pnpm -r lint` exit 0: the lint leg is back in the milestone gate.

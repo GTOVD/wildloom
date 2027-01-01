@@ -64,7 +64,7 @@ export function GuestPrivacy({ worldUrl }: { worldUrl?: string }) {
     <h3>Privacy and deletion</h3>
     <p><a href="/privacy">Privacy notice</a> — guest keys, trainer names, saves, replays, retention, and storage.</p>
     {guestKey ? <>
-      <p>Delete removes this browser's guest key and asks the host to erase the matching save and indexed replays this guest played in. Replay files keep trainer names until a participant deletes them. The guest key stays in the request body.</p>
+      <p>Delete removes this browser&apos;s guest key and asks the host to erase the matching save and indexed replays this guest played in. Replay files keep trainer names until a participant deletes them. The guest key stays in the request body.</p>
       <button type="button" className="dark" disabled={busy} onClick={() => {
         if (!confirm) { setConfirm(true); setError(""); setNotice(""); return; }
         setBusy(true); setError(""); setNotice(""); setHostFailed(false);

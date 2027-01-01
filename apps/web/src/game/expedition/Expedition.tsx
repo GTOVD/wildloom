@@ -454,7 +454,7 @@ function TeamLineup({ lineup, send, close }: { lineup: TeamPreview; send: Send; 
       <h3>Your candidates</h3>
       <div className="preview-grid">{lineup.mine.map((unit, index) =>
         <PreviewCard key={`mine-${index}-${unit.name}`} unit={unit} order={picks.includes(index) ? picks.indexOf(index) : undefined} disabled={!!lineup.locked || !!lineup.result} onPick={() => toggle(index)}/>)}</div>
-      <h3>{lineup.rival}'s candidates</h3>
+      <h3>{lineup.rival}&apos;s candidates</h3>
       <div className="preview-grid">{lineup.theirs.map((unit, index) =>
         <PreviewCard key={`theirs-${index}-${unit.name}`} unit={unit} order={lineup.revealed?.theirs.includes(index) ? lineup.revealed.theirs.indexOf(index) : undefined} disabled/>)}</div>
       {lineup.revealed && <p>Locked order · You: {lineup.revealed.mine.map(i => lineup.mine[i]?.name).join(", ")} · Rival: {lineup.revealed.theirs.map(i => lineup.theirs[i]?.name).join(", ")}</p>}

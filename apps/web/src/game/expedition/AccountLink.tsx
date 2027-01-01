@@ -119,7 +119,7 @@ export function AccountLink({ worldUrl, onLinked }: { worldUrl?: string; onLinke
     ) : <>
       <label className="account-confirm">
         <input type="checkbox" checked={confirm} onChange={e => { setConfirm(e.target.checked); setPreview(undefined); }}/>
-        I own this browser's guest collection and want to attach it.
+        I own this browser&apos;s guest collection and want to attach it.
       </label>
       <button type="button" className="dark" disabled={!confirm || busy} onClick={loadPreview}>Preview collections</button>
       {preview && <div className="account-preview">
@@ -134,7 +134,7 @@ export function AccountLink({ worldUrl, onLinked }: { worldUrl?: string; onLinke
       </div>}
       <label className="account-confirm">
         <input type="checkbox" checked={deleteConfirm} onChange={e => setDeleteConfirm(e.target.checked)}/>
-        Delete this host's linked account collection. Guest keys and guest saves stay.
+        Delete this host&apos;s linked account collection. Guest keys and guest saves stay.
       </label>
       <button type="button" className="dark" disabled={!deleteConfirm || busy} onClick={deleteAccountCollection}>
         Delete linked account collection
