@@ -1914,6 +1914,27 @@ export function createExpedition({
     }
   }
 
+  // WP0-G: host-picked room caps. Only the guest that claimed the room
+  // (first to connect) may change them; the book persists with the room.
+  function applyRoomSettings(g: Guest, msg: Extract<Intent, { t: "roomSettings" }>) {
+    try {
+      const next = validateRoomSettings(msg);
+      const linked = [...guests.values()].filter(other => other !== g && other.link);
+      if (roomSettingsSetter !== undefined && roomSettingsSetter !== g.id && linked.length) {
+        return notice(g, "Only the room host can change room settings.");
+      }
+      roomSettingsSetter ??= g.id;
+      roomSettings = next;
+      writeRoomSettings(directory, next);
+      for (const other of guests.values()) {
+        if (other.link) other.send({ t: "roomSettings", room: { ...next } });
+      }
+      return notice(g, `Room caps set: level ${next.levelCap}, ${next.slotCap} passive slots.`);
+    } catch (err) {
+      notice(g, err instanceof RoomSettingsError ? err.message : "Room settings rejected.");
+    }
+  }
+
   function receive(g: Guest, msg: Intent) {
     if (msg.t === "retry") return retrySave(g);
     if (msg.t === "discover") return considerClaim(g, msg);
@@ -1925,6 +1946,9 @@ export function createExpedition({
     if (mods.isMuted(g.digest) && mutedBlocks(msg.t)) {
       return notice(g, "You are muted and cannot challenge or chat.");
     }
+    // WP0-G: room caps are room-level — the host may set them before
+    // picking a starter (the pre-join adjustment step).
+    if (msg.t === "roomSettings") return applyRoomSettings(g, msg);
     const s = liveSave(g);
     if (!g.save.team.length) {
       if (msg.t === "roll") {
@@ -2222,27 +2246,6 @@ export function createExpedition({
           persist(g, next);
         } catch (err) {
           notice(g, err instanceof ExpeditionPassiveError ? err.message : "Trainer picks rejected.");
-        }
-        return;
-      }
-      case "roomSettings": {
-        // WP0-G: host-picked room caps. Only the guest that claimed the room
-        // (first to connect) may change them; the book persists with the room.
-        try {
-          const next = validateRoomSettings(msg);
-          const linked = [...guests.values()].filter(other => other !== g && other.link);
-          if (roomSettingsSetter !== undefined && roomSettingsSetter !== g.id && linked.length) {
-            return notice(g, "Only the room host can change room settings.");
-          }
-          roomSettingsSetter ??= g.id;
-          roomSettings = next;
-          writeRoomSettings(directory, next);
-          for (const other of guests.values()) {
-            if (other.link) other.send({ t: "roomSettings", room: { ...next } });
-          }
-          return notice(g, `Room caps set: level ${next.levelCap}, ${next.slotCap} passive slots.`);
-        } catch (err) {
-          notice(g, err instanceof RoomSettingsError ? err.message : "Room settings rejected.");
         }
         return;
       }
