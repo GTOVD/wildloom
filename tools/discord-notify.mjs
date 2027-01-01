@@ -1,54 +1,68 @@
 #!/usr/bin/env node
-// Post a short run summary to the Discord #zownbot channel via webhook.
+// Post a run summary to Discord #zownbot.
 // Usage: node tools/discord-notify.mjs "summary text"   (or pipe stdin)
-// Webhook URL: env DISCORD_WEBHOOK_URL, else the untracked file tools/discord-webhook.url
-// The URL is a secret — never commit it (gitignored below tools/discord-webhook.url).
+// Primary: bot token (tools/discord-bot.token) + channel (tools/discord.local.json).
+// Fallback: webhook URL (env DISCORD_WEBHOOK_URL or tools/discord-webhook.url).
+// Also stores the message in tools/discord-last-status.txt for the relay's "status" command.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-function readWebhookUrl() {
-  if (process.env.DISCORD_WEBHOOK_URL?.trim()) return process.env.DISCORD_WEBHOOK_URL.trim();
-  try {
-    const url = readFileSync(join(here, "discord-webhook.url"), "utf8").trim();
-    if (url) return url;
-  } catch {
-    /* file not present */
-  }
-  console.error("No Discord webhook URL: set DISCORD_WEBHOOK_URL or write tools/discord-webhook.url");
-  process.exit(2);
-}
-
 function readMessage() {
   const arg = process.argv.slice(2).join(" ").trim();
   if (arg) return arg;
   try {
-    return readFileSync(0, "utf8").trim(); // stdin
+    return readFileSync(0, "utf8").trim();
   } catch {
     return "";
   }
 }
 
-const url = readWebhookUrl();
-const content = readMessage().slice(0, 1900); // webhook limit safety
+const content = readMessage().slice(0, 1900);
 if (!content) {
   console.error("Empty message — nothing to post.");
   process.exit(2);
 }
+writeFileSync(join(here, "discord-last-status.txt"), content); // for relay "status"
 
-const res = await fetch(url, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ username: "wildloom-factory", content }),
-});
-
-if (!res.ok) {
-  const body = await res.text().catch(() => "");
-  console.error(`Discord webhook POST failed: HTTP ${res.status} ${body.slice(0, 200)}`);
-  console.error(res.status === 403 || res.status === 404 ? "Webhook URL is stale/invalid — create a fresh one in channel settings → integrations → webhooks." : "");
-  process.exit(1);
+// Path 1: bot token + channel id
+try {
+  const token = readFileSync(join(here, "discord-bot.token"), "utf8").trim();
+  const cfg = JSON.parse(readFileSync(join(here, "discord.local.json"), "utf8"));
+  const res = await fetch(`https://discord.com/api/v10/channels/${cfg.channelId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ content }),
+  });
+  if (res.ok) {
+    console.log("Posted to Discord (bot).");
+    process.exit(0);
+  }
+  console.error(`Bot post failed: HTTP ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
+} catch (e) {
+  console.error(`Bot path unavailable: ${e.message}`);
 }
-console.log("Posted to Discord.");
+
+// Path 2: webhook fallback
+try {
+  let url = process.env.DISCORD_WEBHOOK_URL?.trim();
+  if (!url) url = readFileSync(join(here, "discord-webhook.url"), "utf8").trim();
+  if (url) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "wildloom-factory", content }),
+    });
+    if (res.ok) {
+      console.log("Posted to Discord (webhook).");
+      process.exit(0);
+    }
+    console.error(`Webhook POST failed: HTTP ${res.status}`);
+  }
+} catch {
+  /* no webhook configured */
+}
+process.exit(1);

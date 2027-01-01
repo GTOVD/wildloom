@@ -61,5 +61,9 @@ apps/gameserver/balance-uncertainty.json
 apps/gameserver/season-report.json
 apps/gameserver/season-vote.json
 
-# Discord webhook URL (secret, local only)
+# Discord secrets + local state (never commit)
 tools/discord-webhook.url
+tools/discord-bot.token
+tools/discord.local.json
+tools/discord-inbox.jsonl
+tools/discord-last-status.txt
