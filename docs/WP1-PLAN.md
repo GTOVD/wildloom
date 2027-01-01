@@ -267,7 +267,7 @@ with a quantifiable magnitude — not the old §18 sixteen.
   (D10). Evidence: `pnpm --filter @wildloom/data typecheck` clean;
   `pnpm --filter @wildloom/data test` → Test Files 1 passed, Tests 10 passed
   (loader test: bad shapes throw with key name).
-- **Step 2 — Derivation tool.** `tools/derive-balance-values.mts` (§7): reads
+- [x] **Step 2 — Derivation tool.** `tools/derive-balance-values.mts` (§7): reads
   `status_conditions.json`, the passive manifest (§4 — next to the passives
   data, no runtime import), and the registry; recomputes §3/§4 formulas;
   rewrites the registry preserving `"override": true` sections with provenance;
@@ -280,6 +280,19 @@ with a quantifiable magnitude — not the old §18 sixteen.
   formulas); the "frozen most expensive" claim is dropped — the
   incoming-amplification statuses (waterlogged/fractured/corroded/ionized)
   are the documented top tier. Original ordering line kept above for history.
+  **DONE 2027-01-01** — `tools/derive-balance-values.mts` built per §7 + D12
+  (formulas normative, summed across all applicable mods; D11's corroded/ionized
+  undercounts corrected → corroded 225, ionized 150). Statuses re-derived:
+  waterlogged 315, fractured 240, corroded 225, ionized 150, irradiated 112.5,
+  deafened 105, frozen 76, concussed 72, paralyzed 40, seared 30, bleeding 25,
+  hypothermic 20 — every entry `{base, value, tier_mult, formula_id, note}`.
+  174 passives extended additively `{value, formula_id, note}` (value = WP0-E
+  magnitude, D10); override-preservation + catalog-sync fail-fast + diff table
+  implemented. Evidence: tool sanity `frozen 76 > seared 30 > hypothermic 20
+  PASS`; `pnpm --filter @wildloom/data typecheck` clean;
+  `pnpm --filter @wildloom/data test` → Test Files 1 passed, Tests 10 passed;
+  `pnpm --filter @wildloom/combat test` → Test Files 9 passed, Tests 102
+  passed + 1 todo (WP0-E drift guard green on the rewritten registry).
 - **Step 3 — pointBuy refactor.** §5: every `COST_*`/`REFUND_*`/
   `ABILITY_POINT_BUDGET` constant becomes a registry getter (same exported
   names); status costing `base × tier_mult`; `PointBuyStatus.status_id`

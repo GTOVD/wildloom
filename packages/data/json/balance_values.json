@@ -86,702 +86,1223 @@
   "passives": {
     "th_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "th_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "th_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "cy_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "cy_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "cy_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "aq_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "aq_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "aq_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "ga_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "ga_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "ga_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "mi_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "mi_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "mi_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "fl_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "fl_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "fl_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "ae_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "ae_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "ae_flow": {
       "magnitude": 3.6,
-      "formula": "evasion_stack"
+      "formula": "evasion_stack",
+      "value": 3.6,
+      "formula_id": "evasion_stack",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (evasion_stack); value mirrors magnitude per D10"
     },
     "lu_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "lu_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "lu_flow": {
       "magnitude": 2,
-      "formula": "target_stat_mod"
+      "formula": "target_stat_mod",
+      "value": 2,
+      "formula_id": "target_stat_mod",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (target_stat_mod); value mirrors magnitude per D10"
     },
     "vo_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "vo_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "vo_flow": {
       "magnitude": 2.4,
-      "formula": "target_stat_mod"
+      "formula": "target_stat_mod",
+      "value": 2.4,
+      "formula_id": "target_stat_mod",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (target_stat_mod); value mirrors magnitude per D10"
     },
     "so_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "so_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "so_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "cr_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "cr_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "cr_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "pl_edge": {
       "magnitude": 12.2,
-      "formula": "damage_mult ×0.50"
+      "formula": "damage_mult ×0.50",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.50); value mirrors magnitude per D10"
     },
     "pl_ward": {
       "magnitude": 28.8,
-      "formula": "resist_mult"
+      "formula": "resist_mult",
+      "value": 28.8,
+      "formula_id": "resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_mult); value mirrors magnitude per D10"
     },
     "pl_flow": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "st_vitality": {
       "magnitude": 3.2,
-      "formula": "stat_pct"
+      "formula": "stat_pct",
+      "value": 3.2,
+      "formula_id": "stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_pct); value mirrors magnitude per D10"
     },
     "st_endless": {
       "magnitude": 2.7,
-      "formula": "regen_pct ×0.45"
+      "formula": "regen_pct ×0.45",
+      "value": 2.7,
+      "formula_id": "regen_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (regen_pct ×0.45); value mirrors magnitude per D10"
     },
     "po_might": {
       "magnitude": 14.4,
-      "formula": "damage_flat"
+      "formula": "damage_flat",
+      "value": 14.4,
+      "formula_id": "damage_flat",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_flat); value mirrors magnitude per D10"
     },
     "po_brute": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "pm_iron": {
       "magnitude": 2.9,
-      "formula": "stat_pct"
+      "formula": "stat_pct",
+      "value": 2.9,
+      "formula_id": "stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_pct); value mirrors magnitude per D10"
     },
     "pm_guard": {
       "magnitude": 3,
-      "formula": "guard_mult"
+      "formula": "guard_mult",
+      "value": 3,
+      "formula_id": "guard_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (guard_mult); value mirrors magnitude per D10"
     },
     "so_focus": {
       "magnitude": 14.4,
-      "formula": "damage_flat"
+      "formula": "damage_flat",
+      "value": 14.4,
+      "formula_id": "damage_flat",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_flat); value mirrors magnitude per D10"
     },
     "so_arcane": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "sm_veil": {
       "magnitude": 2.9,
-      "formula": "stat_pct"
+      "formula": "stat_pct",
+      "value": 2.9,
+      "formula_id": "stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_pct); value mirrors magnitude per D10"
     },
     "sm_dispel": {
       "magnitude": 6,
-      "formula": "status_duration"
+      "formula": "status_duration",
+      "value": 6,
+      "formula_id": "status_duration",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_duration); value mirrors magnitude per D10"
     },
     "in_swift": {
       "magnitude": 3,
-      "formula": "stat_flat"
+      "formula": "stat_flat",
+      "value": 3,
+      "formula_id": "stat_flat",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_flat); value mirrors magnitude per D10"
     },
     "in_quick": {
       "magnitude": 13,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 13,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "pr_keen": {
       "magnitude": 3,
-      "formula": "stat_flat"
+      "formula": "stat_flat",
+      "value": 3,
+      "formula_id": "stat_flat",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_flat); value mirrors magnitude per D10"
     },
     "pr_tracker": {
       "magnitude": 10.4,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 10.4,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "rc_rapid": {
       "magnitude": 4,
-      "formula": "decay_mult"
+      "formula": "decay_mult",
+      "value": 4,
+      "formula_id": "decay_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (decay_mult); value mirrors magnitude per D10"
     },
     "rc_limp": {
       "magnitude": 2.7,
-      "formula": "regen_pct ×0.45"
+      "formula": "regen_pct ×0.45",
+      "value": 2.7,
+      "formula_id": "regen_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (regen_pct ×0.45); value mirrors magnitude per D10"
     },
     "cp_conduit": {
       "magnitude": 6,
-      "formula": "impulse_mult"
+      "formula": "impulse_mult",
+      "value": 6,
+      "formula_id": "impulse_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult); value mirrors magnitude per D10"
     },
     "cp_overclock": {
       "magnitude": 6.3,
-      "formula": "impulse_mult + self_impulse"
+      "formula": "impulse_mult + self_impulse",
+      "value": 6.3,
+      "formula_id": "impulse_mult+self_impulse",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + self_impulse); value mirrors magnitude per D10"
     },
     "md_skull": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "md_conc": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "md_lance": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "md_point": {
       "magnitude": 2,
-      "formula": "pierce_add"
+      "formula": "pierce_add",
+      "value": 2,
+      "formula_id": "pierce_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (pierce_add); value mirrors magnitude per D10"
     },
     "md_flay": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "md_gash": {
       "magnitude": 21.6,
-      "formula": "impulse_add"
+      "formula": "impulse_add",
+      "value": 21.6,
+      "formula_id": "impulse_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_add); value mirrors magnitude per D10"
     },
     "ac_knock": {
       "magnitude": 9,
-      "formula": "impulse_mult"
+      "formula": "impulse_mult",
+      "value": 9,
+      "formula_id": "impulse_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult); value mirrors magnitude per D10"
     },
     "ac_magnet": {
       "magnitude": 9,
-      "formula": "impulse_mult"
+      "formula": "impulse_mult",
+      "value": 9,
+      "formula_id": "impulse_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult); value mirrors magnitude per D10"
     },
     "ac_press": {
       "magnitude": 9,
-      "formula": "impulse_mult"
+      "formula": "impulse_mult",
+      "value": 9,
+      "formula_id": "impulse_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult); value mirrors magnitude per D10"
     },
     "sx_burn": {
       "magnitude": 16.1,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 16.1,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_cold": {
       "magnitude": 2.8,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 2.8,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_zero": {
       "magnitude": 6,
-      "formula": "status_duration"
+      "formula": "status_duration",
+      "value": 6,
+      "formula_id": "status_duration",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_duration); value mirrors magnitude per D10"
     },
     "sx_flood": {
       "magnitude": 1.8,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 1.8,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_nerve": {
       "magnitude": 2.1,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 2.1,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_bone": {
       "magnitude": 1.3,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 1.3,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_brain": {
       "magnitude": 1.3,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 1.3,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_blood": {
       "magnitude": 12.5,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 12.5,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_rust": {
       "magnitude": 1.5,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 1.5,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_fallout": {
       "magnitude": 24,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 24,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "sx_deaf": {
       "magnitude": 6,
-      "formula": "status_duration"
+      "formula": "status_duration",
+      "value": 6,
+      "formula_id": "status_duration",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_duration); value mirrors magnitude per D10"
     },
     "sx_charge": {
       "magnitude": 3.8,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 3.8,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "cv_flash": {
       "magnitude": 3,
-      "formula": "curve_amp"
+      "formula": "curve_amp",
+      "value": 3,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp); value mirrors magnitude per D10"
     },
     "cv_linger": {
       "magnitude": 2,
-      "formula": "curve_extend"
+      "formula": "curve_extend",
+      "value": 2,
+      "formula_id": "curve_extend",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_extend); value mirrors magnitude per D10"
     },
     "cv_slow": {
       "magnitude": 3,
-      "formula": "curve_amp"
+      "formula": "curve_amp",
+      "value": 3,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp); value mirrors magnitude per D10"
     },
     "cv_peak": {
       "magnitude": 1.4,
-      "formula": "curve_amp ×0.45"
+      "formula": "curve_amp ×0.45",
+      "value": 1.4,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp ×0.45); value mirrors magnitude per D10"
     },
     "cv_shock": {
       "magnitude": 3.6,
-      "formula": "curve_amp"
+      "formula": "curve_amp",
+      "value": 3.6,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp); value mirrors magnitude per D10"
     },
     "cv_spasm": {
       "magnitude": 4.5,
-      "formula": "curve_amplitude"
+      "formula": "curve_amplitude",
+      "value": 4.5,
+      "formula_id": "curve_amplitude",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amplitude); value mirrors magnitude per D10"
     },
     "cv_press": {
       "magnitude": 2,
-      "formula": "threshold_shift"
+      "formula": "threshold_shift",
+      "value": 2,
+      "formula_id": "threshold_shift",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (threshold_shift); value mirrors magnitude per D10"
     },
     "cv_bar": {
       "magnitude": 3,
-      "formula": "curve_amp"
+      "formula": "curve_amp",
+      "value": 3,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp); value mirrors magnitude per D10"
     },
     "ct_first": {
       "magnitude": 0.9,
-      "formula": "priority_add ×0.45"
+      "formula": "priority_add ×0.45",
+      "value": 0.9,
+      "formula_id": "priority_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (priority_add ×0.45); value mirrors magnitude per D10"
     },
     "ct_last": {
       "magnitude": 22.7,
-      "formula": "damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45"
+      "formula": "damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45",
+      "value": 22.7,
+      "formula_id": "damage_mult+stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45); value mirrors magnitude per D10"
     },
     "ct_hunt": {
       "magnitude": 15.6,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 15.6,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "ct_exec": {
       "magnitude": 19.4,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 19.4,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "ct_giant": {
       "magnitude": 13,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 13,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "ct_momentum": {
       "magnitude": 8,
-      "formula": "stack_damage"
+      "formula": "stack_damage",
+      "value": 8,
+      "formula_id": "stack_damage",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stack_damage); value mirrors magnitude per D10"
     },
     "ct_adren": {
       "magnitude": 8.7,
-      "formula": "stat_flat ×0.45 + damage_mult ×0.45"
+      "formula": "stat_flat ×0.45 + damage_mult ×0.45",
+      "value": 8.7,
+      "formula_id": "stat_flat+damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_flat ×0.45 + damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "ct_jugg": {
       "magnitude": 2.2,
-      "formula": "stat_flat + stat_pct + stat_pct"
+      "formula": "stat_flat + stat_pct + stat_pct",
+      "value": 2.2,
+      "formula_id": "stat_flat+stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_flat + stat_pct + stat_pct); value mirrors magnitude per D10"
     },
     "ct_glass": {
       "magnitude": 36,
-      "formula": "damage_mult + stat_pct + stat_pct"
+      "formula": "damage_mult + stat_pct + stat_pct",
+      "value": 36,
+      "formula_id": "damage_mult+stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult + stat_pct + stat_pct); value mirrors magnitude per D10"
     },
     "ct_fortune": {
       "magnitude": 3,
-      "formula": "crit_add"
+      "formula": "crit_add",
+      "value": 3,
+      "formula_id": "crit_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (crit_add); value mirrors magnitude per D10"
     },
     "ct_versatile": {
       "magnitude": 11.5,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 11.5,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "ct_solo": {
       "magnitude": 16.2,
-      "formula": "damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45"
+      "formula": "damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45",
+      "value": 16.2,
+      "formula_id": "damage_mult+stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45 + stat_pct ×0.45 + stat_pct ×0.45); value mirrors magnitude per D10"
     },
     "ut_scholar": {
       "magnitude": 2,
-      "formula": "xp_mult"
+      "formula": "xp_mult",
+      "value": 2,
+      "formula_id": "xp_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (xp_mult); value mirrors magnitude per D10"
     },
     "ut_tactic": {
       "magnitude": 4,
-      "formula": "cooldown_mult"
+      "formula": "cooldown_mult",
+      "value": 4,
+      "formula_id": "cooldown_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (cooldown_mult); value mirrors magnitude per D10"
     },
     "ut_scav": {
       "magnitude": 0.9,
-      "formula": "marks_add ×0.45"
+      "formula": "marks_add ×0.45",
+      "value": 0.9,
+      "formula_id": "marks_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (marks_add ×0.45); value mirrors magnitude per D10"
     },
     "ut_adapt": {
       "magnitude": 8.6,
-      "formula": "resist_adaptive"
+      "formula": "resist_adaptive",
+      "value": 8.6,
+      "formula_id": "resist_adaptive",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (resist_adaptive); value mirrors magnitude per D10"
     },
     "ut_focus2": {
       "magnitude": 1.1,
-      "formula": "accuracy_mod ×0.45"
+      "formula": "accuracy_mod ×0.45",
+      "value": 1.1,
+      "formula_id": "accuracy_mod",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (accuracy_mod ×0.45); value mirrors magnitude per D10"
     },
     "ut_resil": {
       "magnitude": 2,
-      "formula": "status_resist_add"
+      "formula": "status_resist_add",
+      "value": 2,
+      "formula_id": "status_resist_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_resist_add); value mirrors magnitude per D10"
     },
     "ut_trail": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "ut_forage": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "ut_garden": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "ut_luck": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "ut_nav": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "ut_mentor": {
       "magnitude": 0,
-      "formula": "world"
+      "formula": "world",
+      "value": 0,
+      "formula_id": "world",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (world); value mirrors magnitude per D10"
     },
     "amp_phys": {
       "magnitude": 14.4,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 14.4,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "amp_spec": {
       "magnitude": 14.4,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 14.4,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "amp_elem": {
       "magnitude": 12.2,
-      "formula": "damage_mult"
+      "formula": "damage_mult",
+      "value": 12.2,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult); value mirrors magnitude per D10"
     },
     "amp_status": {
       "magnitude": 4.1,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 4.1,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "amp_curve": {
       "magnitude": 3,
-      "formula": "curve_amp"
+      "formula": "curve_amp",
+      "value": 3,
+      "formula_id": "curve_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (curve_amp); value mirrors magnitude per D10"
     },
     "amp_accum": {
       "magnitude": 6,
-      "formula": "impulse_mult"
+      "formula": "impulse_mult",
+      "value": 6,
+      "formula_id": "impulse_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult); value mirrors magnitude per D10"
     },
     "amp_cond": {
       "magnitude": 10,
-      "formula": "amp_family"
+      "formula": "amp_family",
+      "value": 10,
+      "formula_id": "amp_family",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_family); value mirrors magnitude per D10"
     },
     "amp_util": {
       "magnitude": 10,
-      "formula": "amp_family"
+      "formula": "amp_family",
+      "value": 10,
+      "formula_id": "amp_family",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_family); value mirrors magnitude per D10"
     },
     "amp_stat": {
       "magnitude": 8,
-      "formula": "amp_family"
+      "formula": "amp_family",
+      "value": 8,
+      "formula_id": "amp_family",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_family); value mirrors magnitude per D10"
     },
     "amp_chain": {
       "magnitude": 12,
-      "formula": "amp_family"
+      "formula": "amp_family",
+      "value": 12,
+      "formula_id": "amp_family",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_family); value mirrors magnitude per D10"
     },
     "amp_amp": {
       "magnitude": 4,
-      "formula": "amp_passive_damage"
+      "formula": "amp_passive_damage",
+      "value": 4,
+      "formula_id": "amp_passive_damage",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_passive_damage); value mirrors magnitude per D10"
     },
     "amp_regen": {
       "magnitude": 10,
-      "formula": "amp_effect"
+      "formula": "amp_effect",
+      "value": 10,
+      "formula_id": "amp_effect",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_effect); value mirrors magnitude per D10"
     },
     "amp_guard": {
       "magnitude": 8,
-      "formula": "amp_effect"
+      "formula": "amp_effect",
+      "value": 8,
+      "formula_id": "amp_effect",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_effect); value mirrors magnitude per D10"
     },
     "amp_dot": {
       "magnitude": 8,
-      "formula": "amp_effect"
+      "formula": "amp_effect",
+      "value": 8,
+      "formula_id": "amp_effect",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_effect); value mirrors magnitude per D10"
     },
     "amp_wild": {
       "magnitude": 13,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 13,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "amp_duel": {
       "magnitude": 13,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 13,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "ch_status_start": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_status_stack": {
       "magnitude": 0.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 0.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_elem_chain": {
       "magnitude": 6.5,
-      "formula": "chain_trigger ×0.50"
+      "formula": "chain_trigger ×0.50",
+      "value": 6.5,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.50); value mirrors magnitude per D10"
     },
     "ch_heat_ignite": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_wet_conduct": {
       "magnitude": 7.3,
-      "formula": "chain_trigger ×0.50"
+      "formula": "chain_trigger ×0.50",
+      "value": 7.3,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.50); value mirrors magnitude per D10"
     },
     "ch_fracture_window": {
       "magnitude": 7.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 7.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_bleed_stalk": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_corrode_etch": {
       "magnitude": 5.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 5.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_charge_overload": {
       "magnitude": 5.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 5.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_sonic_resonance": {
       "magnitude": 1.4,
-      "formula": "chain_trigger ×0.50"
+      "formula": "chain_trigger ×0.50",
+      "value": 1.4,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.50); value mirrors magnitude per D10"
     },
     "ch_void_sink": {
       "magnitude": 5.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 5.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_bio_bloom": {
       "magnitude": 1.9,
-      "formula": "chain_trigger ×0.50"
+      "formula": "chain_trigger ×0.50",
+      "value": 1.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.50); value mirrors magnitude per D10"
     },
     "ch_ion_storm": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_guard_break": {
       "magnitude": 7.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 7.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_setup_payoff": {
       "magnitude": 5.8,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 5.8,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_switch_pressure": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_kill_chain": {
       "magnitude": 1.6,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 1.6,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_first_blood": {
       "magnitude": 4.7,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 4.7,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_counter_chain": {
       "magnitude": 3.9,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.9,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_low_hp_chain": {
       "magnitude": 2.2,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 2.2,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_multi_hit": {
       "magnitude": 1.6,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 1.6,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_dot_synergy": {
       "magnitude": 2.7,
-      "formula": "status_amp"
+      "formula": "status_amp",
+      "value": 2.7,
+      "formula_id": "status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_amp); value mirrors magnitude per D10"
     },
     "ch_amp_synergy": {
       "magnitude": 0.5,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 0.5,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "ch_family_focus": {
       "magnitude": 3.1,
-      "formula": "chain_trigger ×0.45"
+      "formula": "chain_trigger ×0.45",
+      "value": 3.1,
+      "formula_id": "chain_trigger",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (chain_trigger ×0.45); value mirrors magnitude per D10"
     },
     "dom_th": {
       "magnitude": 36,
-      "formula": "impulse_mult + status_duration"
+      "formula": "impulse_mult + status_duration",
+      "value": 36,
+      "formula_id": "impulse_mult+status_duration",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_duration); value mirrors magnitude per D10"
     },
     "dom_cy": {
       "magnitude": 36,
-      "formula": "impulse_mult + status_duration"
+      "formula": "impulse_mult + status_duration",
+      "value": 36,
+      "formula_id": "impulse_mult+status_duration",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_duration); value mirrors magnitude per D10"
     },
     "dom_aq": {
       "magnitude": 31.8,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 31.8,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_ga": {
       "magnitude": 32.1,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 32.1,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_mi": {
       "magnitude": 31.3,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 31.3,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_fl": {
       "magnitude": 36,
-      "formula": "impulse_mult + regen_pct"
+      "formula": "impulse_mult + regen_pct",
+      "value": 36,
+      "formula_id": "impulse_mult+regen_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + regen_pct); value mirrors magnitude per D10"
     },
     "dom_ae": {
       "magnitude": 0.8,
-      "formula": "evasion_add"
+      "formula": "evasion_add",
+      "value": 0.8,
+      "formula_id": "evasion_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (evasion_add); value mirrors magnitude per D10"
     },
     "dom_lu": {
       "magnitude": 31.3,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 31.3,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_vo": {
       "magnitude": 30.8,
-      "formula": "impulse_mult + target_stat_mod"
+      "formula": "impulse_mult + target_stat_mod",
+      "value": 30.8,
+      "formula_id": "impulse_mult+target_stat_mod",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + target_stat_mod); value mirrors magnitude per D10"
     },
     "dom_so": {
       "magnitude": 33.6,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 33.6,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_cr": {
       "magnitude": 31.5,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 31.5,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "dom_pl": {
       "magnitude": 33.8,
-      "formula": "impulse_mult + status_amp"
+      "formula": "impulse_mult + status_amp",
+      "value": 33.8,
+      "formula_id": "impulse_mult+status_amp",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (impulse_mult + status_amp); value mirrors magnitude per D10"
     },
     "lg_phoenix": {
       "magnitude": 16,
-      "formula": "survive"
+      "formula": "survive",
+      "value": 16,
+      "formula_id": "survive",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (survive); value mirrors magnitude per D10"
     },
     "lg_overdrive": {
       "magnitude": 32.4,
-      "formula": "damage_mult ×0.45"
+      "formula": "damage_mult ×0.45",
+      "value": 32.4,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "lg_bulwark": {
       "magnitude": 8.1,
-      "formula": "stat_pct ×0.45 + stat_pct ×0.45"
+      "formula": "stat_pct ×0.45 + stat_pct ×0.45",
+      "value": 8.1,
+      "formula_id": "stat_pct",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_pct ×0.45 + stat_pct ×0.45); value mirrors magnitude per D10"
     },
     "lg_harmony": {
       "magnitude": 32,
-      "formula": "damage_mult + resist_mult"
+      "formula": "damage_mult + resist_mult",
+      "value": 32,
+      "formula_id": "damage_mult+resist_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult + resist_mult); value mirrors magnitude per D10"
     },
     "lg_sovereign": {
       "magnitude": 20,
-      "formula": "status_uncurable"
+      "formula": "status_uncurable",
+      "value": 20,
+      "formula_id": "status_uncurable",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (status_uncurable); value mirrors magnitude per D10"
     },
     "lg_chain_sage": {
       "magnitude": 12,
-      "formula": "amp_family"
+      "formula": "amp_family",
+      "value": 12,
+      "formula_id": "amp_family",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_family); value mirrors magnitude per D10"
     },
     "lg_amp_sage": {
       "magnitude": 4,
-      "formula": "amp_passive_damage"
+      "formula": "amp_passive_damage",
+      "value": 4,
+      "formula_id": "amp_passive_damage",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (amp_passive_damage); value mirrors magnitude per D10"
     },
     "lg_swift": {
       "magnitude": 1.8,
-      "formula": "priority_add ×0.45"
+      "formula": "priority_add ×0.45",
+      "value": 1.8,
+      "formula_id": "priority_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (priority_add ×0.45); value mirrors magnitude per D10"
     },
     "lg_untouchable": {
       "magnitude": 20,
-      "formula": "nullify_first"
+      "formula": "nullify_first",
+      "value": 20,
+      "formula_id": "nullify_first",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (nullify_first); value mirrors magnitude per D10"
     },
     "lg_apex": {
       "magnitude": 38.9,
-      "formula": "damage_mult ×0.45 + damage_mult ×0.45"
+      "formula": "damage_mult ×0.45 + damage_mult ×0.45",
+      "value": 38.9,
+      "formula_id": "damage_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (damage_mult ×0.45 + damage_mult ×0.45); value mirrors magnitude per D10"
     },
     "lg_enlightened": {
       "magnitude": 10,
-      "formula": "xp_mult + marks_mult"
+      "formula": "xp_mult + marks_mult",
+      "value": 10,
+      "formula_id": "xp_mult+marks_mult",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (xp_mult + marks_mult); value mirrors magnitude per D10"
     },
     "lg_boundless": {
       "magnitude": 12,
-      "formula": "slot_add"
+      "formula": "slot_add",
+      "value": 12,
+      "formula_id": "slot_add",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (slot_add); value mirrors magnitude per D10"
     },
     "ct_counter": {
       "magnitude": 22,
-      "formula": "negate"
+      "formula": "negate",
+      "value": 22,
+      "formula_id": "negate",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (negate); value mirrors magnitude per D10"
     },
     "ac_discharge": {
       "magnitude": 18,
-      "formula": "threshold_discharge"
+      "formula": "threshold_discharge",
+      "value": 18,
+      "formula_id": "threshold_discharge",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (threshold_discharge); value mirrors magnitude per D10"
     },
     "ct_grit": {
       "magnitude": 6.3,
-      "formula": "stat_buff ×0.45"
+      "formula": "stat_buff ×0.45",
+      "value": 6.3,
+      "formula_id": "stat_buff",
+      "note": "WP0-E magnitude model: expected stress-points over the 12-turn reference battle (stat_buff ×0.45); value mirrors magnitude per D10"
     }
   },
-
   "budget": {
     "_doc": "WP1 point-buy budgets (V3 §5.1).",
     "ability_cap": 100,
@@ -790,11 +1311,11 @@
   },
   "stress": {
     "_doc": "WP1: 1 point = 1 stress/turn delivered.",
-    "points_per_unit": 1.0
+    "points_per_unit": 1
   },
   "curve_mult": {
     "_doc": "WP1 delivery-shape price multipliers.",
-    "decay": 1.0,
+    "decay": 1,
     "ramp": 0.9,
     "oscillate": 0.95,
     "threshold": 1.05
@@ -807,28 +1328,177 @@
     "pierce_exponent": 1.5
   },
   "statuses": {
-    "_doc": "WP1 point-economy status pricing: cost(tier) = base x tier_mult[tier]. PLACEHOLDER bases seeded from WP0-E status_bases (same derivation coefficients, D10); tools/derive-balance-values.mts (WP1 step 2) regenerates them. Offense stat mods excluded per D9(3). Unknown status ids warn, never fail, so the registry can lead status_conditions.json by one commit.",
-    "seared": { "base": 32.1, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "hypothermic": { "base": 28.4, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "frozen": { "base": 50, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "waterlogged": { "base": 17.8, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "paralyzed": { "base": 20.5, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "fractured": { "base": 25.5, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "concussed": { "base": 26.7, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "bleeding": { "base": 25, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "corroded": { "base": 29.2, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "irradiated": { "base": 48, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "deafened": { "base": 18, "tier_mult": [0, 1.0, 1.8, 3.2] },
-    "ionized": { "base": 7.5, "tier_mult": [0, 1.0, 1.8, 3.2] }
+    "_doc": "WP1 point-economy status pricing: cost(tier) = base × tier_mult[tier]. DERIVED by tools/derive-balance-values.mts from status_conditions.json via the §3 formula table with the `reference` anchors; formulas are normative (D12) — values are summed across all applicable stat/incoming mods, offense mods wait for WP3 (D9.3). `value` mirrors `base` (step 2 acceptance shape). Manual overrides: set \"override\": true + a note on an entry to have the tool preserve it.",
+    "seared": {
+      "base": 30,
+      "value": 30,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.dot",
+      "note": "dot 0.03×4×250=30"
+    },
+    "hypothermic": {
+      "base": 20,
+      "value": 20,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.dot",
+      "note": "dot 0.02×4×250=20"
+    },
+    "frozen": {
+      "base": 76,
+      "value": 76,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.shred+denial",
+      "note": "shred special_mitigation (1−0.7)×2×60×40/40=36; denial 0.5×2×40=40"
+    },
+    "waterlogged": {
+      "base": 315,
+      "value": 315,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.amp",
+      "note": "amp GA (1.5−1)×5×60=150; amp AE (1.3−1)×5×60=90; amp SO (1.25−1)×5×60=75"
+    },
+    "paralyzed": {
+      "base": 40,
+      "value": 40,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.denial",
+      "note": "denial 0.25×4×40=40"
+    },
+    "fractured": {
+      "base": 240,
+      "value": 240,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.shred+amp",
+      "note": "shred physical_mitigation (1−0.7)×5×60×40/40=90; amp piercing (1.3−1)×5×60=90; amp slashing (1.2−1)×5×60=60"
+    },
+    "concussed": {
+      "base": 72,
+      "value": 72,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.precision",
+      "note": "precision |1−0.5|×3×60/2=45; accuracy |1−0.7|×3×60/2=27"
+    },
+    "bleeding": {
+      "base": 25,
+      "value": 25,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.dot",
+      "note": "dot 0.025×4×250=25"
+    },
+    "corroded": {
+      "base": 225,
+      "value": 225,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.shred+amp",
+      "note": "shred physical_mitigation (1−0.8)×5×60×40/40=60; shred special_mitigation (1−0.8)×5×60×40/40=60; amp CR (1.35−1)×5×60=105"
+    },
+    "irradiated": {
+      "base": 112.5,
+      "value": 112.5,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.dot+shred",
+      "note": "dot 0.015×6×250=22.5; shred special_mitigation (1−0.75)×6×60×40/40=90"
+    },
+    "deafened": {
+      "base": 105,
+      "value": 105,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.precision+nullify",
+      "note": "precision |1−0.5|×3×60/2=45; nullify SO 0×3×40/2=60"
+    },
+    "ionized": {
+      "base": 150,
+      "value": 150,
+      "tier_mult": [
+        0,
+        1,
+        1.8,
+        3.2
+      ],
+      "formula_id": "s3.amp",
+      "note": "amp GA (1.25−1)×5×60=75; amp PL (1.25−1)×5×60=75"
+    }
   },
-  "status_tier_mult": [0, 1.0, 1.8, 3.2],
+  "status_tier_mult": [
+    0,
+    1,
+    1.8,
+    3.2
+  ],
   "status_max": 2,
   "specials": {
     "_doc": "WP1 rider registry; WP3 expands the list. _default is the fallback price for unlisted riders.",
-    "reflect": { "base": 14, "level2_mult": 1.85 },
-    "thermal_sink": { "base": 12, "level2_mult": 1.85 },
-    "ground_charge": { "base": 12, "level2_mult": 1.85 },
-    "_default": { "base": 14, "level2_mult": 1.85 }
+    "reflect": {
+      "base": 14,
+      "level2_mult": 1.85
+    },
+    "thermal_sink": {
+      "base": 12,
+      "level2_mult": 1.85
+    },
+    "ground_charge": {
+      "base": 12,
+      "level2_mult": 1.85
+    },
+    "_default": {
+      "base": 14,
+      "level2_mult": 1.85
+    }
   },
   "special_max": 2,
   "special_level_max": 2,
