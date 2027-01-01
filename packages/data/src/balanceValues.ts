@@ -163,6 +163,11 @@ function reqNumAt(input: unknown, path: string, min: number, max?: number): numb
     }
     return direct;
   }
+  if (!path.includes(".")) {
+    // Top-level scalar (e.g. status_max) that is absent or not a number —
+    // don't misreport it as a missing "section".
+    throw new Error(`balance_values.json: ${path} must be a finite number`);
+  }
   const sectionPath = path.split(".")[0] as string;
   const section = leaf(input, sectionPath);
   if (section === null || typeof section !== "object") {
@@ -266,7 +271,10 @@ export function validateBalanceSections(input: unknown): void {
     throw new Error("balance_values.json: specials._default must be an object");
   }
   for (const [id, entry] of Object.entries(sp)) {
-    if (entry === null || typeof entry !== "object") continue; // _doc
+    if (id.startsWith("_")) continue; // _doc and friends
+    if (entry === null || typeof entry !== "object") {
+      throw new Error(`balance_values.json: specials.${id} must be an object`);
+    }
     const e = entry as Record<string, unknown>;
     if (!isNum(e.base) || e.base <= 0) {
       throw new Error(`balance_values.json: specials.${id}.base must be a finite number > 0`);

@@ -186,6 +186,14 @@ for (const [id, stRaw] of Object.entries(statusJson)) {
   statusRows.push({ id, old: old?.base, d, preserved: false });
 }
 
+// Preserve registry statuses absent from status_conditions.json (§7.3
+// preservation contract — milestone review fix: they used to be dropped
+// silently while the warning below claimed they were kept).
+for (const [id, entry] of Object.entries(oldStatuses)) {
+  if (id.startsWith("_")) continue;
+  if (!(id in newStatuses)) newStatuses[id] = entry;
+}
+
 // Passives: additive extension. Catalog ↔ registry sync is fail-fast.
 const oldPassives = (balance.passives ?? {}) as Record<string, any>;
 const newPassives: Record<string, any> = {};
@@ -226,6 +234,9 @@ for (const id of catalogIds) {
 }
 
 const orphanPassives = Object.keys(oldPassives).filter((k) => !k.startsWith("_") && !catalogIds.includes(k));
+// Keep orphans verbatim (§7.3) — milestone review fix: they used to be
+// dropped by the assignment below despite the "(kept)" warning.
+for (const id of orphanPassives) newPassives[id] = oldPassives[id];
 
 if (missing.length) {
   console.error(

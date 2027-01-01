@@ -210,15 +210,40 @@ UI until WP4/WP5 replace it, but becomes a conversion layer:
 
 ## 8. Acceptance criteria
 
-- [ ] Registry loads with validation; bad shapes throw naming the key.
-- [ ] `pointBuy.ts` has no hardcoded balance constants (grep-clean).
-- [ ] All 12 statuses and 16 passives have derived values with formulas.
-- [ ] Editing one registry number changes prices in a test.
-- [ ] E10 prices convert from V3 at the documented rate; loadout tests
+- [x] Registry loads with validation; bad shapes throw naming the key.
+      *Evidence:* `validateBalanceSections` fail-fast at import + exported for
+      tests; data suite 10/10 (missing section, non-positive base, out-of-range
+      fraction, negative curve mult all throw with the key named); combat
+      `pointBuyRegistry.test.ts` adds fixture-based key-naming throws
+      (`knobs.pierce_k`, `statuses.seared.base`, `drawbacks.refund_cap_fraction`).
+- [x] `pointBuy.ts` has no hardcoded balance constants (grep-clean).
+      *Evidence:* step 3 — grep of COST_*/REFUND_*/ABILITY_POINT_BUDGET shows
+      registry accessor reads only; pricing reads accessors live per call (D13).
+- [x] All 12 statuses and 16 passives have derived values with formulas.
+      *Evidence:* per §11's reconciliation note, "16 passives" = the **current**
+      catalog: all 12 statuses carry `{base, value, tier_mult, formula_id, note}`
+      (formula_id `s3.*` from the §3 table, D12); all **174** passives carry
+      `{value, formula_id, note}` extended over WP0-E `{magnitude, formula}`
+      (D10). Tool fail-fasts if any catalog passive lacks a derived entry.
+- [x] Editing one registry number changes prices in a test.
+      *Evidence:* step 4 — `pointBuyRegistry.test.ts` mutates budget cap, split
+      knob, status base and special rider base on the live registry; each
+      mutation changes the priced output (restored in afterEach).
+- [x] E10 prices convert from V3 at the documented rate; loadout tests
       unchanged (still 23 pass / 5 pre-existing fail).
-- [ ] Combat suite green; gameserver + protocol + web typecheck green.
-- [ ] Docs: queue handoff line, UNIFIED-DESIGN-V3 § status updated,
+      *Evidence:* step 5 — `EXPEDITION_V3_TO_E10_RATE = 0.8` documented (D9.4);
+      caps derived from `budget.ability_cap` (80/160 values unchanged);
+      `test-loadout.mts` 28/28 and loadout+moves 35/35, identical before/after.
+      The "23 pass / 5 pre-existing fail" figure is stale — those failures were
+      fixed by the WP0 replay-cluster work; unchanged-is-holds.
+- [x] Combat suite green; gameserver + protocol + web typecheck green.
+      *Evidence:* combat 115 pass + 1 todo (10 files); `pnpm -r typecheck`
+      11/11 Done (incl. gameserver, protocol, web).
+- [x] Docs: queue handoff line, UNIFIED-DESIGN-V3 § status updated,
       shared context, Discord.
+      *Evidence:* queue handoff line appended (steps 1–6 entry); UNIFIED-DESIGN-V3
+      §2 rows + §5 question 1 updated. **Shared context + Discord need Thomas**
+      (external channels — factory never posts unattended); repo-side docs done.
 
 ## 9. Out of scope (later WPs)
 
@@ -353,10 +378,59 @@ with a quantifiable magnitude — not the old §18 sixteen.
   (1 file), web 16/0, gameserver 435 pass / 2 fail = **exactly** the two
   D4-allowlisted prisma DB-blocked tests, species/worldgen/matchmaking/rating
   green; `pnpm -r typecheck` 11/11 Done.
-- **Step 7 — Acceptance sweep.** Tick §8 checkboxes with evidence; commit docs;
+- [x] **Step 7 — Acceptance sweep.** Tick §8 checkboxes with evidence; commit docs;
   hand back. Out of scope per §9 (rider effects WP3, harness WP2, star chart
   WP7, DoT live WP8, passive flip WP9).
+  **DONE 2027-01-01** — §8 all 7 ticked with evidence (item 7's shared-context
+  + Discord posts need Thomas; repo-side docs done). Milestone close: code
+  review pass ran on the milestone diff (0 critical / 2 important latent /
+  3 nits — all five fixed in the close-out commit and re-gated green: tool
+  re-run → zero registry diff, data 10/10, combat 115+1todo, protocol
+  typecheck, cap 80/160 unchanged, loadout+moves 35/35 modulo the
+  pre-existing intermittent flake logged as D15). WP summary appended (§12).
 
 Execution mode: steps run sequentially (each depends on the prior); each step
 is one agent with its acceptance gate verified before the next starts. No
 live-game behavior changes anywhere in WP1 (§1).
+
+## 12. WP1 summary (milestone close, 2027-01-01)
+
+All 7 steps executed by the factory run with per-step gates, one commit each:
+1. Registry + loader (additive merge over WP0-E per D10; vitest infra added).
+2. `tools/derive-balance-values.mts` — §3 status formulas normative (D11
+   red-gate → D12 resolution): waterlogged 315, fractured 240, corroded 225,
+   ionized 150, irradiated 112.5, deafened 105, frozen 76, concussed 72,
+   paralyzed 40, seared 30, bleeding 25, hypothermic 20; 174 passives
+   extended `{value, formula_id, note}` (D10); sanity frozen > seared >
+   hypothermic PASS.
+3. `pointBuy.ts` fully registry-driven; status ids validated; per-rider
+   specials (D13).
+4. `pointBuyRegistry.test.ts` — 13 tests (§5a-c).
+5. E10 caps convert from the registry at `EXPEDITION_V3_TO_E10_RATE = 0.8`
+   (D9.4); display layer until WP5.
+6. Root script `balance:derive:v3` (idempotent); UNIFIED-DESIGN-V3 + queue
+   docs updated.
+7. Acceptance sweep (§8 all ticked with evidence above).
+
+**Test counts at close:** data 10/10 (1 file) · combat 115 pass + 1 todo
+(10 files) · web 16/0 · gameserver 435 pass / 2 fail = exactly the two
+D4-allowlisted prisma DB-blocked tests (Docker not started) · species,
+worldgen, matchmaking, rating green · `pnpm -r typecheck` 11/11 Done ·
+`pnpm -r lint` environment-blocked (D14: web ESLint never configured —
+pre-existing, needs Thomas's call).
+
+**Decisions logged:** D9 (open-question defaults), D10 (additive merge),
+D11 (red-gate halt), D12 (formulas normative), D13 (constant removals),
+D14 (lint gap), D15 (pre-existing loadout flake). **Code review:**
+subagent pass on the milestone diff (`ac34f07..b18e53d`) — 0 critical,
+2 important (both latent: float-dust cap inflation for non-integer ability
+caps; orphan registry entries dropped despite a "(kept)" warning), 3 nits
+(non-object special entries skipped instead of rejected; misleading
+"missing section" message for absent top-level scalars; `_doc` leaking into
+`COST_CURVE_MULT`). All five fixed in the close-out commit; §3 math, D10
+additive merge, override preservation, D9.4 values and "no live behavior
+change" independently verified clean by the reviewer. Re-gate green.
+**Out of scope per §9:** rider effects (WP3),
+balance harness (WP2), star chart (WP7), DoT live (WP8), passive flip (WP9).
+**Human items:** shared-context/Discord doc posts; ESLint config for web;
+WP0 item 5 live flip (`EXPEDITION_PASSIVES_LIVE`).

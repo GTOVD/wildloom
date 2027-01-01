@@ -59,8 +59,14 @@ export const COST_STATUS_TIER_MULT = getStatusTierMult();
 /// Curve delivery multipliers applied to the stress cost (`curve_mult`).
 /// Front-loaded delivery is the most reliable, so it carries a small premium;
 /// delayed and oscillating delivery is discounted because part can be warded.
+/// Picked key-by-key so the registry section's `_doc` string never leaks into
+/// the number map (milestone review nit).
+const curveMults = getCurveMultipliers();
 export const COST_CURVE_MULT: Record<DotCurveShape, number> = {
-  ...getCurveMultipliers(),
+  decay: curveMults.decay,
+  ramp: curveMults.ramp,
+  oscillate: curveMults.oscillate,
+  threshold: curveMults.threshold,
 };
 /// Drawback refunds (`drawbacks` section). Specials no longer have a flat
 /// level table: they price per rider from the `specials` registry

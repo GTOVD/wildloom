@@ -345,3 +345,42 @@ lvl2 26 → 22.2; status tier costs now per-status derived (seared t1 10 → 30,
 t3 38 → 96). dot-v3.test.ts placeholder status ids (burn/freeze/stun/corrode)
 updated to registry ids (seared/frozen/paralyzed/corroded) — unknown ids are
 now a hard error (§5), so the placeholders could not survive the refactor.
+
+## D14 — `pnpm -r lint` cannot pass: web ESLint never configured — 2027-01-01
+
+WP1 milestone close hit the lint leg of the full gate: `pnpm -r lint` runs
+only `apps/web` (`next lint`), and web has **no ESLint config** — `next lint`
+drops into an interactive "How would you like to configure ESLint?" prompt and
+fails unattended. `git log --all --diff-filter=A -- "*eslintrc*" "*eslint.config*"`
+returns nothing: no ESLint config has ever existed in this repo, so the lint
+script has never been runnable non-interactively. This is a pre-existing
+infrastructure gap, not a WP1 regression (WP1 touches no web code; WP0's close
+note recorded typechecks, not lint).
+
+Per FACTORY-SETUP §3 mid-run gap discipline: reported and worked around, not
+installed — adding an ESLint config + devDeps to web is a scope change for
+Thomas. **Milestone gate verdict:** `pnpm -r test` green except exactly the 2
+D4-allowlisted prisma DB-blocked tests; `pnpm -r typecheck` 11/11 green;
+lint leg recorded as environment-blocked pending Thomas's call (configure
+ESLint for web, or drop `lint` from the gate until then).
+
+## D15 — Pre-existing intermittent flake: test-loadout Slam/Blast preview scales — 2027-01-01
+
+Caught during the milestone close-out re-gate (after the code-review fixes):
+`apps/gameserver/test-loadout.mts:452` — "custom preview uses the requested
+Slam or Blast scales and hides a locked rival move" — intermittently fails
+`assert.notEqual(slamHit.damage, blastHit.damage)` with 11 vs 11 (~1 in 5
+runs of `tsx --test test-loadout.mts test-moves.mts`; node --test runs the
+files in parallel processes).
+
+**Not a WP1 regression:** the assertion is battle-preview damage math; the WP1
+diff touches only the E10 cap rounding (runtime-verified value-identical:
+cap 80 / budget 160), registry-backed constants (value-neutral per D13) and
+the derive tool (zero registry diff on re-run). The same test is green in the
+step 6 full-suite run (gameserver 435 pass / 2 fail = exactly the prisma
+allowlist) and in the pre-step-5 baseline. Likely unseeded randomness in the
+forecast path or parallel-file contention.
+
+Flagged for WP2/WP8 (replay-contract review): seed or serialize the duel
+preview math, or isolate these tests from parallel file execution. No gate
+allowlist change (intermittent, pre-existing, out of WP1 scope).

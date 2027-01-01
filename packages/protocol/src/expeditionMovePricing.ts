@@ -90,9 +90,11 @@ export const PRICE_MIN_POWERED_COST = 1;
  * display points, so the 100-point V3 ability cap ≈ the old 80/move cap. */
 export const EXPEDITION_V3_TO_E10_RATE = 0.8;
 /** Per-move cap: registry `budget.ability_cap` × the display rate (no second
- * source of truth — WP1 §6). */
+ * source of truth — WP1 §6). The 1e-9 epsilon strips binary float dust
+ * (0.8 is not exact) so integer caps don't inflate by +0.01 on conversion
+ * (milestone review fix); the round-up-underpricing policy is preserved. */
 export const EXPEDITION_MOVE_COST_CAP =
-  Math.ceil(getBudget().ability_cap * EXPEDITION_V3_TO_E10_RATE * 100) / 100;
+  Math.ceil(getBudget().ability_cap * EXPEDITION_V3_TO_E10_RATE * 100 - 1e-9) / 100;
 /** Drafted-loadout evaluation pool: two move-caps' worth (E11 equips ≤ 8). */
 export const EXPEDITION_BUILD_BUDGET = EXPEDITION_MOVE_COST_CAP * 2;
 export const EXPEDITION_BUILD_MAX_MOVES = 8;
