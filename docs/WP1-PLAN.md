@@ -3,8 +3,9 @@
 December 31, 2026 · Detail for [WP1 in the master plan](V3-IMPLEMENTATION-PLAN.md).
 Status: **approved 2026-12-31** via goal ("work on wp1 … plan out all the steps
 first and then work on each one at a time until it is completed"). Open
-questions §10 resolve to the plan's own proposed defaults (logged as D7 when
-WP1 starts). Execution steps: §11. Nothing built yet.
+questions §10 resolve to the plan's own proposed defaults (logged as D9 when
+WP1 starts — D7/D8 are taken; verify the next free number against
+DECISIONS.md at execution time). Execution steps: §11. Nothing built yet.
 
 ## Goal
 
@@ -240,8 +241,9 @@ UI until WP4/WP5 replace it, but becomes a conversion layer:
 
 ## 11. Execution steps (ordered — one at a time, acceptance-gated)
 
-§10 open questions resolve to the plan's proposed defaults; log as D7 in
-DECISIONS.md when WP1 starts: (1) reference anchors as proposed (registry-
+§10 open questions resolve to the plan's proposed defaults; log as D9 in
+DECISIONS.md when WP1 starts (verify the next free number against
+DECISIONS.md at execution time — D7/D8 are taken): (1) reference anchors as proposed (registry-
 editable, low risk); (2) tier curve `[1.0, 1.8, 3.2]` per V3 §5.1; (3)
 mitigation/incoming mods priced in status base now, offense mods wait for WP3;
 (4) E10 rate 0.8.

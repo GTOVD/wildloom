@@ -27,6 +27,13 @@ option: every pnpm invocation goes through
 is pnpm 9 line, cached by npx). The root `test` command remains
 `pnpm -r test`.
 
+**Correction (2027-01-01, factory setup audit):** stale. Bare `pnpm` now
+resolves on PATH at exactly 9.15.9 (corepack not intercepting despite
+`packageManager: pnpm@9.0.0`). Convention going forward: bare `pnpm` forms
+(`pnpm --filter @wildloom/<pkg> test`, `pnpm -r test`) — no `npx -y`
+indirection (network-failure risk, matches no permission allow entry).
+Original text kept above for history.
+
 ## D3 — Pre-existing uncommitted work → single baseline commit before new items
 
 The working tree carried the whole V3 Milestone-1 + WP0-A..E effort uncommitted
