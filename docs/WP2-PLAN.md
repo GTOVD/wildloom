@@ -1,11 +1,9 @@
 # WP2 — Balance Engine v2: linter + Monte Carlo harness — detailed plan
 
 January 1, 2027 · Detail for [WP2 in the master plan](V3-IMPLEMENTATION-PLAN.md).
-Status: **draft — awaiting Thomas's approval** (factory goal intake, 2027-01-01;
-Thomas selected "Draft WP2 plan, then run"). Open questions §9 resolve to the
-plan's proposed defaults unless Thomas overrides; log as D18 when WP2 starts
-(verify the next free number against DECISIONS.md at execution time — D17 is
-the last taken). Execution steps: §10. Nothing built yet.
+Status: **approved 2027-01-01** — Thomas: "Approve — run it". §9 open
+questions resolve to the plan's proposed defaults (logged as D18 at start;
+D17 is the last taken). Execution steps: §10. Nothing built yet.
 
 ## Goal
 
@@ -235,6 +233,8 @@ content (the runner's summary line must be present), per FACTORY-SETUP §3.
 Gameserver test gate: `pnpm --filter @wildloom/gameserver test` with the
 `ℹ pass`/`ℹ fail` counts asserted, allowing only the 2 D4-prisma failures in
 full-suite runs (scoped `tsx --test test-balance-v3.mts` runs allow none).
+Note: the gameserver `test` script is an **explicit file list**, not a glob —
+step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
 
 - [ ] **Step 1 — Pricer pass.** `balance-v3-pricer.ts` (§2): seeded build
   sampler over the registry axes, `priceAbilityBuild` pricing, over-cap +

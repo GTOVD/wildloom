@@ -407,3 +407,22 @@ flipping live feature flags, production deploys, installing plugins, editing
 `~/.claude/settings.json`, deleting DECISIONS.md history, force-push.
 Thomas reviews at night; policy reverts when he declares the project at a
 good state and moves to a real environment.
+
+## D18 — WP2 approved; §9 open questions resolve to the plan's proposed defaults — 2027-01-01
+
+Thomas approved `docs/WP2-PLAN.md` ("Approve — run it"). Per the plan's
+standing instruction, §9's five open questions resolve to the proposed
+defaults:
+1. **Sim adapter scope**: stress/curve/split/pierce simulated on the current
+   engine; V3 statuses, special riders, drawbacks are priced-only until WP3
+   (rider effects) / WP8 (DoT resolver). The live engine models v1 status
+   families, not the 12 V3 statuses — the harness does not fake a DoT sim.
+2. **Drift check analytical**: registry status/passive values vs
+   re-derivation from current source data (derive-tool formulas), >10% →
+   fail; `"override": true` entries warn, not fail. Sim-measured drift
+   deferred to WP8.
+3. **Sampled builds, not exhaustive**: default 40 builds × 32 games/pair,
+   `--builds`/`--seeds`/`--quick` flags, seeds logged, deterministic runs.
+4. **Linter bars**: 55% win-rate cap + 45–55% element band (B08), as
+   harness-module constants, not registry values.
+5. **Before/after mode**: two registry file paths, same seeds, paired diff.
