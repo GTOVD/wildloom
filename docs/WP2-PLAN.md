@@ -258,12 +258,15 @@ step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
 - [ ] **Step 4 — Before/after + scripts + docs.** §5 paired mode, §6 script
   wiring, baseline report committed, UNIFIED-DESIGN-V3 + queue handoff lines.
   Accept: `pnpm --filter @wildloom/gameserver balance:v3` runs; before/after
-  on two registry copies (one mutated) diffs on identical seeds; full gate
-  green (§7 item 6).
-- [ ] **Step 5 — Acceptance sweep + milestone close.** Tick §7 with evidence;
-  `/code-review` pass on the WP2 diff (fix or D-log findings); append WP2
-  summary + test counts; Discord summary; hand back — WP3 (point-buy engine v2
-  full knobs + rider effects) is the next milestone, Thomas's call.
+  on two registry copies (one mutated) diffs on identical seeds. (The full
+  gate runs once at step 5 / milestone close, after any code-review fixes —
+  running it twice would gate the same tree twice.)
+- [ ] **Step 5 — Acceptance sweep + milestone close.** Full gate green
+  (§7 item 6: `pnpm -r test` except the 2 D4-allowlisted prisma tests,
+  `pnpm -r typecheck`, `pnpm -r lint`); `/code-review` pass on the WP2 diff
+  (fix or D-log findings, re-gate after fixes); tick §7 with evidence; append
+  WP2 summary + test counts; Discord summary; hand back — WP3 (point-buy
+  engine v2 full knobs + rider effects) is the next milestone, Thomas's call.
 
 Execution mode: steps run sequentially (sim depends on the pricer's build
 shapes; linter depends on the report; docs depend on the script). Each step is
