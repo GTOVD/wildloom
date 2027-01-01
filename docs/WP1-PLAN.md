@@ -1,7 +1,10 @@
 # WP1 — Balance Value Registry: detailed plan
 
 December 31, 2026 · Detail for [WP1 in the master plan](V3-IMPLEMENTATION-PLAN.md).
-Status: **awaiting Thomas's approval.** Nothing here is built yet.
+Status: **approved 2026-12-31** via goal ("work on wp1 … plan out all the steps
+first and then work on each one at a time until it is completed"). Open
+questions §10 resolve to the plan's own proposed defaults (logged as D7 when
+WP1 starts). Execution steps: §11. Nothing built yet.
 
 ## Goal
 
@@ -234,3 +237,55 @@ UI until WP4/WP5 replace it, but becomes a conversion layer:
    incoming mods, no for offense mods until WP3), or everything now?
 4. **E10 rate 0.8** — fine as the display conversion, or keep E10 numbers
    frozen and just relabel?
+
+## 11. Execution steps (ordered — one at a time, acceptance-gated)
+
+§10 open questions resolve to the plan's proposed defaults; log as D7 in
+DECISIONS.md when WP1 starts: (1) reference anchors as proposed (registry-
+editable, low risk); (2) tier curve `[1.0, 1.8, 3.2]` per V3 §5.1; (3)
+mitigation/incoming mods priced in status base now, offense mods wait for WP3;
+(4) E10 rate 0.8.
+
+Reconciliation note: §4's "all 16 from passives.ts" predates the WP0 catalog
+rework (26 traits / reworked roster, WP0-F adding trainer-owned passives). The
+derivation manifest must cover the **current** passives data — every passive
+with a quantifiable magnitude — not the old §18 sixteen.
+
+- **Step 1 — Registry + loader.** New `packages/data/json/balance_values.json`
+  (§2 schema; proposed initial numbers for non-derived sections; derived
+  sections as placeholders) + `packages/data/src/balanceValues.ts`
+  (`getBalanceValue(key)`, fail-fast validation naming the offending key) +
+  index export. Accept: `pnpm --filter @wildloom/data typecheck`; loader test —
+  bad shape throws with key name.
+- **Step 2 — Derivation tool.** `tools/derive-balance-values.mts` (§7): reads
+  `status_conditions.json`, the passive manifest (§4 — next to the passives
+  data, no runtime import), and the registry; recomputes §3/§4 formulas;
+  rewrites the registry preserving `"override": true` sections with provenance;
+  prints old→new→why diff table (commit it in the message). Run it. Accept:
+  every status + every current passive has `{value, formula_id, note}`;
+  tier-1 sanity ordering frozen > seared > irradiated.
+- **Step 3 — pointBuy refactor.** §5: every `COST_*`/`REFUND_*`/
+  `ABILITY_POINT_BUDGET` constant becomes a registry getter (same exported
+  names); status costing `base × tier_mult`; `PointBuyStatus.status_id`
+  validated against registry ids; specials from rider registry with
+  `_default`. Accept: grep-clean of hardcoded balance numbers in pointBuy.ts;
+  existing `dot-v3.test.ts` point-buy block passes.
+- **Step 4 — Registry tests.** New `packages/combat/test/pointBuyRegistry.test.ts`
+  (§5a-c): runtime registry mutation changes prices; invalid shapes throw with
+  key; derived ordering sane. Accept: combat suite green.
+- **Step 5 — E10 conversion.** §6: `expeditionMovePricing.ts` internals
+  convert via `EXPEDITION_V3_TO_E10_RATE = 0.8`; signatures unchanged; no
+  second source of truth. Accept: loadout tests unchanged vs pre-WP1 state;
+  protocol typecheck green.
+- **Step 6 — Scripts + docs.** `balance:derive` script (§1 table says
+  gameserver package.json, §7 says `@wildloom/data` — put it where the tool
+  runs from, note the resolution in the commit); update UNIFIED-DESIGN-V3
+  status + queue handoff line. Accept: `pnpm -r test` green except the 2 known
+  DB-blocked prisma tests; all typechecks green.
+- **Step 7 — Acceptance sweep.** Tick §8 checkboxes with evidence; commit docs;
+  hand back. Out of scope per §9 (rider effects WP3, harness WP2, star chart
+  WP7, DoT live WP8, passive flip WP9).
+
+Execution mode: steps run sequentially (each depends on the prior); each step
+is one agent with its acceptance gate verified before the next starts. No
+live-game behavior changes anywhere in WP1 (§1).
