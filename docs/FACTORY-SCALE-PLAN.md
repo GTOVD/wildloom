@@ -53,9 +53,10 @@ the same repo). Constraints:
 
 ## Open human decisions
 
-1. `gh auth login` for the GTOVD account (interactive — Thomas runs it).
-2. Auto-push policy: current rule forbids unattended `git push`. If Thomas
-   wants automated PR creation, relax it to "push feature branches only,
-   never main, human merges" — explicitly.
-3. Which second project to run alongside wildloom (repo/path).
+1. ~~`gh auth login`~~ — done 2027-01-01 (GTOVD, repo scope).
+2. ~~Auto-push policy~~ — resolved by D17: push to main unattended until
+   Thomas declares a good state; force-push still forbidden.
+3. Second project: deferred until Thomas likes the environment; then copy
+   `CLAUDE.md` + `.claude/` (factory command, hooks) + adapt memory so it
+   inherits his preferences. Relay needs a per-channel routing map first.
 4. EXPEDITION_PASSIVES_LIVE flip (still open from WP0).

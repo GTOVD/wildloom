@@ -395,3 +395,15 @@ non-interactively; the first run surfaced 4 pre-existing
 `react/no-unescaped-entities` errors (AccountLink ×2, Expedition,
 GuestPrivacy) — fixed with `&apos;`. Warnings (exhaustive-deps ×6) left as
 advisory. `pnpm -r lint` exit 0: the lint leg is back in the milestone gate.
+
+## D17 — Push policy relaxed: push to main unattended (Thomas, 2027-01-01)
+
+Thomas: "yes relax the push policy. I want you pushing to main until we get
+to a good stat and I decide we will create a real environment." The factory
+"never unattended" list loses `git push`; `.claude/commands/factory.md`
+updated to match. Scope: normal pushes to `main` on this repo only, after
+green-gated commits. Still never unattended: reading/echoing `.env`,
+flipping live feature flags, production deploys, installing plugins, editing
+`~/.claude/settings.json`, deleting DECISIONS.md history, force-push.
+Thomas reviews at night; policy reverts when he declares the project at a
+good state and moves to a real environment.

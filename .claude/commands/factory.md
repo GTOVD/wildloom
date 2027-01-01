@@ -25,6 +25,7 @@ If a step number is given: run that step only.
 - Full gate: `pnpm -r test` + `pnpm -r typecheck` + `pnpm -r lint`. Pass = green EXCEPT exactly the 2 known DB-blocked prisma tests (D4 allowlist); any other failure halts.
 - `/code-review` subagent pass on the milestone diff; fix findings or D-log them.
 - Append WP summary + test counts to the plan; tick every acceptance checkbox with evidence; commit.
-- Report to the user: what was decided (D#), what's done (checkboxes), anything needing a human decision (live flips, pushes, scope changes).
+- Post a short run summary to Discord #zownbot: `node tools/discord-notify.mjs "<2-3 line summary>"` (standing approval from Thomas 2027-01-01).
+- Report to the user: what was decided (D#), what's done (checkboxes), anything needing a human decision (live flips, scope changes).
 
-**Never unattended:** `git push`, reading/echoing `.env`, flipping live feature flags, production deploys, installing plugins, editing `~/.claude/settings.json`, deleting DECISIONS.md history.
+**Push policy (D17, Thomas 2027-01-01):** `git push` to main IS authorized — push after each green-gated commit until Thomas declares the project at a good state and switches to a real environment. Still never unattended: reading/echoing `.env`, flipping live feature flags, production deploys, installing plugins, editing `~/.claude/settings.json`, deleting DECISIONS.md history, force-push.
