@@ -13,12 +13,12 @@ import {
   DUEL_BANK_MS, DUEL_WINDOW_MS, HEARTBEAT_MS, RESUME_GRACE_MS, RULESET_ID, type ExpeditionEvent, type Intent,
 } from "@wildloom/protocol";
 import {
-  ACTIONS, aiChooseAction, buildTeam, createBattle, resolveTurn, type Action,
+  ACTIONS, aiChooseAction, applyReplacement, buildTeam, createBattle, needsReplacement, resolveTurn, type Action,
 } from "./src/arcadeBattle.js";
 import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
 import {
-  TIMEOUT_DEFAULT, compareHp, containsGuestSecret, finishReplay, isSafeReplayId, listReplays,
+  TIMEOUT_DEFAULT, compareHp, containsGuestSecret, finishReplay, isSafeReplayId, listReplays, recordReplacement,
   loadReplay, readPublicReplay, recordTurn, resimulate, serializeReplay, startReplay, verifyReplay, writeReplay,
 } from "./src/replay.js";
 import { mountReplayRoutes, replayHttpResponse } from "./src/replayHttp.js";
@@ -64,6 +64,16 @@ function fixture(t: TestContext, extra: { absorbHealLive?: boolean } = {}) {
   return { directory, replays: join(directory, "replays"), connect, tick, wait };
 }
 
+/** Production resolves with autoReplace off and records each send-in, so the
+ * recorded battle has to hold KOs open the same way. */
+function sendIn(draft: ReturnType<typeof startReplay>, battle: ReturnType<typeof createBattle>) {
+  for (const [seat, side] of [[0, battle.p1], [1, battle.p2]] as const) {
+    if (!needsReplacement(side)) continue;
+    applyReplacement(side);
+    recordReplacement(draft, seat, side.activeIndex);
+  }
+}
+
 function playRecorded(seed: number, turns: number) {
   const battle = createBattle(seed, "A", buildTeam(seed, "A", 5, ["A1", "A2", "A3"], 3),
     "B", buildTeam(seed + 1, "B", 5, ["B1", "B2", "B3"], 3));
@@ -71,14 +81,16 @@ function playRecorded(seed: number, turns: number) {
   for (let n = 0; n < turns && !battle.over; n++) {
     const a = ACTIONS[n % ACTIONS.length]!;
     const b = ACTIONS[(n + 1) % ACTIONS.length]!;
-    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena", { autoReplace: false });
     recordTurn(draft, battle, [a, b], [false, false]);
+    sendIn(draft, battle);
   }
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena", { autoReplace: false });
     recordTurn(draft, battle, [a, b], [false, false]);
+    sendIn(draft, battle);
   }
   assert.equal(battle.over, true);
   return finishReplay(draft, "ko", battle.result);
@@ -104,13 +116,15 @@ test("directed switch targets re-simulate to the same HP values", () => {
   const battle = createBattle(23, "A", buildTeam(23, "A", 5, ["A1", "A2", "A3"], 3),
     "B", buildTeam(24, "B", 5, ["B1", "B2", "B3"], 3));
   const draft = startReplay("directed-switch", battle, "duel");
-  resolveV2Turn(battle, { move: "switch", target: 2 }, "strike", { p1: [], p2: [] }, "neutral_arena");
+  resolveV2Turn(battle, { move: "switch", target: 2 }, "strike", { p1: [], p2: [] }, "neutral_arena",
+    { autoReplace: false });
   recordTurn(draft, battle, [{ move: "switch", target: 2 }, "strike"], [false, false]);
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena", { autoReplace: false });
     recordTurn(draft, battle, [a, b], [false, false]);
+    sendIn(draft, battle);
   }
   assert.equal(battle.over, true);
   const replay = finishReplay(draft, "ko", battle.result);

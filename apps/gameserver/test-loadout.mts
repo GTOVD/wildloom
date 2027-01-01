@@ -992,24 +992,53 @@ test("default live Guard still does not heal after Switch", t => {
 test("live switch heals a paid companion after KO send-in", t => {
   const { directory, connect, tick } = fixture(t, { absorbHealLive: true });
   writeParty(directory, "6", [{ seed: 1, element: "MI" }, { seed: 2, element: "MI" }]);
-  const a = connect("6");
+  writeParty(directory, "5", [{ seed: 3, element: "MI" }, { seed: 4, element: "MI" }]);
+  const a = connect("6"), b = connect("5");
+  for (const c of [a, b]) c.request({ t: "choose", name: "Moss", index: 0 });
   tick();
+  equipPaidGuard(a, "ko.slam.lead", "ko.brace.lead", false, 0);
   equipPaidGuard(a, "ko.slam.bench", "ko.brace.bench", true, 1);
   tick();
-  a.request({ t: "meet", id: nearbyWild(a).id });
+  // Wild hunts have no bench, so the send-in window only exists in a duel.
+  startFriendly(a, b);
   let duel = a.last("duel").duel;
-  for (let i = 0; i < 24 && !duel.replacing && !duel.result; i++) {
-    a.request({ t: "act", move: "setup", id: duel.id, turn: duel.turn });
+  const sendIn = (client: typeof a) => {
+    const view = client.last("duel").duel;
+    const active = view.mine.findIndex(unit => unit.active);
+    const target = view.mine.findIndex((unit, index) => index !== active && unit.hp > 0);
+    if (target < 0) return false;
+    client.request({ t: "act", id: view.id, turn: view.turn, move: "switch", target });
+    return true;
+  };
+  let sends = 0;
+  let idle = 0;
+  for (let i = 0; i < 24 && !duel.result && idle < 3; i++) {
+    if (a.last("duel").duel.replacing || b.last("duel").duel.replacing) {
+      const moved = sendIn(a) || sendIn(b);
+      idle = moved ? 0 : idle + 1;
+      if (moved) sends += 1;
+      duel = a.last("duel").duel;
+      continue;
+    }
+    idle = 0;
+    // A braces so the rival's strikes land and A's lead faints.
+    a.request({ t: "act", move: "guard", id: duel.id, turn: duel.turn });
+    b.request({ t: "act", move: "strike", id: duel.id, turn: duel.turn });
     duel = a.last("duel").duel;
   }
-  assert.equal(duel.replacing, true, "lead should faint so the paid bench can send in");
-  a.request({ t: "act", id: duel.id, turn: duel.turn, move: "switch", target: 1 });
-  duel = a.last("duel").duel;
-  assert.equal(duel.mine[1]!.active, true);
-  const wounded = woundActive(a, "ko.slam.bench");
-  a.request({ t: "act", move: "guard", id: wounded.id, turn: wounded.turn, move_id: "ko.brace.bench" });
+  assert.equal(sends > 0, true, "lead should faint so the paid bench can send in");
+  assert.equal(activeMine(duel).name, duel.mine[1]!.name);
+  let wound = duel;
+  for (let i = 0; i < 8 && activeMine(wound).hp >= activeMine(wound).maxHp && !wound.result && !wound.replacing; i++) {
+    a.request({ t: "act", move: "setup", id: wound.id, turn: wound.turn });
+    b.request({ t: "act", move: "strike", id: wound.id, turn: wound.turn });
+    wound = a.last("duel").duel;
+  }
+  assert.ok(activeMine(wound).hp < activeMine(wound).maxHp, "sent-in companion needs missing HP");
+  a.request({ t: "act", move: "guard", id: wound.id, turn: wound.turn, move_id: "ko.brace.bench" });
+  b.request({ t: "act", move: "strike", id: wound.id, turn: wound.turn });
   const after = a.last("duel").duel;
-  if (after.last[1] === "strike" && activeMine(wounded).hp < activeMine(wounded).maxHp) {
+  if (after.last[1] === "strike" && activeMine(after).hp < activeMine(after).maxHp) {
     assert.ok(absorbHeals(a).some(heal => heal > 0), "paid Guard should heal after KO send-in");
   }
 });
