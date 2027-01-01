@@ -11,8 +11,9 @@ import { eloUpdate, isEstablished, type RatingStore } from "@wildloom/rating";
 import type { ExpeditionEvent, Intent } from "@wildloom/protocol";
 import { guestDigest } from "./src/account.js";
 import {
-  ACTIONS, aiChooseAction, buildTeam, createBattle, resolveTurn,
+  ACTIONS, aiChooseAction, buildTeam, createBattle,
 } from "./src/arcadeBattle.js";
+import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
 import {
   FARM_PAIR_MATCHES, INTEGRITY_AUTO_BAN, RATING_JUMP_BOUND, SMURF_MIN_GAMES,
@@ -35,13 +36,13 @@ function playRecorded(id: string, seed: number): Replay {
   for (let n = 0; n < 4 && !battle.over; n++) {
     const a = ACTIONS[n % ACTIONS.length]!;
     const b = ACTIONS[(n + 1) % ACTIONS.length]!;
-    resolveTurn(battle, a, b);
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveTurn(battle, a, b);
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   assert.equal(battle.over, true);

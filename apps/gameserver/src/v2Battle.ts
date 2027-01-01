@@ -424,6 +424,11 @@ export function resolveV2Turn(
 
   if (battle.p1.team.every(unit => unit.hp <= 0) || battle.p2.team.every(unit => unit.hp <= 0)) {
     battle.over = true;
+    // resolveTurn may not have set result (applyHit rewrites HP after it);
+    // derive the winner from final team HP so over+result stay consistent.
+    const p1Down = battle.p1.team.every(unit => unit.hp <= 0);
+    const p2Down = battle.p2.team.every(unit => unit.hp <= 0);
+    battle.result = p1Down && p2Down ? "draw" : p1Down ? "p2" : "p1";
   }
   return { ...outcome, lines };
 }
