@@ -1,8 +1,8 @@
 {
   "_version": 1,
-  "_doc": "V3 balance registry (WP0-E). reference + magnitude_model are hand-tuned anchors; status_bases and passives are DERIVED by tools/derive-passive-values.mts (do not hand-edit those two sections — they regenerate). Magnitude = expected combat impact in stress-points over the reference battle. Tuning an imbalance = edit a coefficient here, re-run the tool, read the table.",
+  "_doc": "V3 balance registry (WP0-E). reference + magnitude_model are hand-tuned anchors; status_bases and passives are DERIVED by tools/derive-passive-values.mts (do not hand-edit those two sections — they regenerate). Magnitude = expected combat impact in stress-points over the reference battle. Tuning an imbalance = edit a coefficient here, re-run the tool, read the table. WP1 (point-buy economy) adds the budget/stress/curve_mult/knobs/statuses/specials/drawbacks sections and WP1-named reference anchors below; statuses are PLACEHOLDERS seeded from status_bases until tools/derive-balance-values.mts lands (WP1 step 2). The WP0-E sections above are untouched by WP1.",
   "reference": {
-    "_doc": "Assumptions used by derivation only. battle_turns/incoming_stress set the absolute scale; shares discount conditional effects.",
+    "_doc": "Assumptions used by derivation only. battle_turns/incoming_stress set the absolute scale; shares discount conditional effects. WP1 point-economy anchors use the reference_* / *_points_per_unit names (same values as the WP0-E keys; the WP1 derive tool reads the WP1 names — D10).",
     "battle_turns": 12,
     "incoming_stress_per_turn": 40,
     "hit_share": 0.6,
@@ -10,7 +10,13 @@
     "focus_share": 0.5,
     "conditional_share": 0.45,
     "trigger_share": 0.3,
-    "axis_share": 0.4
+    "axis_share": 0.4,
+    "reference_battle_turns": 12,
+    "reference_incoming_stress": 40,
+    "dot_points_per_smax_fraction": 250,
+    "mitigation_points_per_unit": 60,
+    "amplify_points_per_unit": 60,
+    "action_denial_points": 40
   },
   "magnitude_model": {
     "_doc": "Tunable coefficients. STRESS-MAPPED kinds (damage_mult, damage_flat, resist_mult, resist_adaptive, regen_pct, self_damage_pct) are reference-scaled directly from the `reference` block (no coefficient) so they share one absolute scale; everything else uses these points-per-unit coefficients. Magnitude = effect_size x coefficient x axis/conditional shares, summed over a passive's effects. Tune here, rerun tools/derive-passive-values.mts, read the table.",
@@ -774,5 +780,64 @@
       "magnitude": 6.3,
       "formula": "stat_buff ×0.45"
     }
+  },
+
+  "budget": {
+    "_doc": "WP1 point-buy budgets (V3 §5.1).",
+    "ability_cap": 100,
+    "pillar_subcap_fraction": 0.6,
+    "loadout_moves": 12
+  },
+  "stress": {
+    "_doc": "WP1: 1 point = 1 stress/turn delivered.",
+    "points_per_unit": 1.0
+  },
+  "curve_mult": {
+    "_doc": "WP1 delivery-shape price multipliers.",
+    "decay": 1.0,
+    "ramp": 0.9,
+    "oscillate": 0.95,
+    "threshold": 1.05
+  },
+  "knobs": {
+    "_doc": "WP1 stat-knob convexity + pierce pricing.",
+    "split_convex": 12,
+    "geometry_convex": 8,
+    "pierce_k": 20,
+    "pierce_exponent": 1.5
+  },
+  "statuses": {
+    "_doc": "WP1 point-economy status pricing: cost(tier) = base x tier_mult[tier]. PLACEHOLDER bases seeded from WP0-E status_bases (same derivation coefficients, D10); tools/derive-balance-values.mts (WP1 step 2) regenerates them. Offense stat mods excluded per D9(3). Unknown status ids warn, never fail, so the registry can lead status_conditions.json by one commit.",
+    "seared": { "base": 32.1, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "hypothermic": { "base": 28.4, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "frozen": { "base": 50, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "waterlogged": { "base": 17.8, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "paralyzed": { "base": 20.5, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "fractured": { "base": 25.5, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "concussed": { "base": 26.7, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "bleeding": { "base": 25, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "corroded": { "base": 29.2, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "irradiated": { "base": 48, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "deafened": { "base": 18, "tier_mult": [0, 1.0, 1.8, 3.2] },
+    "ionized": { "base": 7.5, "tier_mult": [0, 1.0, 1.8, 3.2] }
+  },
+  "status_tier_mult": [0, 1.0, 1.8, 3.2],
+  "status_max": 2,
+  "specials": {
+    "_doc": "WP1 rider registry; WP3 expands the list. _default is the fallback price for unlisted riders.",
+    "reflect": { "base": 14, "level2_mult": 1.85 },
+    "thermal_sink": { "base": 12, "level2_mult": 1.85 },
+    "ground_charge": { "base": 12, "level2_mult": 1.85 },
+    "_default": { "base": 14, "level2_mult": 1.85 }
+  },
+  "special_max": 2,
+  "special_level_max": 2,
+  "drawbacks": {
+    "_doc": "WP1 drawback refunds (pointBuy composer).",
+    "refund_per_extra_cooldown": 4,
+    "refund_per_recoil": 30,
+    "refund_per_accuracy_point": 0.5,
+    "refund_telegraph": 6,
+    "refund_cap_fraction": 0.35
   }
 }

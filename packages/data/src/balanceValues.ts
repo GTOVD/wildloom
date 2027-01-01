@@ -64,3 +64,323 @@ export function getPassiveMagnitude(id: string): PassiveMagnitude | undefined {
 export function listPassiveMagnitudes(): Array<{ id: string } & PassiveMagnitude> {
   return Object.entries(registry.passives).map(([id, v]) => ({ id, ...v }));
 }
+
+// ---------------------------------------------------------------------------
+// WP1 — point-economy sections (budget/stress/curve_mult/knobs/statuses/
+// specials/drawbacks + WP1-named reference anchors). Additive to the WP0-E
+// sections above; validated fail-fast at load AND by validateBalanceSections
+// so tests can exercise bad shapes (WP1 step 1, docs/WP1-PLAN.md §2).
+// ---------------------------------------------------------------------------
+
+export interface BudgetSection {
+  ability_cap: number;
+  pillar_subcap_fraction: number;
+  loadout_moves: number;
+}
+
+export interface StressSection {
+  points_per_unit: number;
+}
+
+export interface CurveMultSection {
+  decay: number;
+  ramp: number;
+  oscillate: number;
+  threshold: number;
+}
+
+export interface KnobsSection {
+  split_convex: number;
+  geometry_convex: number;
+  pierce_k: number;
+  pierce_exponent: number;
+}
+
+export interface StatusPricing {
+  base: number;
+  tier_mult: number[];
+}
+
+export interface SpecialPricing {
+  base: number;
+  level2_mult: number;
+}
+
+export interface DrawbacksSection {
+  refund_per_extra_cooldown: number;
+  refund_per_recoil: number;
+  refund_per_accuracy_point: number;
+  refund_telegraph: number;
+  refund_cap_fraction: number;
+}
+
+/** WP0-E reference block extended with the WP1 point-economy anchors. */
+export interface BalanceReferenceWP1 extends BalanceReference {
+  reference_battle_turns: number;
+  reference_incoming_stress: number;
+  dot_points_per_smax_fraction: number;
+  mitigation_points_per_unit: number;
+  amplify_points_per_unit: number;
+  action_denial_points: number;
+}
+
+/** The 12 statuses in status_conditions.json (for unknown-id warnings). */
+const KNOWN_STATUS_IDS = [
+  "seared",
+  "hypothermic",
+  "frozen",
+  "waterlogged",
+  "paralyzed",
+  "fractured",
+  "concussed",
+  "bleeding",
+  "corroded",
+  "irradiated",
+  "deafened",
+  "ionized",
+] as const;
+
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function leaf(obj: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((acc, k) => {
+    if (acc === null || typeof acc !== "object") return undefined;
+    return (acc as Record<string, unknown>)[k];
+  }, obj);
+}
+
+function reqNumAt(input: unknown, path: string, min: number, max?: number): number {
+  // Top-level scalars (e.g. status_max) resolve directly; nested paths
+  // (section.key) go through the section lookup below.
+  const direct = leaf(input, path);
+  if (isNum(direct)) {
+    if (direct < min || (max !== undefined && direct > max)) {
+      throw new Error(
+        `balance_values.json: ${path} must be in [${min}, ${max ?? "Infinity"}], got ${direct}`,
+      );
+    }
+    return direct;
+  }
+  const sectionPath = path.split(".")[0] as string;
+  const section = leaf(input, sectionPath);
+  if (section === null || typeof section !== "object") {
+    throw new Error(`balance_values.json: missing ${sectionPath} section`);
+  }
+  const v = leaf(section, path.slice(sectionPath.length + 1));
+  if (!isNum(v)) {
+    throw new Error(`balance_values.json: ${path} must be a finite number`);
+  }
+  if (v < min || (max !== undefined && v > max)) {
+    throw new Error(
+      `balance_values.json: ${path} must be in [${min}, ${max ?? "Infinity"}], got ${v}`,
+    );
+  }
+  return v;
+}
+
+function reqPositive(input: unknown, path: string): number {
+  return reqNumAt(input, path, Number.MIN_VALUE);
+}
+
+function reqFraction(input: unknown, path: string): number {
+  return reqNumAt(input, path, 0, 1);
+}
+
+/**
+ * Fail-fast validation of the WP1 registry sections. Throws naming the
+ * offending key on any bad shape; unknown status ids only warn (so the
+ * registry can lead status_conditions.json by one commit). Exported so tests
+ * can validate mutated copies without touching the module-level registry.
+ */
+export function validateBalanceSections(input: unknown): void {
+  if (input === null || typeof input !== "object") {
+    throw new Error("balance_values.json: registry must be an object");
+  }
+  const reg = input as Record<string, unknown>;
+
+  // budget
+  reqPositive(reg, "budget.ability_cap");
+  reqFraction(reg, "budget.pillar_subcap_fraction");
+  reqPositive(reg, "budget.loadout_moves");
+
+  // stress
+  reqPositive(reg, "stress.points_per_unit");
+
+  // curve_mult — delivery-shape multipliers ≥ 0
+  for (const k of ["decay", "ramp", "oscillate", "threshold"]) {
+    reqNumAt(reg, `curve_mult.${k}`, 0);
+  }
+
+  // knobs
+  reqNumAt(reg, "knobs.split_convex", 0);
+  reqNumAt(reg, "knobs.geometry_convex", 0);
+  reqPositive(reg, "knobs.pierce_k");
+  reqPositive(reg, "knobs.pierce_exponent");
+
+  // statuses — per-status { base > 0, tier_mult non-negative }
+  const statuses = reg.statuses;
+  if (statuses === null || typeof statuses !== "object") {
+    throw new Error("balance_values.json: missing statuses section");
+  }
+  for (const [id, entry] of Object.entries(statuses as Record<string, unknown>)) {
+    if (id.startsWith("_")) continue;
+    if (entry === null || typeof entry !== "object") {
+      throw new Error(`balance_values.json: statuses.${id} must be an object`);
+    }
+    const e = entry as Record<string, unknown>;
+    const base = e.base;
+    if (!isNum(base) || base <= 0) {
+      throw new Error(`balance_values.json: statuses.${id}.base must be a finite number > 0`);
+    }
+    const tm = e.tier_mult;
+    if (!Array.isArray(tm) || tm.length === 0 || !tm.every((x) => isNum(x) && x >= 0)) {
+      throw new Error(
+        `balance_values.json: statuses.${id}.tier_mult must be a non-empty array of numbers >= 0`,
+      );
+    }
+    if (!(KNOWN_STATUS_IDS as readonly string[]).includes(id)) {
+      console.warn(
+        `balance_values.json: statuses.${id} is not a known status id (status_conditions.json) — registry may be leading the data file`,
+      );
+    }
+  }
+
+  // shared tier curve + caps
+  const stm = reg.status_tier_mult;
+  if (!Array.isArray(stm) || stm.length === 0 || !stm.every((x) => isNum(x) && x >= 0)) {
+    throw new Error(
+      "balance_values.json: status_tier_mult must be a non-empty array of numbers >= 0",
+    );
+  }
+  reqNumAt(reg, "status_max", 0);
+
+  // specials — rider registry with _default fallback
+  const specials = reg.specials;
+  if (specials === null || typeof specials !== "object") {
+    throw new Error("balance_values.json: missing specials section");
+  }
+  const sp = specials as Record<string, unknown>;
+  if (sp._default === null || typeof sp._default !== "object") {
+    throw new Error("balance_values.json: specials._default must be an object");
+  }
+  for (const [id, entry] of Object.entries(sp)) {
+    if (entry === null || typeof entry !== "object") continue; // _doc
+    const e = entry as Record<string, unknown>;
+    if (!isNum(e.base) || e.base <= 0) {
+      throw new Error(`balance_values.json: specials.${id}.base must be a finite number > 0`);
+    }
+    if (!isNum(e.level2_mult) || e.level2_mult < 0) {
+      throw new Error(
+        `balance_values.json: specials.${id}.level2_mult must be a finite number >= 0`,
+      );
+    }
+  }
+  reqNumAt(reg, "special_max", 0);
+  reqNumAt(reg, "special_level_max", 0);
+
+  // drawbacks
+  reqNumAt(reg, "drawbacks.refund_per_extra_cooldown", 0);
+  reqNumAt(reg, "drawbacks.refund_per_recoil", 0);
+  reqNumAt(reg, "drawbacks.refund_per_accuracy_point", 0);
+  reqNumAt(reg, "drawbacks.refund_telegraph", 0);
+  reqFraction(reg, "drawbacks.refund_cap_fraction");
+
+  // reference — WP1 anchors
+  reqPositive(reg, "reference.reference_battle_turns");
+  reqPositive(reg, "reference.reference_incoming_stress");
+  reqPositive(reg, "reference.dot_points_per_smax_fraction");
+  reqPositive(reg, "reference.mitigation_points_per_unit");
+  reqPositive(reg, "reference.amplify_points_per_unit");
+  reqPositive(reg, "reference.action_denial_points");
+}
+
+// Fail fast at import: the real registry must be valid.
+validateBalanceSections(registry);
+
+export type BalanceSectionKey =
+  | "budget"
+  | "stress"
+  | "curve_mult"
+  | "knobs"
+  | "statuses"
+  | "specials"
+  | "drawbacks"
+  | "reference";
+
+/** Top-level WP1 section accessor; throws naming the key when absent. */
+export function getBalanceValue(key: BalanceSectionKey): unknown {
+  const section = (registry as unknown as Record<string, unknown>)[key];
+  if (section === null || typeof section !== "object") {
+    throw new Error(`balance_values.json: missing section ${key}`);
+  }
+  return section;
+}
+
+export function getBudget(): BudgetSection {
+  return getBalanceValue("budget") as BudgetSection;
+}
+
+export function getStress(): StressSection {
+  return getBalanceValue("stress") as StressSection;
+}
+
+export function getCurveMultipliers(): CurveMultSection {
+  return getBalanceValue("curve_mult") as CurveMultSection;
+}
+
+export function getKnobs(): KnobsSection {
+  return getBalanceValue("knobs") as KnobsSection;
+}
+
+export function getDrawbacks(): DrawbacksSection {
+  return getBalanceValue("drawbacks") as DrawbacksSection;
+}
+
+export function getBalanceReferenceWP1(): BalanceReferenceWP1 {
+  return getBalanceValue("reference") as BalanceReferenceWP1;
+}
+
+export function getStatusPricing(id: string): StatusPricing | undefined {
+  const statuses = getBalanceValue("statuses") as Record<string, unknown>;
+  const entry = statuses[id];
+  if (!entry || typeof entry !== "object") return undefined;
+  return entry as StatusPricing;
+}
+
+export function listStatusPricing(): Record<string, StatusPricing> {
+  const statuses = getBalanceValue("statuses") as Record<string, unknown>;
+  const out: Record<string, StatusPricing> = {};
+  for (const [id, entry] of Object.entries(statuses)) {
+    if (id.startsWith("_") || !entry || typeof entry !== "object") continue;
+    out[id] = entry as StatusPricing;
+  }
+  return out;
+}
+
+export function getStatusTierMult(): number[] {
+  return [...(registry as unknown as { status_tier_mult: number[] }).status_tier_mult];
+}
+
+export function getStatusMax(): number {
+  return (registry as unknown as { status_max: number }).status_max;
+}
+
+/** Rider price with `_default` fallback for unlisted riders. */
+export function getSpecialPricing(id: string): SpecialPricing {
+  const specials = getBalanceValue("specials") as Record<string, unknown>;
+  const entry = specials[id] ?? specials._default;
+  if (!entry || typeof entry !== "object") {
+    throw new Error(`balance_values.json: specials pricing missing for ${id} (and no _default)`);
+  }
+  return entry as SpecialPricing;
+}
+
+export function getSpecialMax(): number {
+  return (registry as unknown as { special_max: number }).special_max;
+}
+
+export function getSpecialLevelMax(): number {
+  return (registry as unknown as { special_level_max: number }).special_level_max;
+}

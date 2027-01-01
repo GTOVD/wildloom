@@ -253,12 +253,20 @@ rework (26 traits / reworked roster, WP0-F adding trainer-owned passives). The
 derivation manifest must cover the **current** passives data — every passive
 with a quantifiable magnitude — not the old §18 sixteen.
 
-- **Step 1 — Registry + loader.** New `packages/data/json/balance_values.json`
+- [x] **Step 1 — Registry + loader.** New `packages/data/json/balance_values.json`
   (§2 schema; proposed initial numbers for non-derived sections; derived
   sections as placeholders) + `packages/data/src/balanceValues.ts`
   (`getBalanceValue(key)`, fail-fast validation naming the offending key) +
   index export. Accept: `pnpm --filter @wildloom/data typecheck`; loader test —
   bad shape throws with key name.
+  **DONE 2027-01-01** — registry existed from WP0-E; merged additively per D10
+  (WP1 §2 sections appended, `statuses` placeholders seeded from `status_bases`,
+  WP1 reference anchors added). Loader: `validateBalanceSections` (exported,
+  fail-fast naming the key; unknown status ids warn), `getBalanceValue` +
+  typed section accessors; index exports. vitest infra added to `@wildloom/data`
+  (D10). Evidence: `pnpm --filter @wildloom/data typecheck` clean;
+  `pnpm --filter @wildloom/data test` → Test Files 1 passed, Tests 10 passed
+  (loader test: bad shapes throw with key name).
 - **Step 2 — Derivation tool.** `tools/derive-balance-values.mts` (§7): reads
   `status_conditions.json`, the passive manifest (§4 — next to the passives
   data, no runtime import), and the registry; recomputes §3/§4 formulas;
