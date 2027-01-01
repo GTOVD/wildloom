@@ -60,3 +60,6 @@ apps/gameserver/balance-matchups.json
 apps/gameserver/balance-uncertainty.json
 apps/gameserver/season-report.json
 apps/gameserver/season-vote.json
+
+# Discord webhook URL (secret, local only)
+tools/discord-webhook.url
