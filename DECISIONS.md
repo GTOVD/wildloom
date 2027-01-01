@@ -148,3 +148,16 @@ and mirrors the clamp (pre-join adjustment UI). Host rights: the first guest
 to connect claims the room; only that guest (or an empty room) may change
 caps via the `roomSettings` intent; the book persists as
 `room-settings.json` beside the saves and rides on the `ready` payload.
+
+## D8 — Latent v2 gap: guarded contact ignores custom guardScale — 2027-01-01
+
+Found by the replay-cluster handoff agent while fixing the switch-heal test
+(deliberately NOT edited then — out of its scope, not exercised by current
+suites). In `apps/gameserver/src/v2Battle.ts`, `applyHit` scales guarded
+contact by a flat `0.45` and never applies the defender's custom `guardScale`,
+while v1 `resolveStrike` honours it. Consequence: a paid Brace guard is
+under-valued in live v2 combat; any future test asserting "guard preview
+matches resolved HP" against a *custom guard* move will diverge. Fix belongs
+to WP3 (engine v2) or a dedicated micro-fix: apply `guardScale` in `applyHit`
+where the flat 0.45 is used, keeping the flat value as the default when no
+custom scale is present. Logged so it isn't rediscovered as a "new" bug.
