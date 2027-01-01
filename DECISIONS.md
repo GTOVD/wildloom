@@ -86,3 +86,31 @@ Breakdown of the 24:
 
 Triage order (simplest first): evidence ledger (data fix) → ecology/catalog
 → arena/collection → HP-mismatch replay (deepest, battle-sim semantics).
+
+## D6 — WP0-F was docs-only; replay-cluster root cause — 2026-12-31
+
+Decision-agent audit (spawned per goal instruction) found two things:
+
+1. **WP0-F never existed in code.** Grep confirms zero `owner` fields, zero
+   `trainerPassives`, no `xp_mult`/`marks_add`/`marks_mult` interpretation, and
+   plain XP/marks settlement at `apps/gameserver/src/expedition.ts:975-1000`.
+   D5 and the baseline commit message describe F as landed; it is not. The five
+   world-passive overworld effects and the trainer-spec UI stay deferred per D5
+   (verdict: legitimate deferrals), but the F **core** (owner field + validator,
+   `trainerPassives` save/intent/host validation, settlement application, tests)
+   must be built. A builder agent is running against the D5 spec verbatim.
+
+2. **Replay-cluster root cause (fork diagnosis, confirmed).** Failing tests
+   record battles with v1 `resolveTurn` (test-integrity.mts:38/44,
+   test-loadout.mts:371/374/577/580, test-commit-reveal.mts ~396) but
+   resimulate with v2 `resolveV2Turn`; pre-V3 these accidentally matched
+   (V2 was HP-neutral), V3's `applyHit` writes HP via `resolveHit` → 1-7 HP
+   divergences. Production is internally consistent; this is NOT passive-related
+   (hypothesis tested and reverted). Fix: switch record paths to
+   `resolveV2Turn` with matching identities/biome/autoReplace params, gated on
+   the fork's overwrite-vs-add check of `applyHit` (if it double-counts, that
+   is a live bug — stop and report).
+
+WP0-G open question (level-cap semantics — what a room's level cap governs) is
+delegated to the WP0-G builder agent: pick the simplest defensible option,
+enforce host-side, and log the outcome here as D7.
