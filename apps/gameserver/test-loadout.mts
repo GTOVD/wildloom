@@ -38,6 +38,7 @@ import {
   resolveStrike, resolveTurn, snapshotSide,
   type Creature, type CustomMoveMods,
 } from "./src/arcadeBattle.js";
+import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
 import {
   finishReplay, listReplays, loadReplay, recordTurn, startReplay, verifyReplay,
@@ -241,7 +242,7 @@ test("old saves without loadouts migrate to the beginner preset", () => {
   assert.deepEqual(migrated.loadouts, {});
   const written = JSON.parse(serialize(migrated));
   assert.deepEqual(written.loadouts, {});
-  assert.equal(companionLoadoutKey(migrated.team[0]!), "11:Ember");
+  assert.equal(companionLoadoutKey(migrated.team[0]!), "11:TH");
 });
 
 test("saved custom loadout survives reload and illegal save entries fall back", t => {
@@ -368,10 +369,10 @@ test("custom move replay re-simulates every HP value", () => {
   const battle = createBattle(19, "A", [unit("One")], "B", [unit("Two")], { statuses: false });
   const draft = startReplay("custom-live", battle, "duel");
   const first = asChoice(loadout, "replay.slam");
-  resolveTurn(battle, first, "guard");
+  resolveV2Turn(battle, first, "guard", { p1: [], p2: [] }, "neutral_arena");
   recordTurn(draft, battle, [first, "guard"], [false, false]);
   const second = asChoice(loadout, "replay.brace");
-  resolveTurn(battle, second, "strike");
+  resolveV2Turn(battle, second, "strike", { p1: [], p2: [] }, "neutral_arena");
   recordTurn(draft, battle, [second, "strike"], [false, false]);
   const replay = finishReplay(draft, "ended", battle.result);
   assert.ok(replay.turns[0]!.custom?.[0]?.move_id === "replay.slam");
@@ -574,10 +575,10 @@ test("custom status replay re-simulates poison ticks and HP", () => {
   const battle = createBattle(21, "A", [unit("One")], "B", [unit("Two")]);
   const draft = startReplay("custom-status", battle, "duel");
   const first = asChoice(loadout, "replay.poison");
-  resolveTurn(battle, first, "guard");
+  resolveV2Turn(battle, first, "guard", { p1: [], p2: [] }, "neutral_arena");
   recordTurn(draft, battle, [first, "guard"], [false, false]);
   const second = asChoice(loadout, "replay.brace.status");
-  resolveTurn(battle, second, "setup");
+  resolveV2Turn(battle, second, "setup", { p1: [], p2: [] }, "neutral_arena");
   recordTurn(draft, battle, [second, "setup"], [false, false]);
   const replay = finishReplay(draft, "ended", battle.result);
   assert.equal(replay.turns[0]!.custom?.[0]?.statusFamily, "poison");
