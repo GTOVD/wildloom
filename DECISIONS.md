@@ -114,3 +114,37 @@ Decision-agent audit (spawned per goal instruction) found two things:
 WP0-G open question (level-cap semantics — what a room's level cap governs) is
 delegated to the WP0-G builder agent: pick the simplest defensible option,
 enforce host-side, and log the outcome here as D7.
+## D7 — WP0-G level-cap semantics: clamp battle/spawn levels, never progress — 2027-01-01
+
+Decision (delegated to the WP0-G builder agent per the open question above):
+the room's **level cap clamps the creature levels used in that room's
+battles and spawns**; it never blocks XP gain or level progression.
+
+Semantics implemented:
+- `roomSettings.levelCap` (1–100, default 100) clamps, host-side:
+  - the trainer level used for wild surveys/spawns (`refreshWilds` and the
+    cell-change survey both survey at `min(save.level, cap)`),
+  - the player side of a wild battle (`begin()` materializes the team at
+    `min(save.level, cap)`),
+  - wild/foe levels materialized into battle (`min(foe.level, cap)`).
+- Journal/inspect displays keep the true level — the cap is a battle rule,
+  not a save mutation. Level-ups still work; a capped room simply fights
+  at the ceiling.
+
+Rationale:
+- Simplest defensible option: one clamp at the two points levels enter
+  combat (survey + battle materialization), no save migration, no settlement
+  changes (settlement area is WP0-F-owned and untouched).
+- Blocking progression or clamping save level would fork the save schema and
+  complicate every later WP; clamping at battle entry is reversible by the
+  host raising the cap (the book persists, so joiners see it pre-entry).
+- Friendly duels already normalize to format level 5, so the cap mainly
+  governs wild encounters — which is where "level cap" reads naturally.
+
+Slot cap (same feature): `slotCap` (1–6, default 5) tightens
+`validatePassiveSelection` host-side; over-cap picks reject with a
+room-specific error. The web `PassiveSpecEditor` takes a `roomSlotCap` prop
+and mirrors the clamp (pre-join adjustment UI). Host rights: the first guest
+to connect claims the room; only that guest (or an empty room) may change
+caps via the `roomSettings` intent; the book persists as
+`room-settings.json` beside the saves and rides on the `ready` payload.
