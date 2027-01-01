@@ -155,8 +155,14 @@ test("honest live commit-reveal transcript resolves and lands in the replay", t 
   assert.equal(viewContainsSecret(a.last("duel").duel, first.left.opening.nonce), false);
   let turn = a.last("duel").duel.turn;
   let n = 3;
-  while (!a.last("duel").duel.result && turn < 24) {
+  // Bound the loop on real turn progress: a stalled host turn would otherwise
+  // spin past the 1-byte nonce space and surface as a bogus nonce error.
+  let stalled = 0;
+  while (!a.last("duel").duel.result && turn < 24 && stalled < 24) {
     const duel = a.last("duel").duel;
+    stalled = turn === a.last("duel").duel.turn && !duel.replacing && !b.last("duel").duel.replacing
+      ? stalled + 1
+      : 0;
     if (duel.replacing || b.last("duel").duel.replacing) {
       playSendIns(a, b, n);
       n += 2;

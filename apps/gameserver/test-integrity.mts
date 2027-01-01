@@ -11,7 +11,7 @@ import { eloUpdate, isEstablished, type RatingStore } from "@wildloom/rating";
 import type { ExpeditionEvent, Intent } from "@wildloom/protocol";
 import { guestDigest } from "./src/account.js";
 import {
-  ACTIONS, aiChooseAction, buildTeam, createBattle,
+  ACTIONS, aiChooseAction, applyReplacement, buildTeam, createBattle, needsReplacement,
 } from "./src/arcadeBattle.js";
 import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
@@ -26,7 +26,7 @@ import {
 import { establishPreviewPlayer } from "./src/placementPreview.js";
 import { RATING_FORMAT, RATING_GAME, ratingPlayerId } from "./src/ratingHttp.js";
 import { createFileRatingStore } from "./src/ratingStore.js";
-import { finishReplay, recordTurn, startReplay, writeReplay, type Replay } from "./src/replay.js";
+import { finishReplay, recordReplacement, recordTurn, startReplay, writeReplay, type Replay } from "./src/replay.js";
 import { RANKED_GATE_ITEMS, rankedLive } from "./src/rankedGate.js";
 
 function playRecorded(id: string, seed: number): Replay {
@@ -36,14 +36,25 @@ function playRecorded(id: string, seed: number): Replay {
   for (let n = 0; n < 4 && !battle.over; n++) {
     const a = ACTIONS[n % ACTIONS.length]!;
     const b = ACTIONS[(n + 1) % ACTIONS.length]!;
-    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
+    // Production records hold the KO window open, so the recorded battle must
+    // resolve with autoReplace off or the replay re-simulation diverges.
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena", { autoReplace: false });
     recordTurn(draft, battle, [a, b], [false, false]);
   }
   while (!battle.over && battle.turn < 65) {
     const a = aiChooseAction(battle, "p1");
     const b = aiChooseAction(battle, "p2");
-    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena");
+    // Production records hold the KO window open, so the recorded battle must
+    // resolve with autoReplace off or the replay re-simulation diverges.
+    resolveV2Turn(battle, a, b, { p1: [], p2: [] }, "neutral_arena", { autoReplace: false });
     recordTurn(draft, battle, [a, b], [false, false]);
+    // Production holds the KO window open and records each send-in, so the
+    // recorded battle has to do the same or the re-simulation diverges.
+    for (const [seat, side] of [[0, battle.p1], [1, battle.p2]] as const) {
+      if (!needsReplacement(side)) continue;
+      applyReplacement(side);
+      recordReplacement(draft, seat, side.activeIndex);
+    }
   }
   assert.equal(battle.over, true);
   assert.ok(battle.result === "p1" || battle.result === "p2" || battle.result === "draw");

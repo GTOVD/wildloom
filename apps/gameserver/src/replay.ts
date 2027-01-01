@@ -10,6 +10,7 @@ import {
 } from "./arcadeBattle.js";
 import { resolveAssignedTurn, TRAITS, type TraitId } from "./traits.js";
 import { resolveV2Turn } from "./v2Battle.js";
+import type { Identity } from "./ecology.js";
 
 export const REPLAY_VERSION = 1;
 export const TIMEOUT_DEFAULT: Action = "strike";
@@ -35,6 +36,10 @@ export type ReplaySide = {
   team: Creature[];
 };
 
+/** The live combat identity a side fought with. Replays record it so a
+ * re-simulation rebuilds the same composed moves and passives. */
+export type ReplayIdentity = Identity;
+
 export type ReplayDraft = {
   id: string;
   ruleset: string;
@@ -48,9 +53,15 @@ export type ReplayDraft = {
   hp: HpFrame[];
   /** Present when the match used live commit-reveal. */
   fairness?: FairnessTranscript;
+  /** Wild hunt context recorded at resolve time (passive vs_wild/vs_trainer flags). */
+  vsWild?: boolean;
   /** Per-creature live sidegrades. Omitted on untraited matches. */
   p1Traits?: (TraitId | null)[];
   p2Traits?: (TraitId | null)[];
+  /** Per-creature combat identities. Omitted on legacy replays, which
+   * re-simulate with empty identities. */
+  p1Identities?: ReplayIdentity[];
+  p2Identities?: ReplayIdentity[];
 };
 
 export type Replay = ReplayDraft & {
@@ -106,6 +117,20 @@ const TRAIT_IDS = new Set<string>(TRAITS.map(trait => trait.id));
 const cloneTraits = (traits: readonly (TraitId | null)[] | undefined): (TraitId | null)[] | undefined =>
   traits ? traits.map(trait => trait) : undefined;
 
+/** Keep only the identity fields a re-simulation needs; MoveInstance payloads
+ * are opaque to the replay contract and pass through untouched. */
+const cloneIdentities = (ids: readonly ReplayIdentity[] | undefined): ReplayIdentity[] | undefined =>
+  ids?.map(id => ({
+    seed: id.seed,
+    element: id.element,
+    ...(id.generation !== undefined ? { generation: id.generation } : {}),
+    ...(id.speciesId !== undefined ? { speciesId: id.speciesId } : {}),
+    ...(id.stage !== undefined ? { stage: id.stage } : {}),
+    ...(id.secondary !== undefined ? { secondary: id.secondary } : {}),
+    ...(id.composed ? { composed: id.composed } : {}),
+    ...(Array.isArray(id.passives) ? { passives: [...id.passives] } : {}),
+  }));
+
 const traitsAssigned = (traits: readonly (TraitId | null)[] | undefined): boolean =>
   !!traits?.some(trait => trait !== null);
 
@@ -114,9 +139,12 @@ export function startReplay(
   state: BattleState,
   kind: "wild" | "duel",
   traits?: { p1?: readonly (TraitId | null)[]; p2?: readonly (TraitId | null)[] },
+  identities?: { p1?: readonly ReplayIdentity[]; p2?: readonly ReplayIdentity[] },
 ): ReplayDraft {
   const p1Traits = cloneTraits(traits?.p1);
   const p2Traits = cloneTraits(traits?.p2);
+  const p1Identities = cloneIdentities(identities?.p1);
+  const p2Identities = cloneIdentities(identities?.p2);
   return {
     id,
     ruleset: RULESET_ID,
@@ -138,6 +166,8 @@ export function startReplay(
     turns: [],
     hp: [hpFrame(state)],
     ...(traitsAssigned(p1Traits) || traitsAssigned(p2Traits) ? { p1Traits, p2Traits } : {}),
+    ...(p1Identities?.length || p2Identities?.length ? { p1Identities, p2Identities } : {}),
+    ...(kind === "wild" ? { vsWild: true } : {}),
   };
 }
 
@@ -216,6 +246,9 @@ export function finishReplay(
     p2: { name: draft.p2.name, team: cloneTeam(draft.p2.team) },
     ...(draft.p1Traits ? { p1Traits: cloneTraits(draft.p1Traits) } : {}),
     ...(draft.p2Traits ? { p2Traits: cloneTraits(draft.p2Traits) } : {}),
+    ...(draft.p1Identities ? { p1Identities: cloneIdentities(draft.p1Identities) } : {}),
+    ...(draft.p2Identities ? { p2Identities: cloneIdentities(draft.p2Identities) } : {}),
+    ...(draft.vsWild ? { vsWild: true } : {}),
     turns: draft.turns.map(turn => ({
       actions: [turn.actions[0], turn.actions[1]],
       defaults: [turn.defaults[0], turn.defaults[1]],
@@ -397,8 +430,31 @@ export function validateReplay(raw: unknown): Replay {
       return entry;
     });
   };
+  const parseIdentities = (rawIds: unknown, size: number): ReplayIdentity[] | undefined => {
+    if (rawIds === undefined) return undefined;
+    if (!Array.isArray(rawIds) || rawIds.length !== size) return undefined;
+    const parsed: ReplayIdentity[] = [];
+    for (const raw of rawIds) {
+      if (!raw || typeof raw !== "object") return undefined;
+      const id = raw as ReplayIdentity;
+      if (!Number.isFinite(id.seed) || typeof id.element !== "string") return undefined;
+      parsed.push({
+        seed: id.seed,
+        element: id.element,
+        ...(id.generation !== undefined ? { generation: id.generation } : {}),
+        ...(id.speciesId !== undefined ? { speciesId: id.speciesId } : {}),
+        ...(id.stage !== undefined ? { stage: id.stage } : {}),
+        ...(id.secondary !== undefined ? { secondary: id.secondary } : {}),
+        ...(Array.isArray(id.composed) ? { composed: [...id.composed] } : {}),
+        ...(Array.isArray(id.passives) ? { passives: [...id.passives] } : {}),
+      });
+    }
+    return parsed.length ? parsed : undefined;
+  };
   const p1Traits = parseTraits(value.p1Traits, p1.team.length);
   const p2Traits = parseTraits(value.p2Traits, p2.team.length);
+  const p1Identities = parseIdentities(value.p1Identities, p1.team.length);
+  const p2Identities = parseIdentities(value.p2Identities, p2.team.length);
   const p1AbsorbHeals = parseAbsorbHeals((value.rules as BattleRules).p1AbsorbHeals, p1.team.length);
   const p2AbsorbHeals = parseAbsorbHeals((value.rules as BattleRules).p2AbsorbHeals, p2.team.length);
   const replay: Replay = {
@@ -421,6 +477,9 @@ export function validateReplay(raw: unknown): Replay {
     p1, p2, turns, hp,
     ...(p1Traits ? { p1Traits } : {}),
     ...(p2Traits ? { p2Traits } : {}),
+    ...(p1Identities ? { p1Identities } : {}),
+    ...(p2Identities ? { p2Identities } : {}),
+    ...(value.vsWild === true ? { vsWild: true } : {}),
     terminal: { reason: terminal.reason, result: terminal.result },
   };
   if (value.fairness !== undefined) {
@@ -580,6 +639,10 @@ export function resimulate(replay: Replay): { battle: BattleState; hp: HpFrame[]
     replay.rules,
   );
   const hp = [hpFrame(battle)];
+  const identities = {
+    p1: replay.p1Identities ?? [],
+    p2: replay.p2Identities ?? [],
+  };
   for (const turn of replay.turns) {
     const held = turn.replacements !== undefined;
     const p1Trait = replay.p1Traits?.[battle.p1.activeIndex] ?? null;
@@ -587,7 +650,11 @@ export function resimulate(replay: Replay): { battle: BattleState; hp: HpFrame[]
     const a1 = choiceFromReplay(turn.actions[0], turn.targets?.[0], turn.custom?.[0], turn.sealFallback?.[0]);
     const a2 = choiceFromReplay(turn.actions[1], turn.targets?.[1], turn.custom?.[1], turn.sealFallback?.[1]);
     if (!p1Trait && !p2Trait) {
-      resolveV2Turn(battle, a1, a2, { p1: [], p2: [] }, "neutral_arena", held ? { autoReplace: false } : undefined);
+      // The live record path always resolves with autoReplace disabled and
+      // sends replacements in through recordReplacement, so the re-simulation
+      // has to hold the KO window open the same way.
+      resolveV2Turn(battle, a1, a2, identities, "neutral_arena",
+        { autoReplace: false, ...(replay.vsWild ? { vsWild: true } : {}) });
     } else {
       resolveAssignedTurn(battle, a1, a2, p1Trait, p2Trait, held ? { autoReplace: false } : undefined);
     }
