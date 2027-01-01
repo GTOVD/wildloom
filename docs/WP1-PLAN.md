@@ -337,11 +337,22 @@ with a quantifiable magnitude — not the old §18 sixteen.
   35/35 — identical to the pre-change baseline (the §8 "23 pass / 5
   pre-existing fail" figure predates the WP0 replay-cluster fixes; unchanged
   is the acceptance, and it holds); `pnpm -r typecheck` 11/11 Done.
-- **Step 6 — Scripts + docs.** `balance:derive` script (§1 table says
+- [x] **Step 6 — Scripts + docs.** `balance:derive` script (§1 table says
   gameserver package.json, §7 says `@wildloom/data` — put it where the tool
   runs from, note the resolution in the commit); update UNIFIED-DESIGN-V3
   status + queue handoff line. Accept: `pnpm -r test` green except the 2 known
   DB-blocked prisma tests; all typechecks green.
+  **DONE 2027-01-01** — script resolution: the tool runs from the repo root
+  (root-relative paths, root tsx), so it landed as root `balance:derive:v3`
+  beside WP0-E's `balance:derive` (not gameserver, not @wildloom/data);
+  verified idempotent (re-run produced a zero registry diff). UNIFIED-DESIGN-V3
+  §2 table: point-buy row → registry-driven, new Balance Value Registry row,
+  E09/E10 row → conversion layer; §5 open question 1 marked resolved by WP1
+  §6 (D9.4). Queue handoff line appended. Evidence (full gate):
+  `pnpm -r test --no-bail` → combat 115 pass + 1 todo (10 files), data 10
+  (1 file), web 16/0, gameserver 435 pass / 2 fail = **exactly** the two
+  D4-allowlisted prisma DB-blocked tests, species/worldgen/matchmaking/rating
+  green; `pnpm -r typecheck` 11/11 Done.
 - **Step 7 — Acceptance sweep.** Tick §8 checkboxes with evidence; commit docs;
   hand back. Out of scope per §9 (rider effects WP3, harness WP2, star chart
   WP7, DoT live WP8, passive flip WP9).

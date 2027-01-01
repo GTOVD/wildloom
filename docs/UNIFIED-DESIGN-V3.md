@@ -42,11 +42,12 @@ docs still win for historical implementation detail unless marked superseded.
 | Smooth Layer 2 reaction rules (thermal shock etc. as data) | `layer2_rules.ts` + `reaction_rules.json` (10 rules) | Done; only 10 of the V2 §13 couplings authored |
 | 16 catalog passive abilities (§18) | `passives.ts` | Done, tested; live wiring behind `EXPEDITION_PASSIVES_LIVE=1` (default off) |
 | **DoT delivery kernels** (decay/ramp/oscillate/threshold, quadrature parity, normalization) | `kernels/dot.ts` | **New (this session)**, tested |
-| **Point-buy cost & balance calculator** (super-linear extremes, 2-status/2-special caps, drawback refunds, cap) | `composer/pointBuy.ts` | **New (this session)**, tested |
+| **Point-buy cost & balance calculator** (super-linear extremes, 2-status/2-special caps, drawback refunds, cap) | `composer/pointBuy.ts` | Done, tested; **WP1**: every cost reads the balance registry (no hardcoded numbers), status cost = derived `base × tier_mult`, `status_id` validated against the registry, specials price per rider with `_default` |
+| **Balance Value Registry** (single source of truth for point-economy values; derived status/passive values + re-runnable tools) | `packages/data/json/balance_values.json`, `packages/data/src/balanceValues.ts`, `tools/derive-balance-values.mts`, `tools/derive-passive-values.mts` | **WP1 (2027-01)**, tested; `pnpm balance:derive:v3` regenerates derived sections |
 | **Name assembler** (Heavy/Arcane descriptors, status-tier suffix, nickname) | `composer/assembleName.ts` | Extended (this session), tested |
 | **`CharacterBuildConfig` schema** (modality bias vector, resonance allocation, status guard, 3×4 loadout refs) | `packages/types/src/build.ts` | **New (this session)** |
 | Canonical curve-shape vocabulary | `packages/types/src/dotCurve.ts` | **New (this session)** |
-| Move drafting schema + pricing (E09/E10) | `packages/protocol/src/expeditionMoves.ts`, `expeditionMovePricing.ts` | Done |
+| Move drafting schema + pricing (E09/E10) | `packages/protocol/src/expeditionMoves.ts`, `expeditionMovePricing.ts` | Done; **WP1 §6**: caps convert from the V3 registry via `EXPEDITION_V3_TO_E10_RATE = 0.8` (display conversion layer, deleted when WP5 ships the new composer) |
 | Loadout equip (E11) + live custom-move resolution behind `EXPEDITION_CUSTOM_MOVES_LIVE` | `expeditionLoadout.ts`, `v2Battle.ts` | Done; live |
 
 ### Drift found (what the player does NOT see yet)
@@ -128,10 +129,12 @@ docs still win for historical implementation detail unless marked superseded.
 
 ## 5. Open questions for Thomas
 
-1. Point-buy cap: V3 says 100 per ability; E10/E11 use an 80/move cap and
-   160 build budget on a different scale. Milestone 2 should pick one scale
-   and migrate the other (proposal: keep E10 prices as the *display* scale,
-   use V3 points internally, convert at a fixed rate).
+1. ~~Point-buy cap: V3 says 100 per ability; E10/E11 use an 80/move cap and
+   160 build budget on a different scale.~~ **Resolved by WP1 §6 (2027-01,
+   D9.4): V3 points are the single economy.** E10 stays functional as a
+   display/conversion layer — `EXPEDITION_V3_TO_E10_RATE = 0.8` (the 100-point
+   V3 cap ≈ the old 80/move cap), caps derived from the registry — and is
+   deleted in the WP5 composer ticket, not before.
 2. Star recalibration: accept the current calibrated chart for launch and
    defer the ideal-star rebuild, or recalibrate now with a full sim?
 3. DoT in live combat changes every fight's pacing; it should probably land
