@@ -30,7 +30,7 @@ export const PASSIVE_EFFECT_KINDS = [
   "target_stat_mod", "curve_amp", "curve_amplitude", "curve_extend",
   "amp_family", "amp_effect", "amp_passive_damage", "stack_damage",
   "temp_damage_buff", "slot_add", "cooldown_mult", "xp_mult", "marks_add",
-  "marks_mult", "world", "chain_trigger",
+  "marks_mult", "world", "recruit_xp", "chain_trigger",
 ] as const;
 export type PassiveEffectKind = (typeof PASSIVE_EFFECT_KINDS)[number];
 
@@ -52,6 +52,9 @@ export interface PassiveEffect {
   [key: string]: unknown;
 }
 
+export const PASSIVE_OWNERS = ["creature", "trainer"] as const;
+export type PassiveOwner = (typeof PASSIVE_OWNERS)[number];
+
 export interface PassiveDef {
   display_name: string;
   family: PassiveFamily;
@@ -61,6 +64,8 @@ export interface PassiveDef {
   physics_note: string;
   cost_hint: number;
   legacy?: boolean;
+  /** WP0-F: who may equip this passive. Absent means "creature". */
+  owner?: PassiveOwner;
 }
 
 export type PassiveRegistry = Record<string, PassiveDef>;
@@ -87,6 +92,7 @@ export function validatePassiveRegistry(raw: unknown): PassiveRegistry {
     if (!PASSIVE_HOOKS.includes(entry.hook as PassiveHook)) problems.push(`hook "${String(entry.hook)}"`);
     if (typeof entry.cost_hint !== "number" || !Number.isFinite(entry.cost_hint) || entry.cost_hint < 0) problems.push("cost_hint");
     if (typeof entry.physics_note !== "string" || !entry.physics_note) problems.push("physics_note");
+    if (entry.owner !== undefined && !PASSIVE_OWNERS.includes(entry.owner as PassiveOwner)) problems.push(`owner "${String(entry.owner)}"`);
 
     const effects = effectsOf(entry);
     if (effects.length === 0) problems.push("effect or effects required");
@@ -150,6 +156,13 @@ export function listPassives(): PassiveEntry[] {
 export function listLegacyPassives(): PassiveEntry[] {
   return listPassives().filter(p => p.legacy === true);
 }
+
+/// WP0-F: trainer-owned ids. Creature picks reject these; trainers may not
+/// equip creature-only passives. Flat 5 cap (no slot_add for trainers).
+export const TRAINER_PASSIVE_IDS = [
+  "ut_scholar", "ut_scav", "ut_mentor", "ut_trail", "ut_forage",
+  "ut_garden", "ut_luck", "ut_nav", "lg_enlightened",
+] as const;
 
 /// Non-legacy catalog entries (the player-facing 171).
 export function listCatalogPassives(): PassiveEntry[] {

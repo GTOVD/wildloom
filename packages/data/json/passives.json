@@ -1,5 +1,4 @@
 {
-  "_doc": "Passive ability catalog (PASSIVE-REWORK-PLAN v3, WP0-A). One entry per passive: display_name, family, hook, effect(s), physics_note, cost_hint. Entries with legacy:true are the retired §18 sixteen, kept as data until the WP0-D species pool rewrite. Validator: packages/data/src/passives.ts.",
   "_doc": "Passive ability catalog (PASSIVE-REWORK-PLAN v3, WP0-D). One entry per passive: display_name, family, hook, effect(s), physics_note, cost_hint. The retired 18-sixteen legacy entries were dropped 2026-12-31; species pools are being rewritten to this catalog. Validator: packages/data/src/passives.ts.",
   "_families": ["elemental", "stat", "modality", "accumulator", "status", "curve", "situational", "utility", "world", "amplifier", "chain", "domination", "legend", "legacy"],
 
@@ -105,19 +104,19 @@
   "ct_versatile": { "display_name": "Versatile", "family": "situational", "hook": "on_hit", "effect": { "kind": "damage_mult", "axis": "all", "pct": 4 }, "physics_note": "Many tools, one hand.", "cost_hint": 6 },
   "ct_solo": { "display_name": "Lone Wolf", "family": "situational", "hook": "conditional", "effects": [ { "kind": "damage_mult", "axis": "all", "pct": 10, "when": { "solo": true } }, { "kind": "stat_pct", "stat": "physical_mitigation", "pct": 10, "when": { "solo": true } }, { "kind": "stat_pct", "stat": "special_mitigation", "pct": 10, "when": { "solo": true } } ], "physics_note": "No ally means no blind side.", "cost_hint": 8 },
 
-  "ut_scholar": { "display_name": "Scholar", "family": "utility", "hook": "meta", "effect": { "kind": "xp_mult", "pct": 10 }, "physics_note": "Understanding compounds.", "cost_hint": 5 },
+  "ut_scholar": { "owner": "trainer", "display_name": "Scholar", "family": "utility", "hook": "meta", "effect": { "kind": "xp_mult", "pct": 10 }, "physics_note": "Understanding compounds.", "cost_hint": 5 },
   "ut_tactic": { "display_name": "Tactician", "family": "utility", "hook": "meta", "effect": { "kind": "cooldown_mult", "pct": -20 }, "physics_note": "Planning reuses effort.", "cost_hint": 7 },
-  "ut_scav": { "display_name": "Scavenger", "family": "utility", "hook": "meta", "effect": { "kind": "marks_add", "value": 2, "when": { "vs_wild": true } }, "physics_note": "Every find is a resource.", "cost_hint": 5 },
+  "ut_scav": { "owner": "trainer", "display_name": "Scavenger", "family": "utility", "hook": "meta", "effect": { "kind": "marks_add", "value": 2, "when": { "vs_wild": true } }, "physics_note": "Every find is a resource.", "cost_hint": 5 },
   "ut_adapt": { "display_name": "Adaptive", "family": "utility", "hook": "aura", "effect": { "kind": "resist_adaptive", "pct": 6 }, "physics_note": "What hurts once teaches the skin.", "cost_hint": 6 },
   "ut_focus2": { "display_name": "Focus Fire", "family": "utility", "hook": "on_hit", "effect": { "kind": "accuracy_mod", "value": 8, "when": { "target_status": true } }, "physics_note": "Distracted targets are easier to hit.", "cost_hint": 6 },
   "ut_resil": { "display_name": "Resilient", "family": "utility", "hook": "aura", "effect": { "kind": "status_resist_add", "value": 0.1 }, "physics_note": "Experience builds immunity.", "cost_hint": 7 },
 
-  "ut_trail": { "display_name": "Trailblazer", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "move_speed", "value": 10 }, "physics_note": "Familiar ground gives way.", "cost_hint": 5 },
-  "ut_forage": { "display_name": "Forager", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "gather_yield", "value": 10 }, "physics_note": "Eyes trained to notice.", "cost_hint": 5 },
-  "ut_garden": { "display_name": "Green Thumb", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "garden_growth", "value": 10 }, "physics_note": "Care accelerates growth.", "cost_hint": 5 },
-  "ut_luck": { "display_name": "Lucky Find", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "rare_encounter", "value": 5 }, "physics_note": "Some days the world offers more.", "cost_hint": 6 },
-  "ut_nav": { "display_name": "Navigator", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "map_reveal", "value": 1 }, "physics_note": "Reading the land reveals it.", "cost_hint": 5 },
-  "ut_mentor": { "display_name": "Mentor", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "recruit_xp", "value": 10 }, "physics_note": "Teaching sharpens the teacher.", "cost_hint": 5 },
+  "ut_trail": { "owner": "trainer", "display_name": "Trailblazer", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "move_speed", "value": 10 }, "physics_note": "Familiar ground gives way.", "cost_hint": 5 },
+  "ut_forage": { "owner": "trainer", "display_name": "Forager", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "gather_yield", "value": 10 }, "physics_note": "Eyes trained to notice.", "cost_hint": 5 },
+  "ut_garden": { "owner": "trainer", "display_name": "Green Thumb", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "garden_growth", "value": 10 }, "physics_note": "Care accelerates growth.", "cost_hint": 5 },
+  "ut_luck": { "owner": "trainer", "display_name": "Lucky Find", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "rare_encounter", "value": 5 }, "physics_note": "Some days the world offers more.", "cost_hint": 6 },
+  "ut_nav": { "owner": "trainer", "display_name": "Navigator", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "map_reveal", "value": 1 }, "physics_note": "Reading the land reveals it.", "cost_hint": 5 },
+  "ut_mentor": { "owner": "trainer", "display_name": "Mentor", "family": "world", "hook": "meta", "effect": { "kind": "world", "world_effect": "recruit_xp", "value": 10 }, "physics_note": "Teaching sharpens the teacher.", "cost_hint": 5 },
 
   "amp_phys": { "display_name": "Warrior's Focus", "family": "amplifier", "hook": "amp", "effect": { "kind": "damage_mult", "axis": "physical", "pct": 10 }, "physics_note": "Training multiplies every physical tool.", "cost_hint": 10 },
   "amp_spec": { "display_name": "Mage's Focus", "family": "amplifier", "hook": "amp", "effect": { "kind": "damage_mult", "axis": "special", "pct": 10 }, "physics_note": "Study multiplies every arcane tool.", "cost_hint": 10 },
@@ -184,7 +183,7 @@
   "lg_swift": { "display_name": "Swift Judgment", "family": "legend", "hook": "conditional", "effect": { "kind": "priority_add", "value": 2, "when": { "turn_1": true } }, "physics_note": "First and final.", "cost_hint": 15 },
   "lg_untouchable": { "display_name": "Untouchable", "family": "legend", "hook": "one_shot", "effect": { "kind": "nullify_first", "once": true }, "physics_note": "The first blow meets nothing.", "cost_hint": 16 },
   "lg_apex": { "display_name": "Apex Predator", "family": "legend", "hook": "aura", "effects": [ { "kind": "damage_mult", "axis": "all", "pct": 20, "when": { "vs_wild": true } }, { "kind": "damage_mult", "axis": "all", "pct": 10, "when": { "vs_trainer": true } } ], "physics_note": "The top of the chain knows it.", "cost_hint": 15 },
-  "lg_enlightened": { "display_name": "Enlightened", "family": "legend", "hook": "meta", "effects": [ { "kind": "xp_mult", "pct": 25 }, { "kind": "marks_mult", "pct": 25 } ], "physics_note": "Understanding is its own reward — and more.", "cost_hint": 14 },
+  "lg_enlightened": { "owner": "trainer", "display_name": "Enlightened", "family": "legend", "hook": "meta", "effects": [ { "kind": "xp_mult", "pct": 25 }, { "kind": "marks_mult", "pct": 25 } ], "physics_note": "Understanding is its own reward — and more.", "cost_hint": 14 },
   "lg_boundless": { "display_name": "Boundless", "family": "legend", "hook": "meta", "effect": { "kind": "slot_add", "value": 1 }, "physics_note": "Specs beyond the usual limit.", "cost_hint": 16 },
   "ct_counter": { "display_name": "Counter Window", "family": "situational", "hook": "on_hit", "effect": { "kind": "negate", "once": true }, "physics_note": "A read attack meets an open guard.", "cost_hint": 10 },
   "ac_discharge": { "display_name": "Overload Discharge", "family": "accumulator", "hook": "end_turn", "effect": { "kind": "threshold_discharge", "key": "charge_buildup", "above": 0.75, "reset": 0.3 }, "physics_note": "Dielectric breakdown releases stored charge.", "cost_hint": 9 },

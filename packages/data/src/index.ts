@@ -38,12 +38,15 @@ export {
   PASSIVE_FAMILIES,
   PASSIVE_EFFECT_KINDS,
   PASSIVE_CONDITION_KEYS,
+  PASSIVE_OWNERS,
+  TRAINER_PASSIVE_IDS,
   type PassiveDef,
   type PassiveEffect,
   type PassiveEntry,
   type PassiveFamily,
   type PassiveHook,
   type PassiveEffectKind,
+  type PassiveOwner,
   type PassiveRegistry,
 } from "./passives";
 
