@@ -322,10 +322,21 @@ with a quantifiable magnitude — not the old §18 sixteen.
   `pnpm --filter @wildloom/combat typecheck` clean;
   `pnpm --filter @wildloom/combat test` → Test Files 10 passed, Tests 115
   passed + 1 todo.
-- **Step 5 — E10 conversion.** §6: `expeditionMovePricing.ts` internals
+- [x] **Step 5 — E10 conversion.** §6: `expeditionMovePricing.ts` internals
   convert via `EXPEDITION_V3_TO_E10_RATE = 0.8`; signatures unchanged; no
   second source of truth. Accept: loadout tests unchanged vs pre-WP1 state;
   protocol typecheck green.
+  **DONE 2027-01-01** — `EXPEDITION_V3_TO_E10_RATE = 0.8` documented (D9.4);
+  `EXPEDITION_MOVE_COST_CAP` = registry `budget.ability_cap` × rate (80,
+  unchanged value) and `EXPEDITION_BUILD_BUDGET` = 2× cap (160) — caps now
+  derive from the V3 registry, no second source of truth; signatures untouched;
+  header documents the layer's WP5 deletion. `@wildloom/data` added as a
+  protocol dependency (lockfile updated). Evidence: `pnpm --filter
+  @wildloom/protocol typecheck` clean; cap=80 budget=160 rate=0.8 verified at
+  runtime; `tsx --test test-loadout.mts` 28/28 and `test-loadout+test-moves`
+  35/35 — identical to the pre-change baseline (the §8 "23 pass / 5
+  pre-existing fail" figure predates the WP0 replay-cluster fixes; unchanged
+  is the acceptance, and it holds); `pnpm -r typecheck` 11/11 Done.
 - **Step 6 — Scripts + docs.** `balance:derive` script (§1 table says
   gameserver package.json, §7 says `@wildloom/data` — put it where the tool
   runs from, note the resolution in the commit); update UNIFIED-DESIGN-V3

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@wildloom/data": "workspace:*",
     "@wildloom/types": "workspace:*"
   },
   "devDependencies": {

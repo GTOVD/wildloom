@@ -23,8 +23,18 @@
  *   A drafted Slam with `base_power` 160, `accuracy` 100 and `pierce` 0.95.
  *   Expected swing, convex extremes and synergy push the move over
  *   `EXPEDITION_MOVE_COST_CAP`, so the build is rejected.
+ *
+ * WP1 §6 — conversion layer (temporary)
+ *   V3 points are the single economy: the per-move cap and the build budget
+ *   are derived from the balance registry's `budget.ability_cap` through the
+ *   documented display conversion `EXPEDITION_V3_TO_E10_RATE` (1 V3 point ≈
+ *   0.8 E10 display points, chosen so the 100-point V3 cap ≈ the old
+ *   80/move cap; D9.4). The expected-swing internals below stay as-is until
+ *   WP5 ships the new composer and deletes this layer in that ticket — no
+ *   second source of truth for the caps. Function signatures are unchanged.
  */
 
+import { getBudget } from "@wildloom/data";
 import {
   EXPEDITION_MOVE_TEMPLATES,
   cloneMove,
@@ -76,8 +86,15 @@ export const PRICE_DRAWBACK_REFUND_RATE = 0.25;
 export const PRICE_REFUND_CAP_FRACTION = 0.35;
 export const PRICE_MIN_POWERED_COST = 1;
 
-export const EXPEDITION_MOVE_COST_CAP = 80;
-export const EXPEDITION_BUILD_BUDGET = 160;
+/** Documented V3→E10 display conversion (WP1 §6, D9.4): 1 V3 point ≈ 0.8 E10
+ * display points, so the 100-point V3 ability cap ≈ the old 80/move cap. */
+export const EXPEDITION_V3_TO_E10_RATE = 0.8;
+/** Per-move cap: registry `budget.ability_cap` × the display rate (no second
+ * source of truth — WP1 §6). */
+export const EXPEDITION_MOVE_COST_CAP =
+  Math.ceil(getBudget().ability_cap * EXPEDITION_V3_TO_E10_RATE * 100) / 100;
+/** Drafted-loadout evaluation pool: two move-caps' worth (E11 equips ≤ 8). */
+export const EXPEDITION_BUILD_BUDGET = EXPEDITION_MOVE_COST_CAP * 2;
 export const EXPEDITION_BUILD_MAX_MOVES = 8;
 
 /** E12 paid absorb-heal add-on. Live Guard still does not heal.

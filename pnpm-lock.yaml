@@ -227,6 +227,9 @@ importers:
 
   packages/protocol:
     dependencies:
+      '@wildloom/data':
+        specifier: workspace:*
+        version: link:../data
       '@wildloom/types':
         specifier: workspace:*
         version: link:../types
