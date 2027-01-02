@@ -236,7 +236,9 @@ full-suite runs (scoped `tsx --test test-balance-v3.mts` runs allow none).
 Note: the gameserver `test` script is an **explicit file list**, not a glob —
 step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
 
-- [ ] **Step 1 — Pricer pass.** `balance-v3-pricer.ts` (§2): seeded build
+- [x] **Step 1 — Pricer pass.** DONE 2027-01-02, wildloom `d22e072`: typecheck
+  clean, 7/7 tests green (`tsx --test test-balance-v3.mts`), grep-clean for
+  hardcoded balance numbers (knobs-only literals per §2). ~~§2 below~~: seeded build
   sampler over the registry axes, `priceAbilityBuild` pricing, over-cap +
   degenerate flags. First tests in `test-balance-v3.mts`: sampler determinism
   (same seed → same builds), over-cap flagging, no hardcoded balance numbers
