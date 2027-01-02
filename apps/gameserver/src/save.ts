@@ -19,10 +19,12 @@ import {
   cloneGathering, emptyGathering, readGathering, type GatherBook,
 } from "./gathering.js";
 import { cloneJobs, emptyJobs, readJobs, type JobBook } from "./jobs.js";
+import { PILLAR_SLOT_CAP, validatePillarLoadout, type PillarLoadout } from "@wildloom/types";
 
 export type SaveWriter = (file: string, data: string) => void;
 
-export const SAVE_VERSION = 1;
+/// WP4: v2 adds `loadoutV3` (3-pillar × 4-slot); migrate() maps v1 saves.
+export const SAVE_VERSION = 2;
 
 export type Save = {
   version: typeof SAVE_VERSION;
@@ -36,6 +38,8 @@ export type Save = {
   discovery: DiscoveryBook;
   training: TrainingLedger;
   loadouts: ExpeditionLoadoutBook;
+  /** WP4: 3-pillar × 4-slot loadout (≤4 move ids per pillar). Absent = none. */
+  loadoutV3?: PillarLoadout;
   unlocks: UnlockLedger;
   /** WP0-F: trainer-owned passive ids (max 5, trainer-only). Absent = none. */
   trainerPassives?: string[];
@@ -128,6 +132,19 @@ export function validate(raw: unknown): Save {
         || s.trainerPassives.length > 5) invalid();
     trainerPassives = s.trainerPassives as string[];
   }
+  // WP4: loadoutV3 survives migration. Absent = none equipped. Illegal
+  // shape/caps/duplicates → invalid save (mirrors the trainerPassives rule).
+  let loadoutV3: PillarLoadout | undefined;
+  if (s.loadoutV3 !== undefined) {
+    if (!s.loadoutV3 || typeof s.loadoutV3 !== "object") invalid();
+    const candidate = s.loadoutV3 as PillarLoadout;
+    if (validatePillarLoadout(candidate).length > 0) invalid();
+    loadoutV3 = {
+      strike: [...candidate.strike],
+      guard: [...candidate.guard],
+      status: [...candidate.status],
+    };
+  }
   return {
     version: SAVE_VERSION,
     ruleset: stampRuleset(s.ruleset),
@@ -140,6 +157,7 @@ export function validate(raw: unknown): Save {
     discovery: readDiscovery(s.discovery),
     training,
     loadouts: revised.loadouts,
+    ...(loadoutV3 ? { loadoutV3 } : {}),
     unlocks: revised.ledger,
     ...(trainerPassives ? { trainerPassives } : {}),
     homestead: readHomestead(s.homestead),
@@ -148,13 +166,54 @@ export function validate(raw: unknown): Save {
   };
 }
 
-/** Pure: unversioned Expedition saves become version 1. Future versions throw. */
+/// WP4 v1→v2: map E11 stored moves into pillars by kind
+/// (physical/pulse→strike, guard→guard, status→status). Cap 4 per pillar,
+/// dedupe cross-pillar, leftovers dropped (the spec's "journal note" is
+/// D-logged — the save has no journal store; drops are deterministic).
+function derivePillarLoadoutV3(loadouts: unknown): PillarLoadout | undefined {
+  if (!loadouts || typeof loadouts !== "object") return undefined;
+  const book = loadouts as Record<string, { moves?: unknown }>;
+  const pillars: PillarLoadout = { strike: [], guard: [], status: [] };
+  const seen = new Set<string>();
+  let any = false;
+  for (const stored of Object.values(book)) {
+    const moves = Array.isArray(stored?.moves) ? stored.moves : [];
+    for (const raw of moves) {
+      if (!raw || typeof raw !== "object") continue;
+      const mv = raw as { kind?: unknown; move_id?: unknown };
+      const pillar =
+        mv.kind === "guard" ? "guard"
+        : mv.kind === "status" ? "status"
+        : mv.kind === "physical" || mv.kind === "pulse" ? "strike"
+        : undefined;
+      if (!pillar || typeof mv.move_id !== "string" || mv.move_id.length === 0) continue;
+      if (seen.has(mv.move_id)) continue;
+      if (pillars[pillar].length >= PILLAR_SLOT_CAP) continue; // leftovers dropped
+      seen.add(mv.move_id);
+      pillars[pillar].push(mv.move_id);
+      any = true;
+    }
+  }
+  return any ? pillars : undefined;
+}
+
+/** Pure: unversioned Expedition saves become the current version. v1 saves
+ *  migrate to v2 (loadoutV3 derived from the E11 loadout book). Future
+ *  versions throw. */
 export function migrate(raw: unknown): Save {
   if (!raw || typeof raw !== "object") invalid();
   const s = raw as Record<string, unknown>;
   if (Object.hasOwn(s, "version")) {
     if (typeof s.version === "number" && s.version > SAVE_VERSION) {
       throw new Error("Unsupported expedition save version");
+    }
+    if (s.version === 1) {
+      // WP4: v1→v2 — derive the pillar loadout from stored E11 moves.
+      return validate({
+        ...s,
+        version: SAVE_VERSION,
+        loadoutV3: derivePillarLoadoutV3(s.loadouts),
+      });
     }
     if (s.version !== SAVE_VERSION) invalid();
     return validate(s);
@@ -172,6 +231,7 @@ export function migrate(raw: unknown): Save {
     discovery: s.discovery,
     training: s.training,
     loadouts: s.loadouts,
+    loadoutV3: derivePillarLoadoutV3(s.loadouts),
     unlocks: s.unlocks,
     homestead: s.homestead,
     gathering: s.gathering,

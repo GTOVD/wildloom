@@ -123,3 +123,40 @@ export interface MoveComposerCarrier {
     };
   };
 }
+
+/// WP4 — 3-pillar × 4-slot loadout: twelve move ids total (≤4 per pillar).
+export interface PillarLoadout {
+  strike: string[];
+  guard: string[];
+  status: string[];
+}
+
+export const PILLAR_SLOT_CAP = 4;
+export const PILLAR_NAMES = ["strike", "guard", "status"] as const;
+
+/// Pure validation: returns the list of violations (empty = legal). Checks
+/// shape, per-pillar cap, string ids, and cross-pillar duplicates.
+export function validatePillarLoadout(l: PillarLoadout): string[] {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  for (const pillar of PILLAR_NAMES) {
+    const ids = l?.[pillar];
+    if (!Array.isArray(ids)) {
+      errors.push(`pillar ${pillar} must be an array`);
+      continue;
+    }
+    if (ids.length > PILLAR_SLOT_CAP) {
+      errors.push(`pillar ${pillar} exceeds ${PILLAR_SLOT_CAP} slots`);
+    }
+    for (const id of ids) {
+      if (typeof id !== "string" || id.length === 0) {
+        errors.push(`pillar ${pillar} has a non-string move id`);
+      } else if (seen.has(id)) {
+        errors.push(`duplicate move id ${id}`);
+      } else {
+        seen.add(id);
+      }
+    }
+  }
+  return errors;
+}

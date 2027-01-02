@@ -253,7 +253,7 @@ test("unversioned starter migrates to version 1 and round-trips", t => {
   assert.equal(JSON.parse(readFileSync(file, "utf8")).version, undefined);
   tick();
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(saved.version, 1);
+  assert.equal(saved.version, 2);
   assert.equal(saved.name, "Fern");
   assert.equal(saved.level, 5);
   assert.equal(saved.xp, 0);
@@ -284,7 +284,7 @@ test("a 30-member roster round-trips through version 1", t => {
   tick();
   a.close();
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(saved.version, 1);
+  assert.equal(saved.version, 2);
   assert.equal(saved.ruleset, RULESET_ID);
   assert.deepEqual(saved.team.map((unit: { seed: number; element: string; generation: number }) => ({
     seed: unit.seed, element: unit.element, generation: unit.generation,
@@ -308,7 +308,7 @@ const OLD_CINDERKIT = inspect({ seed: 11, element: "TH" }, 5);
 
 test("old saves without ruleset or generation keep the same companion identity", t => {
   const migrated = migrate(OLD_SAVE_FIXTURE);
-  assert.equal(migrated.version, 1);
+  assert.equal(migrated.version, 2);
   assert.equal(migrated.ruleset, RULESET_ID);
   assert.equal(migrated.team[0]!.seed, 11);
   assert.equal(migrated.team[0]!.element, "TH");
@@ -333,7 +333,7 @@ test("old saves without ruleset or generation keep the same companion identity",
   assert.deepEqual(ready.journal.roster, [OLD_CINDERKIT]);
   tick();
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(saved.version, 1);
+  assert.equal(saved.version, 2);
   assert.equal(saved.ruleset, RULESET_ID);
   assert.equal(saved.team[0].seed, 11);
   assert.equal(saved.team[0].element, "TH");
@@ -347,7 +347,7 @@ test("future save versions are rejected and the original bytes stay unchanged", 
   const { directory, connect } = fixture(t);
   const file = savePath(directory, "3");
   const original = JSON.stringify({
-    version: 2, name: "Ivy", level: 5, xp: 0,
+    version: 3, name: "Ivy", level: 5, xp: 0,
     team: [{ seed: 3, element: "FL" }], visited: [], seen: ["FL"],
   });
   writeFileSync(file, original);
