@@ -257,8 +257,14 @@ step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
   18 win-rate + 22 element-band fails and **0 registry-drift fails** — the
   baseline is not balanced by construction; per this step's acceptance clause
   the report carries the real numbers for Thomas.
-- [ ] **Step 4 — Before/after + scripts + docs.** §5 paired mode, §6 script
-  wiring, baseline report committed, UNIFIED-DESIGN-V3 + queue handoff lines.
+- [x] **Step 4 — Before/after + scripts + docs.** DONE 2027-01-02, wildloom
+  `55979f3` + docs commit: `balance-v3.mts` entry (§6 `balance:v3` script;
+  default mode sim→lint, non-zero exit on failure), `--before/--after` paired
+  mode (§5, registry by file path via `WILDLOOM_BALANCE_REGISTRY` child-process
+  override, same seeds, paired diff + `balance-v3-diff.json`); e2e-verified
+  (seared ×3 fixture → exactly `registry_drift:seared` new); baseline snapshot
+  committed `docs/balance-v3-baseline-2027-01-02.json`; UNIFIED-DESIGN-V3 §2
+  row + EXPEDITION-QUEUE handoff line added.
   Accept: `pnpm --filter @wildloom/gameserver balance:v3` runs; before/after
   on two registry copies (one mutated) diffs on identical seeds. (The full
   gate runs once at step 5 / milestone close, after any code-review fixes —
