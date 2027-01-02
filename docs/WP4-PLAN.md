@@ -59,9 +59,16 @@ flip — standing rule).
 - [ ] **Step 1 — Recon close-out**: ExpeditionStoredLoadout shape + book key
       semantics; v2Battle/arcadeBattle custom-move resolution path; replay
       recording + re-sim contract. Update this doc.
-- [ ] **Step 2 — types + save schema**: PillarLoadout type, SAVE_VERSION 2,
-      loadoutV3 field, v1→v2 migration (category mapping + leftovers journal
-      note), old-save migration test.
+- [x] **Step 2 — types + save schema** DONE 2027-01-02 `27e64d5`:
+      PillarLoadout + validatePillarLoadout (types), SAVE_VERSION 2,
+      loadoutV3 field, v1→v2 + unversioned migration (kind mapping
+      physical/pulse→strike, guard→guard, status→status; cap 4, cross-pillar
+      dedupe), validate() detached-copy + illegal-shape rejection, 8 tests;
+      gameserver 472/474 (exactly the 2 D4 prisma fails), typecheck clean.
+      **Deviation D-logged:** the spec's "leftovers dropped with a journal
+      note" — the save has no journal store, so drops are silent but
+      deterministic (cap-ordered, deduped); a journal note belongs to the
+      WP5 composer UI (field-guide surface), not the migration.
 - [ ] **Step 3 — protocol intent + host validation**: loadout_v3 intent,
       equip/unequip per pillar-slot, ownership/cap/duplicate/budget checks,
       host tests (equip 4/4/4; reject duplicates + over-cap + unowned).
