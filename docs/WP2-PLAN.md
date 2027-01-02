@@ -250,13 +250,13 @@ step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
   `balance-v3.json` (1920 games, 0 stalls), same-seed-twice DIFF-CLEAN
   (`generated_at` excluded); 8/8 tests green; typecheck clean; D19 logged
   (omega + curve delivery priced-only this WP).
-- [ ] **Step 3 — Linter.** `balance-v3-lint.ts` (§4): all three rules, pure
-  inputs, non-zero exit on failure. Test: fixture registry with a deliberately
-  overpriced status (`seared.base` ×3) → flagged with the id named; synthetic
-  report fixture → win-rate + element-band rules fire; override-marked drift
-  → warn not fail. Accept: test suite green; linter run on the step-2 baseline
-  report exits 0 (baseline is balanced by construction — if it doesn't, the
-  report says so and Thomas sees real numbers, which is the tool working).
+- [x] **Step 3 — Linter.** DONE 2027-01-02, wildloom `aed5fbe`: all three
+  rules, pure inputs, non-zero exit on failure; 8/8 tests green incl. the
+  `seared.base` ×3 acceptance fixture (flags exactly `seared`) and override
+  warn-not-fail. Baseline run (49,920 games, seed 1): linter exits 1 with
+  18 win-rate + 22 element-band fails and **0 registry-drift fails** — the
+  baseline is not balanced by construction; per this step's acceptance clause
+  the report carries the real numbers for Thomas.
 - [ ] **Step 4 — Before/after + scripts + docs.** §5 paired mode, §6 script
   wiring, baseline report committed, UNIFIED-DESIGN-V3 + queue handoff lines.
   Accept: `pnpm --filter @wildloom/gameserver balance:v3` runs; before/after
