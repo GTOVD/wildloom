@@ -126,15 +126,22 @@ fields (spec demands lossless for the point-buy subset).
       - Tests: round-trip deepEqual (full input incl. kernel/specials/
         drawbacks), payload derivation (seared t2 → potency 0.5, duration 4),
         band edges (0.33/0.34, 0.66/0.67), legacy fallback, determinism.
-- [ ] **Step 4 — Potency→tier band fix**: names/prices/effects agree
-      (assembleName suffix uses the same band rule). Test each band edge
-      (0.33/0.66 boundary → correct tier).
-- [ ] **Step 5 — Host validation**: composer.ts rejects over-budget and
-      illegal-status V3 drafts with clear errors (calculator + registry),
-      keeps legacy clamp for beginner preset + E11. Tests: over-budget
-      rejected, illegal status_id rejected, beginner preset + E11 flow
-      regression-green.
-- [ ] **Step 6 — Gates + close**: combat + gameserver suites green
-      (gameserver = exactly the 2 D4 prisma fails), typecheck + lint clean,
-      commit per step, TIMING-LOG rows, Discord ping, HANDOFF checkpoint,
-      tick this doc.
+- [x] **Step 4 — Potency→tier band fix** DONE 2027-01-02 `35d38f3`:
+      assembleName `statusSuffix` uses `potencyToTier` (was `round(p×3)`,
+      wrong at 0.34/0.67); band-edge test (0.25/0.33/0.34/0.5/0.66/0.67/0.8);
+      combat 127 pass + 1 todo.
+- [x] **Step 5 — Host validation** DONE 2027-01-02 `c4a7646`:
+      `acceptComposedMove` prices `draft.point_buy` (or flat spec) with
+      `priceAbilityBuild`, rejects with `Composed move rejected: <errors>`;
+      valid spec attaches the verbatim composer carrier + derived payloads
+      (shared `statusPayloadsFromSpec`); legacy clamp path untouched.
+      test-composer-v3.mts 6/6; gameserver 464/466 = exactly the 2 D4
+      prisma fails (beginner preset + E11 flows regression-green).
+- [x] **Step 6 — Gates + close** DONE 2027-01-02: full gate green —
+      `pnpm -r typecheck` 0 errors, `pnpm -r lint` 0 problems; combat 127+1
+      todo (12 files), gameserver 464/466 (D4), data 10, species 7, worldgen
+      46, web 16/0; matchmaking/rating green in the WP2 gate run and
+      unaffected (types-only additive change). WP3 milestone CLOSED.
+      Master-plan acceptance: round-trip tests ✓ (deep-equal), host rejects
+      over-budget + illegal-status with clear errors ✓, existing loadout
+      tests pass ✓ (beginner preset untouched).
