@@ -3,6 +3,7 @@
 // the read-only window code uses. Magnitudes are a balance *diagnostic* scale
 // (expected stress-points over the reference battle), not an in-game currency.
 
+import { readFileSync } from "node:fs";
 import balanceJson from "../json/balance_values.json" with { type: "json" };
 
 export interface BalanceReference {
@@ -30,7 +31,16 @@ export interface BalanceRegistry {
   passives: Record<string, PassiveMagnitude>;
 }
 
-const registry = balanceJson as unknown as BalanceRegistry;
+// WP2 §5 — before/after mode selects the registry by file path. The default
+// import is the static JSON; `WILDLOOM_BALANCE_REGISTRY` (a path) swaps in a
+// candidate registry at module load for opted-in child processes only
+// (balance-v3.mts --before/--after). Default behavior is unchanged.
+const registryOverridePath = process.env.WILDLOOM_BALANCE_REGISTRY;
+const registry = (
+  registryOverridePath
+    ? JSON.parse(readFileSync(registryOverridePath, "utf8"))
+    : balanceJson
+) as unknown as BalanceRegistry;
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`balance_values.json: ${msg}`);

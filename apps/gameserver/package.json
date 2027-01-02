@@ -14,7 +14,8 @@
     "channel-guards": "tsx channel-guards.mts",
     "season": "tsx season-report.mts",
     "cooldown": "tsx cooldown.mts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "balance:v3": "tsx balance-v3.mts"
   },
   "dependencies": {
     "@colyseus/core": "^0.16.0",
