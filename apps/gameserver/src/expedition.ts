@@ -33,6 +33,8 @@ import {
   distance, ecology, freshSeed, inspect, materialize, starters, type Identity, type Wild,
 } from "./ecology.js";
 import { cloneSave, load, syncSaveProgress, writeAtomic, type Save, type SaveWriter } from "./save.js";
+import { applyLoadoutV3Edit, LoadoutV3Error } from "./loadoutV3.js";
+import type { PointBuyInput } from "@wildloom/combat";
 import {
   UnlockError, buyCosmetic, chooseCompanionTrait, companionTraitChoice, emptyUnlocks,
   grantCosmetic, grantMarks, grantWildWin, MARKS_PER_WILD_WIN, respecCost, respecTraining, unlockSidegrade,
@@ -2250,6 +2252,39 @@ export function createExpedition({
           persist(g, next);
         } catch (err) {
           notice(g, err instanceof ExpeditionPassiveError ? err.message : "Trainer picks rejected.");
+        }
+        return;
+      }
+      case "loadout_v3": {
+        // WP4: equip/unequip one pillar slot. Ownership = composed ∪ the
+        // companion's E11 book entry; budget caps priced for moves carrying
+        // a WP3 point_buy snapshot. Battle USE stays gated by
+        // EXPEDITION_CUSTOM_MOVES_LIVE until WP6.
+        if (!Number.isInteger(msg.index) || !s.team[msg.index]) return notice(g, "Choose a companion.");
+        try {
+          const unit = s.team[msg.index]!;
+          const owned = new Set<string>();
+          for (const cm of unit.composed ?? []) owned.add(cm.move_id);
+          const entry = s.loadouts[companionLoadoutKey(unit)] as
+            | { moves?: Array<{ move_id?: unknown }> }
+            | undefined;
+          for (const mv of entry?.moves ?? []) {
+            if (typeof mv.move_id === "string") owned.add(mv.move_id);
+          }
+          const carriers = new Map<string, PointBuyInput>();
+          for (const cm of unit.composed ?? []) {
+            const pb = cm.composer?.point_buy;
+            if (pb) carriers.set(cm.move_id, pb as PointBuyInput);
+          }
+          const next = cloneSave(s);
+          next.team[msg.index]!.loadoutV3 = applyLoadoutV3Edit(
+            next.team[msg.index]!.loadoutV3,
+            msg.pillar, msg.slot, msg.move_id,
+            { owned, carriers },
+          );
+          persist(g, next);
+        } catch (err) {
+          notice(g, err instanceof LoadoutV3Error ? err.message : "Loadout edit rejected.");
         }
         return;
       }
