@@ -20,6 +20,7 @@ import {
 } from "./families";
 import { EcologyNotebook } from "./EcologyNotebook";
 import { AbilityComposer } from "./AbilityComposer";
+import { PillarLoadoutPanel } from "./PillarLoadout";
 import { PassiveSpecEditor } from "./PassiveSpecEditor";
 import { FieldLab } from "./FieldLab";
 import { DualLab } from "./DualLab";
@@ -135,6 +136,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   const [training, setTraining] = useState<number>();
   const [notebook, setNotebook] = useState(false);
   const [composer, setComposer] = useState<number>();
+  const [pillars, setPillars] = useState<number>();
   const [passives, setPassives] = useState<number>();
   if (loadout !== undefined && data.roster[loadout]) {
     return <Modal label="Creature loadout" close={() => setLoadout(undefined)}>
@@ -149,6 +151,13 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
   if (composer !== undefined && data.roster[composer]) {
     return <Modal label="Ability creator" close={() => setComposer(undefined)}>
       <AbilityComposer unit={data.roster[composer]!} index={composer} send={send} close={() => setComposer(undefined)}/>
+    </Modal>;
+  }
+  if (pillars !== undefined && data.roster[pillars]) {
+    return <Modal label="Pillar loadout" close={() => setPillars(undefined)}>
+      <PillarLoadoutPanel unit={data.roster[pillars]!} index={pillars}
+        loadout={data.loadoutV3s?.[pillars] ?? null} owned={data.ownedMoves?.[pillars] ?? []}
+        send={send} close={() => setPillars(undefined)}/>
     </Modal>;
   }
   if (passives !== undefined && data.roster[passives]) {
@@ -194,6 +203,7 @@ function FieldGuide({ data, biome, send, close, example, seed, x, y, explored, h
         {!!i && <button onClick={() => { setRelease(undefined); send({ t: "lead", index: i }); }}>Lead</button>}</div>
       <Details unit={c}/>
       <button type="button" onClick={() => setLoadout(i)}>Loadout · {data.loadouts?.[i]?.preset ?? "beginner"}</button>
+      <button type="button" onClick={() => setPillars(i)}>Pillars · {(data.loadoutV3s?.[i] ? ["strike", "guard", "status"].reduce((n, p) => n + (data.loadoutV3s?.[i]?.[p as "strike" | "guard" | "status"]?.length ?? 0), 0) : 0)}/12</button>
       <button type="button" onClick={() => setComposer(i)}>Ability creator</button>
       <button type="button" onClick={() => setTraining(i)}>Training · {data.training?.units[i]?.unspent ?? 0} left</button>
       <button type="button" onClick={() => setPassives(i)}>Passives · {c.passives?.length ?? 0}/{room?.slotCap ?? 5}</button>
