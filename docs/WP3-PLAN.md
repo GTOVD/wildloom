@@ -87,7 +87,11 @@ fields (spec demands lossless for the point-buy subset).
       status mapping captured above. Open for Step 3: specials carrier in
       MoveInstance; DotKernel param carrier (channel_duration/ramp_eta
       partial).
-- [ ] **Step 2 — Extend PointBuyInput** with optional `kernel` params
+- [x] **Step 2 — Extend PointBuyInput** DONE 2027-01-02 `a045ef2`:
+      PointBuyKernel + validation (amplitude/gamma/omega/alphaMod/t0/delta/
+      duration ranges, clear errors), carried not re-priced (D19-consistent);
+      5 tests; combat 120 pass + 1 todo, typecheck clean. Original spec:
+      with optional `kernel` params
       (DotKernel: amplitude, gamma, omega, alphaMod, phase, t0, delta,
       duration — nested to avoid the modality-ω collision). Pricing stays
       registry-driven and stable: `stress_per_turn` remains the priced area,
@@ -96,12 +100,32 @@ fields (spec demands lossless for the point-buy subset).
       kernel cost axes D-log as WP8/later (consistent with D19 priced-only).
       Tests: kernel validation errors, pricing unchanged for kernel-less
       inputs (byte-identical breakdowns).
-- [ ] **Step 3 — `buildToMoveInstance()` / `moveInstanceToBuild()`** in
-      packages/combat/src/composer/: deterministic both directions; lossless
-      for the point-buy subset (stress/curve/kernel/kinetic/ω/pierce/
-      statuses/specials/drawbacks); tier↔potency via band midpoints; status
-      duration from status_conditions.json; specials carrier resolved (or
-      D-logged). Round-trip test: build→move→build deepEqual.
+- [x] **Step 3 — `buildToMoveInstance()` / `moveInstanceToBuild()`** DONE
+      2027-01-02 `7c6a8b4`: composer carrier on MoveInstance (additive,
+      old-save safe), lossless verbatim snapshot + derived status_payloads
+      (band midpoints, registry durations), legacy fallback D-logged in this
+      doc; `potencyToTier`/`tierToPotency` exported; 6 tests; combat 126 pass
+      + 1 todo, types + gameserver typecheck clean. Original design spec:
+      in packages/combat/src/composer/roundTrip.ts. DESIGN (recon 2027-01-02):
+      protocol `parseExpeditionMove` is strict (`rejectUnknown`) but parses
+      `ExpeditionMoveDraft` — a different type; MoveInstance lives in saves as
+      plain JSON, so an optional additive field is safe (old saves → absent).
+      - types/moves.ts: `MoveComposerCarrier { point_buy: { ...PointBuyInput
+        mirror incl. kernel } }` + `MoveInstance.composer?: MoveComposerCarrier`
+        (structural mirror — types can't import combat).
+      - roundTrip.ts: `buildToMoveInstance(input, ctx)` — ctx supplies frame/
+        category/power/accuracy/cooldown/affinities/outcome shares; composer
+        snapshot = input verbatim (lossless); `status_payloads` derived from
+        tiers (t1→0.25, t2→0.50, t3→0.80; duration from
+        status_conditions.json `duration_turns`, proc_chance 1.0).
+        `moveInstanceToBuild(move)` — composer snapshot deep-copied when
+        present (build→move→build deepEqual identity); legacy moves without
+        composer fall back to a best-effort input (curve "decay", stress from
+        base_power band, potency→tier bands) — D-log the fallback defaults.
+      - Exported helpers: `potencyToTier` / `tierToPotency` (Step 4 reuse).
+      - Tests: round-trip deepEqual (full input incl. kernel/specials/
+        drawbacks), payload derivation (seared t2 → potency 0.5, duration 4),
+        band edges (0.33/0.34, 0.66/0.67), legacy fallback, determinism.
 - [ ] **Step 4 — Potency→tier band fix**: names/prices/effects agree
       (assembleName suffix uses the same band rule). Test each band edge
       (0.33/0.66 boundary → correct tier).
