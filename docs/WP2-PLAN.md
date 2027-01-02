@@ -245,11 +245,11 @@ step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
   in the module (grep-clean). Accept: `pnpm --filter @wildloom/gameserver
   typecheck` clean; `tsx --test test-balance-v3.mts` green with the summary
   line present.
-- [ ] **Step 2 — Sim pass.** `balance-v3-sim.ts` (§3): adapter (with its own
-  unit test), seeded Monte Carlo matchups, per-build win rate / median turns /
-  pick dominance, JSON report writer. Accept: harness entry runs end-to-end
-  at `--quick` and produces `balance-v3.json`; same seeds twice → identical
-  report (diff-clean); typecheck + test suite green.
+- [x] **Step 2 — Sim pass.** DONE 2027-01-02, wildloom `70a09f1`: adapter +
+  seeded Monte Carlo + report writer; `--quick` e2e produced
+  `balance-v3.json` (1920 games, 0 stalls), same-seed-twice DIFF-CLEAN
+  (`generated_at` excluded); 8/8 tests green; typecheck clean; D19 logged
+  (omega + curve delivery priced-only this WP).
 - [ ] **Step 3 — Linter.** `balance-v3-lint.ts` (§4): all three rules, pure
   inputs, non-zero exit on failure. Test: fixture registry with a deliberately
   overpriced status (`seared.base` ×3) → flagged with the id named; synthetic
