@@ -87,4 +87,39 @@ export interface MoveInstance {
   contact: boolean;
   tags: string[];
   patch_hash: string;
+  /// WP3 §Step 3 — V3 point-buy composer snapshot (additive; absent on
+  /// legacy/E10 moves and old saves). Carries the full ability spec so
+  /// build→move→build is lossless.
+  composer?: MoveComposerCarrier;
+}
+
+/// Structural mirror of combat's `PointBuyInput` (types cannot import
+/// combat — dependency direction). Kept field-for-field compatible; the
+/// round-trip converters in combat/composer/roundTrip.ts bridge the two.
+export interface MoveComposerCarrier {
+  point_buy: {
+    stress_per_turn: number;
+    curve: string;
+    kinetic_share: number;
+    omega?: { concussive: number; piercing: number; slashing: number };
+    pierce?: number;
+    statuses?: Array<{ status_id: string; tier: number }>;
+    specials?: Array<{ rider_id: string; level: number }>;
+    drawbacks?: {
+      extra_cooldown?: number;
+      self_recoil?: number;
+      accuracy_give_up?: number;
+      telegraph?: boolean;
+    };
+    kernel?: {
+      amplitude: number;
+      gamma?: number;
+      omega?: number;
+      alphaMod?: number;
+      phase?: number;
+      t0?: number;
+      delta?: number;
+      duration?: number;
+    };
+  };
 }

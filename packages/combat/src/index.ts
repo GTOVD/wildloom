@@ -13,6 +13,7 @@ export * from "./stages";
 export * from "./resolver";
 export * from "./composer/assembleName";
 export * from "./composer/pointBuy";
+export * from "./composer/roundTrip";
 export * from "./kernels/dot";
 
 export { psiConcussive } from "./kernels/concussive";
