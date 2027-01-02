@@ -516,6 +516,28 @@ const journal = (g: Guest): Journal => {
     name, level, xp, visited, seen, needed: needed(level), roster: team.map(i => trainedInspect(s, i, level)),
     explored: exploredTiles(s.discovery ?? [], g.world),
     loadouts: team.map(unit => viewLoadout(loadoutForCompanion(s.loadouts, unit))),
+    // WP5: pillar slots + owned-move supply for the composer UI.
+    loadoutV3s: team.map(unit => unit.loadoutV3 ?? null),
+    ownedMoves: team.map(unit => {
+      const owned: { move_id: string; title: string; kind: string; carrier?: boolean }[] = [];
+      const seen = new Set<string>();
+      for (const cm of unit.composed ?? []) {
+        if (seen.has(cm.move_id)) continue;
+        seen.add(cm.move_id);
+        owned.push({
+          move_id: cm.move_id,
+          title: cm.system_display_title || cm.move_id,
+          kind: cm.category,
+          ...(cm.composer?.point_buy ? { carrier: true } : {}),
+        });
+      }
+      for (const mv of s.loadouts[companionLoadoutKey(unit)]?.moves ?? []) {
+        if (seen.has(mv.move_id)) continue;
+        seen.add(mv.move_id);
+        owned.push({ move_id: mv.move_id, title: mv.display_title, kind: mv.kind });
+      }
+      return owned;
+    }),
     customMovesLive: EXPEDITION_CUSTOM_MOVES_LIVE,
     homestead: viewHomestead(readHomestead(s.homestead), Date.now()),
     training: viewTrainingLedger(s.training, team, level, respecCost(s.unlocks ?? emptyUnlocks())),

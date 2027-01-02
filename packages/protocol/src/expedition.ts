@@ -116,6 +116,11 @@ export type Journal = {
   explored?: string[];
   /** Parallel to `roster`. Missing entries mean the beginner preset. */
   loadouts?: import("./expeditionLoadout").ExpeditionLoadoutView[];
+  /** WP5: parallel to `roster`. Null/missing = no pillar loadout set yet. */
+  loadoutV3s?: (import("@wildloom/types").PillarLoadout | null)[];
+  /** WP5: parallel to `roster`. Owned moves = composed ∪ E11 book entry;
+   * `carrier` marks a WP3 point-buy snapshot (UI can show a live cost). */
+  ownedMoves?: { move_id: string; title: string; kind: string; carrier?: boolean }[][];
   customMovesLive?: boolean;
   /** Host-authored training preview. Live combat still uses current growth. */
   training?: import("./expeditionTraining").ExpeditionTrainingView;

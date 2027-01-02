@@ -1136,3 +1136,36 @@ test("WP4: pillar companions strictly ignore book moves outside their slots", t 
   assert.ok(resolved.lines.some(line => /Slam/.test(line)), `expected Slam in: ${resolved.lines.join(" | ")}`);
   a.request({ t: "flee", id: resolved.id });
 });
+
+test("WP5: journal exposes loadoutV3s + ownedMoves for the composer UI", t => {
+  const { connect, tick } = fixture(t);
+  const a = connect("e");
+  a.request({ t: "choose", name: "Ivy", index: 0 });
+  tick();
+  a.request({
+    t: "loadout",
+    index: 0,
+    preset: "custom",
+    total: 1,
+    moves: [slam("j.slam"), brace("j.brace")],
+  });
+  tick();
+  a.request({
+    t: "compose",
+    index: 0,
+    slot: 0,
+    move: { point_buy: { stress_per_turn: 10, curve: "decay", kinetic_share: 0.5 }, frame_id: "slam" },
+  });
+  tick();
+  const journalEvent = a.events.findLast(e => e.t === "journal");
+  assert.ok(journalEvent && journalEvent.t === "journal", "no journal after compose");
+  const owned = journalEvent.journal.ownedMoves?.[0];
+  assert.ok(owned, "ownedMoves missing");
+  assert.ok(owned.some(m => m.move_id === "j.slam" && m.title === "Slam" && m.kind === "physical"));
+  assert.ok(owned.some(m => m.carrier === true), "composed carrier not flagged");
+  assert.equal(journalEvent.journal.loadoutV3s?.[0] ?? null, null);
+  a.request({ t: "loadout_v3", index: 0, pillar: "strike", slot: 0, move_id: "j.slam" });
+  tick();
+  const after = a.last("journal").journal;
+  assert.deepEqual(after.loadoutV3s?.[0], { strike: ["j.slam"], guard: [], status: [] });
+});
