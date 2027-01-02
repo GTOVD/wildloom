@@ -26,7 +26,7 @@
       "Bash(node tools/*)",
       "Bash(node ./tools/*)",
       "Bash(node apps/gameserver/*)",
-      "Edit(//C:/Users/vicke/github/wildloom/**)",
+      "Edit(//C:/Users/vicke/github/**)",
       "mcp__plugin_context-mode_context-mode__ctx_execute",
       "mcp__plugin_context-mode_context-mode__ctx_execute_file",
       "mcp__plugin_context-mode_context-mode__ctx_batch_execute",

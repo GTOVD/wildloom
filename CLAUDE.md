@@ -1,5 +1,12 @@
 # CLAUDE.md — wildloom
 
+> **Primary workspace is the parent** (`C:\Users\vicke\github`) — Thomas opens
+> Claude Code there most days, and the parent CLAUDE.md carries the standing
+> rules. This file applies when working inside `wildloom/`. All paths below are
+> relative to the wildloom root; from the parent, prefix `wildloom/`
+> (e.g. `node wildloom/tools/discord-notify.mjs`). Multi-project factory state
+> lives in the parent at `.claude/factory/ACTIVE.md`.
+
 ## Standing operating rules (Thomas, 2027-01-01)
 
 - **Discord summaries**: when work finishes (session end, milestone, completed

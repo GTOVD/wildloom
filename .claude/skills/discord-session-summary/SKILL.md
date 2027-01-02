@@ -8,14 +8,18 @@ description: Post a run summary to Discord #zownbot when work finishes (session 
 Thomas reviews work from his phone via Discord (#zownbot in MotivateMindZ).
 Two directions:
 
-## Outbound — post summaries
+## Outbound — post summaries (REQUIRED for interactive sessions)
 
-When a session/task/milestone finishes, post a short summary:
+When an INTERACTIVE session's work finishes, post a short summary:
 
 ```bash
 node tools/discord-notify.mjs "summary text"
 ```
 
+- Do NOT end an interactive work session without posting a summary if work was done.
+- EXCEPTION — relay-spawned headless jobs (env `CLAUDE_NON_INTERACTIVE=1`):
+  do NOT post anything to Discord. The relay posts the job result itself
+  ("✅ Job completed"). Posting your own summary duplicates messages.
 - Posts via the Zown bot to #zownbot. Secrets/config are in gitignored files:
   `tools/discord-bot.token`, `tools/discord.local.json`. NEVER commit or echo them.
 - The message is stored in `tools/discord-last-status.txt`; Thomas can send
@@ -30,12 +34,18 @@ blocked, what's next.
 Thomas's messages to `tools/discord-inbox.jsonl`. Owner: `zown69`
 (id 517165087518228490).
 
-- At session start or when Thomas asks, check `tools/discord-inbox.jsonl` for
-  unprocessed tasks; do them; post the result via discord-notify.
-- If the relay is down (check `tools/discord-relay.mjs` process), restart it:
-  `node tools/discord-relay.mjs` in the background — do NOT run it sandboxed
-  (sandbox strips auth headers → 401 loop). Persistent copy: Startup folder
-  `WildloomDiscordRelay.lnk` + Task Scheduler `WildloomDiscordRelay`.
+- **You are a relay-spawned job** (`CLAUDE_NON_INTERACTIVE=1`): your prompt IS
+  the task. Do NOT read the inbox, do NOT ack or re-queue tasks, do NOT post to
+  Discord. Just complete the prompt.
+- **You are an interactive session**: at session start or when Thomas asks, scan
+  `tools/discord-inbox.jsonl` for task lines (`{author,text}`) that have NO
+  following `{"type":"dispatched"}` line with the same `text` — those are
+  unprocessed. Do them, then post one summary via discord-notify.
+- The relay is single-instance (port-locked on 45173) and supervised by Task
+  Scheduler `WildloomDiscordRelay` → `run-discord-relay.vbs` (respawns 5s after
+  exit). If it's down, check the Task Scheduler entry — do NOT hand-start extra
+  copies (hand-started duplicates caused double-acks on 2027-01-01; the Startup
+  folder .lnk was removed for this reason).
 
 ## Old Strata bridge (separate pipeline)
 
