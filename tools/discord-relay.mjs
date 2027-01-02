@@ -8,6 +8,20 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+
+// Single-instance lock: bind a loopback port. If another relay holds it, exit.
+// (Duplicate instances double-ack every message and double-spawn claude jobs.)
+const lock = createServer();
+lock.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    console.error("another discord-relay instance is already running — exiting");
+    process.exit(0);
+  }
+  throw e;
+});
+lock.listen(45173, "127.0.0.1"); // socket stays open for process lifetime
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cfgPath = join(here, "discord.local.json");
@@ -30,8 +44,14 @@ async function tick() {
   const q = lastId ? `?after=${lastId}&limit=10` : "?limit=1";
   const msgs = await api(`/channels/${CH}/messages${q}`);
   if (!msgs.length) return;
+
+  // Update lastId FIRST to prevent re-processing the same batch on next tick.
+  // Discord returns newest-first, so msgs[0] is the newest — using the last
+  // element would set lastId to the OLDEST id and re-fetch everything after it.
+  const newestId = msgs[0].id;
+  lastId = newestId;
+
   for (const m of msgs.reverse()) { // oldest first
-    lastId = m.id;
     if (m.author.bot) continue;
     if (cfg.ownerId && m.author.id !== cfg.ownerId) continue; // ignore everyone else
     if (!cfg.ownerId) {
@@ -47,10 +67,48 @@ async function tick() {
       continue;
     }
     appendFileSync(inboxPath, JSON.stringify({ ts: new Date().toISOString(), author: m.author.username, text }) + "\n");
-    await api(`/channels/${CH}/messages`, { method: "POST", headers: H, body: JSON.stringify({ content: `📥 Queued: "${text.slice(0, 200)}" — a session will pick it up.` }) });
+    await api(`/channels/${CH}/messages`, { method: "POST", headers: H, body: JSON.stringify({ content: `📥 Queued: "${text.slice(0, 200)}" — running headless job now.` }) });
     console.log(`queued task from ${m.author.username}: ${text.slice(0, 80)}`);
+
+    // Mark the task dispatched so interactive sessions don't re-run it.
+    // (The relay is the only dispatcher; headless jobs must not touch the inbox.)
+    appendFileSync(inboxPath, JSON.stringify({ ts: new Date().toISOString(), type: "dispatched", text }) + "\n");
+
+    // Spawn headless Claude job from the parent workspace (C:\Users\vicke\github)
+    // so phone tasks run with parent CLAUDE.md + factory context.
+    const job = spawn("claude", ["-p", text], {
+      cwd: join(here, "..", ".."),
+      env: { ...process.env, CLAUDE_NON_INTERACTIVE: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let output = "";
+    let error = "";
+    job.stdout.on("data", (chunk) => { output += chunk.toString(); });
+    job.stderr.on("data", (chunk) => { error += chunk.toString(); });
+
+    job.on("close", async (code) => {
+      const summary = code === 0
+        ? `✅ Job completed:\n\`\`\`\n${output.slice(-1500)}\n\`\`\``
+        : `❌ Job failed (exit ${code}):\n\`\`\`\n${(error || output).slice(-1500)}\n\`\`\``;
+      await api(`/channels/${CH}/messages`, {
+        method: "POST",
+        headers: H,
+        body: JSON.stringify({ content: summary.slice(0, 2000) }),
+      });
+      console.log(`job finished (exit ${code}), posted result to Discord`);
+    });
   }
 }
 
 console.log("discord-relay listening on channel", CH);
-setInterval(() => tick().catch((e) => console.error("tick:", e.message)), 5000);
+// Re-entrancy guard: a tick slower than the interval must not overlap the next
+// one, or both process the same batch (double inbox append, double ack, double job).
+let busy = false;
+setInterval(() => {
+  if (busy) return;
+  busy = true;
+  tick()
+    .catch((e) => console.error("tick:", e.message))
+    .finally(() => { busy = false; });
+}, 5000);
