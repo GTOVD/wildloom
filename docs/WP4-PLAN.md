@@ -76,7 +76,11 @@ flip — standing rule).
       note" — the save has no journal store, so drops are silent but
       deterministic (cap-ordered, deduped); a journal note belongs to the
       WP5 composer UI (field-guide surface), not the migration.
-- [ ] **Step 3 — protocol intent + host validation** — DESIGN LOCKED
+- [x] **Step 3 — protocol intent + host validation** — DESIGN LOCKED
+      DONE 2027-01-02: intent `986513f`; validator + handler + 7 tests
+      `5704e6e` (gameserver 482 tests / 480 pass / exactly the 2 D4 prisma
+      fails; typecheck 0). Note: unequip past current length →
+      LoadoutV3Error("nothing to unequip") rather than silent no-op.
       2027-01-02 (intent type landed in protocol `expedition.ts`:
       `{ t: "loadout_v3"; index; pillar: "strike"|"guard"|"status"; slot;
       move_id: string|null }`):
