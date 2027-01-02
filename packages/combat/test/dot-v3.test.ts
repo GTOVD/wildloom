@@ -297,3 +297,29 @@ describe("determinism (V3 §2.4)", () => {
     expect(priceAbilityBuild(input)).toEqual(priceAbilityBuild(input));
   });
 });
+
+describe("status tier suffix — potency band fix (WP3 §Step 4)", () => {
+  const omega = { concussive: 1 / 3, piercing: 1 / 3, slashing: 1 / 3 };
+  const suffixFor = (potency: number): string => {
+    const move = makeMove({
+      frame_id: "thrust",
+      category: "strike",
+      kinetic_share: 0,
+      strike_modalities: omega,
+      delivery_modalities: omega,
+      primary_affinity: "CY",
+      status_payloads: [{ status_id: "freeze", proc_chance: 0.3, potency, duration: 2 }],
+    });
+    return assembleDisplayName(move);
+  };
+
+  it("bands: ≤0.33 → Lv.1, ≤0.66 → Lv.2, >0.66 → Lv.3 (edges inclusive)", () => {
+    expect(suffixFor(0.25)).toMatch(/\(Freeze 1\)$/);
+    expect(suffixFor(0.33)).toMatch(/\(Freeze 1\)$/); // band edge stays Lv.1
+    expect(suffixFor(0.34)).toMatch(/\(Freeze 2\)$/); // old round(p*3) said 1
+    expect(suffixFor(0.5)).toMatch(/\(Freeze 2\)$/);
+    expect(suffixFor(0.66)).toMatch(/\(Freeze 2\)$/); // band edge stays Lv.2
+    expect(suffixFor(0.67)).toMatch(/\(Freeze 3\)$/); // old round(p*3) said 2
+    expect(suffixFor(0.8)).toMatch(/\(Freeze 3\)$/);
+  });
+});

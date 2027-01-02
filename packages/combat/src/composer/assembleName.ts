@@ -8,6 +8,7 @@
 
 import { AFFINITY_DISPLAY_NAME, type AffinityID, type MoveInstance } from "@wildloom/types";
 import { getFrame } from "@wildloom/data";
+import { potencyToTier } from "./roundTrip";
 
 const MODALITY_PREFIX: Record<string, string> = {
   concussive: "Crushing",
@@ -40,7 +41,9 @@ function statusSuffix(move: MoveInstance): string {
     (a, b) => b.potency - a.potency || a.status_id.localeCompare(b.status_id),
   )[0];
   if (!top) return "";
-  const tier = Math.max(1, Math.min(3, Math.round(top.potency * 3)));
+  // WP3 §Step 4: tier = potency band (Lv.1 ≤0.33, Lv.2 ≤0.66, Lv.3 >0.66)
+  // via the shared roundTrip helper — names, prices and effects now agree.
+  const tier = potencyToTier(top.potency);
   const name = top.status_id
     .split(/[_\s]+/)
     .map(w => w.charAt(0).toUpperCase() + w.slice(1))
