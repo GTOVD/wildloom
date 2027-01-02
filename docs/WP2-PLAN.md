@@ -177,19 +177,31 @@ the report logs actual runtime.
 
 ## 7. Acceptance criteria
 
-- [ ] Pricer pass enumerates (samples) legal builds and prices every one via
+- [x] Pricer pass enumerates (samples) legal builds and prices every one via
       the registry-backed `priceAbilityBuild`; over-cap and degenerate builds
-      are flagged, never dropped silently. Evidence: ______
-- [ ] Sim pass runs end-to-end on the current engine with logged seeds;
-      re-running with the same seeds produces an identical report. Evidence: ______
-- [ ] Linter catches a deliberately overpriced status in a test (§4 rule 3),
+      are flagged, never dropped silently. Evidence: `d22e072` —
+      `test-balance-v3.mts` 7/7 (determinism, registry conformance over 64
+      samples, over-cap + status-dominant classification, summary partition).
+- [x] Sim pass runs end-to-end on the current engine with logged seeds;
+      re-running with the same seeds produces an identical report. Evidence:
+      `70a09f1` — `--quick` e2e 1920 games 0 stalls; same-seed-twice
+      DIFF-CLEAN (`generated_at` excluded); `test-balance-v3-sim.mts` 8/8.
+- [x] Linter catches a deliberately overpriced status in a test (§4 rule 3),
       and the win-rate/element-band rules fire on a synthetic report fixture.
-      Evidence: ______
-- [ ] `pnpm --filter @wildloom/gameserver balance:v3` produces a baseline
+      Evidence: `aed5fbe` — `test-balance-v3-lint.mts` 8/8: `seared.base` ×3
+      fixture flags exactly `seared` (stored 90 / derived 30); synthetic
+      report fires win-rate + band rules; override drift warns not fails;
+      10%/11% tolerance boundary.
+- [x] `pnpm --filter @wildloom/gameserver balance:v3` produces a baseline
       report (`balance-v3.json` committed) on the current engine + registry.
-      Evidence: ______
-- [ ] Before/after mode diffs two registry versions on identical seeds.
-      Evidence: ______
+      Evidence: `55979f3`/`b2d5bd1` — committed snapshot
+      `docs/balance-v3-baseline-2027-01-02.json` (49,920 games, seed 1,
+      0 stalls); `balance-v3.json` itself stays gitignored (regenerated).
+- [x] Before/after mode diffs two registry versions on identical seeds.
+      Evidence: `55979f3` — e2e: live vs `seared.base` ×3 fixture at `--quick`
+      seed 1 → `new drift: registry_drift:seared`, `new failures:
+      registry_drift:seared`, cleared sets empty; `balance-v3-diff.json`
+      records both registry paths.
 - [ ] Full gate green: `pnpm -r test` except exactly the 2 D4-allowlisted
       prisma DB-blocked tests; `pnpm -r typecheck`; `pnpm -r lint` (D16 fixed
       the lint leg — it is back in the gate). No live behavior change.
