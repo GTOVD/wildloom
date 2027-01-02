@@ -443,3 +443,28 @@ boundary. The sim's stress anchor is the registry reference
 `incoming_stress_per_turn` (40), so a stress-40 build maps to engine
 baseline offense 1.0. WP3 riders and/or the WP8 DoT resolver extend the
 adapter when the engine grows real ω/DoT paths.
+
+## D20 — WP2 Step 5 self-review: paired-mode index pairing caveat + loadout flake — 2027-01-02
+
+Inline self-review of the WP2 diff (10 commits, `d22e072~1..HEAD`) against
+WP2-PLAN §7. Two findings, neither a blocker:
+
+1. **Paired-mode builds pair by index.** `balance-v3.mts --before/--after`
+   pairs builds by report id (`s<seed>-b<i>`), which assumes both registries
+   produce the same sampler grid at index i. True for the intended use
+   (numeric retuning of one schema — WP1-validated), misleading if a registry
+   change alters curve_mult keys or status/special id sets (sampler axes are
+   registry-driven). Mitigation for later: record each build's sampled input
+   hash in BuildRow and pair on input equality, falling back to index with a
+   warning. Not worth the churn now; the diff table already prints per-side
+   registry paths.
+2. **test-loadout.mts is intermittently flaky** (observed 2027-01-02 during
+   the WP2 full gate): three different runs failed three different tests
+   ("custom preview … Slam or Blast scales", "default live Guard … absorb-heal
+   loadout", then clean); isolated re-runs 3/4 green; the full-suite run that
+   closed the gate was stable at exactly the 2 D4-allowlisted prisma fails.
+   Not WP2 code (loadout path untouched by the diff; balance-v3 files are not
+   imported by it). Likely timing-sensitive assertions under the test runner's
+   parallel file children. GitHub issue filed (qa/bug); gate accepted per D4 +
+   this note rather than HALT, since the flake predates and is unrelated to
+   the WP2 diff.

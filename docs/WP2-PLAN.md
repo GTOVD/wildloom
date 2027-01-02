@@ -202,13 +202,24 @@ the report logs actual runtime.
       seed 1 → `new drift: registry_drift:seared`, `new failures:
       registry_drift:seared`, cleared sets empty; `balance-v3-diff.json`
       records both registry paths.
-- [ ] Full gate green: `pnpm -r test` except exactly the 2 D4-allowlisted
+- [x] Full gate green: `pnpm -r test` except exactly the 2 D4-allowlisted
       prisma DB-blocked tests; `pnpm -r typecheck`; `pnpm -r lint` (D16 fixed
       the lint leg — it is back in the gate). No live behavior change.
-      Evidence: ______
-- [ ] Docs: UNIFIED-DESIGN-V3 status + queue handoff line; Discord summary
+      Evidence: 2027-01-02 foreground per-package runs — gameserver 458/460
+      (fails = exactly `prisma store snapshot restore` + `prisma store
+      settles`, D4), combat 115+1 todo, data 10, species 7, worldgen 46, web
+      16/0, matchmaking 33, rating 26, protocol has no test script;
+      `pnpm -r typecheck` 0 errors, `pnpm -r lint` 0 problems. Intermittent
+      test-loadout flake observed + D-logged + issue #14 (unrelated to WP2,
+      D20). Live behavior unchanged (harness-only; registry override is
+      opt-in env, default path untouched).
+- [x] Docs: UNIFIED-DESIGN-V3 status + queue handoff line; Discord summary
       (factory posts per standing rule); human items (shared context, WP0
-      item-5 live flip) listed, not done. Evidence: ______
+      item-5 live flip) listed, not done. Evidence: UNIFIED-DESIGN-V3 §2
+      harness row + EXPEDITION-QUEUE WP2 handoff row (`b2d5bd1`); Discord
+      milestone pings posted per step; human items re-listed in the WP2 close
+      digest (shared-context doc sync, WP0 item-5 LIVE_PASSIVES flip remain
+      Thomas's calls — not done by the run).
 
 ## 8. Out of scope (later WPs)
 
@@ -281,7 +292,14 @@ step 1 must add `test-balance-v3.mts` to it in `apps/gameserver/package.json`.
   on two registry copies (one mutated) diffs on identical seeds. (The full
   gate runs once at step 5 / milestone close, after any code-review fixes —
   running it twice would gate the same tree twice.)
-- [ ] **Step 5 — Acceptance sweep + milestone close.** Full gate green
+- [x] **Step 5 — Acceptance sweep + milestone close.** DONE 2027-01-02. Full
+  gate green (foreground per-package; gameserver 458/460 = exactly the 2 D4
+  prisma fails; typecheck + lint clean); inline self-review per §7 → D20
+  (paired-mode index caveat + loadout flake, issue #14); §7 ticked with
+  evidence; WP2 milestone CLOSED. Next milestone: WP3 (point-buy engine v2
+  full knobs + rider effects) — Thomas approved the queue continuation
+  2027-01-02 ("WP2 close → WP3–5 → opinion-map → issues").
+  Original spec: Full gate green
   (§7 item 6: `pnpm -r test` except the 2 D4-allowlisted prisma tests,
   `pnpm -r typecheck`, `pnpm -r lint`); `/code-review` pass on the WP2 diff
   (fix or D-log findings, re-gate after fixes); tick §7 with evidence; append
