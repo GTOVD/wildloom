@@ -103,9 +103,53 @@ flip — standing rule).
       - Tests: equip 4/4/4; reject duplicate (same + cross-pillar), over-cap
         (5th), unowned id, bad slot/pillar; unequip shrinks; v3 save keeps
         it (round-trip).
-- [ ] **Step 4 — battle mapping + replay**: pillar-slot resolution through
+- [x] **Step 4 — battle mapping + replay** — DONE 2027-01-02 `4f3e38d`
+      (D21): pillarResolution strict at act/reveal/customChoice, lenient
+      preview; cloneSave/serialize/arena/replay whitelists fixed to carry
+      loadoutV3; RULESET_ID expedition-3; 2 host tests green (slot-order
+      pick + resim compareHp, strict book-only rejection).
+      Design kept below:
       the custom-move path (umbrella-gated), replay slot ids, RULESET_ID
       expedition-3, re-sim test with slot ids.
-- [ ] **Step 5 — gates + close**: full gate (typecheck all; gameserver =
-      exactly the 2 D4 prisma fails; combat/protocol/data green), commit per
-      step, TIMING rows, Discord ping, HANDOFF checkpoint, tick this doc.
+      **Design (recon 2027-01-02, LOCKED):**
+      - `RULESET_ID` "expedition-2"→"expedition-3" (protocol expedition.ts:39;
+        only literal in repo — tests import the constant). `resimulate()`
+        rejects expedition-2 replays by design (E01 bump).
+      - New helper `pillarResolution(unit, book, move, moveId)` in
+        expedition.ts: maps strike→strike / guard→guard / setup→status pillar;
+        requested moveId must be IN the pillar array (ordered first), else
+        pillar order = slot order (slot 0 default); draft looked up in the E11
+        book (`findLoadoutMove`), must satisfy `liveActionForMove(kind) ===
+        move`. Composed-only (WP3 carrier, not in book) ids resolve to
+        undefined → plain move (composed battle USE stays WP6).
+      - **Strict semantics (D-log candidate):** when `unit.loadoutV3` exists
+        it is the ONLY battle source — book moves not in any pillar slot no
+        longer resolve for that companion. Migrated saves keep behavior:
+        derivation preserves book order + dedupe, so slot 0 === first book
+        move of that kind === old `defaultLoadoutMove`.
+      - Wire-in points (all under `EXPEDITION_CUSTOM_MOVES_LIVE`): act gate
+        (~2068), reveal-fairness gate (~1229), `customChoice` (resolve +
+        sealFallback from book), `previewLoadoutMove` (forecast; describe()
+        passes the unit it already computes), `timeoutChoice` (v3 units pass
+        undefined moveId so pillar default applies).
+      - **Replay slot ids:** no structural change — per-turn
+        `custom.move_id` (CustomMoveMods) already records the exact move, and
+        the validator's dup rejection makes move_id ↔ (pillar, slot) a
+        bijection; `p1Identities/p2Identities` now carry `loadoutV3`.
+      - Tests: host test in test-loadout.mts — book equipped, loadout_v3
+        intent equips slam at strike slot 1, `act strike move_id=slam`
+        resolves through the pillar, replay `custom[0].move_id` matches,
+        `verifyReplay` + `resimulate`/`compareHp` green; default (no
+        move_id) resolves slot 0.
+- [x] **Step 5 — gates + close**: DONE 2027-01-02. Full gate green:
+      gameserver 484 tests / 482 pass / exactly the 2 D4 prisma fails;
+      web 16, combat 127+1todo, data 10, species 7, worldgen 46,
+      matchmaking 33, rating 26; `pnpm -r typecheck` 0 errors. Commits:
+      `27e64d5`/`751c57a` (Step 2), `986513f`/`5704e6e` (Step 3),
+      `4f3e38d` (Step 4 + D21). TIMING rows appended, HANDOFF checkpoint
+      written, Discord pinged. **WP4 CLOSED.**
+
+**Acceptance check (master plan):** equip 4/4/4 ✓ (test-loadout-v3 7 tests);
+reject duplicates/over-cap ✓; migration from an E11 save ✓ (test-save-v2 9
+tests); replay re-sim with slot ids ✓ (test-loadout WP4 test: custom.move_id
++ resimulate/compareHp); typecheck all ✓.
