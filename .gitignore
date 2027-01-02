@@ -58,6 +58,7 @@ art-src/
 apps/gameserver/balance-b01.txt
 apps/gameserver/balance-matchups.json
 apps/gameserver/balance-uncertainty.json
+apps/gameserver/balance-v3.json
 apps/gameserver/season-report.json
 apps/gameserver/season-vote.json
 

@@ -426,3 +426,20 @@ defaults:
 4. **Linter bars**: 55% win-rate cap + 45–55% element band (B08), as
    harness-module constants, not registry values.
 5. **Before/after mode**: two registry file paths, same seeds, paired diff.
+
+## D19 — WP2 Step 2 sim scope: omega + curve delivery are priced-only — 2027-01-02
+
+The Step 2 sim adapter (`balance-v3-sim.ts`) simulates stress, kinetic
+share, and pierce on the plain 1v1 `resolveTurn` engine; **omega (omega
+axes) and curve delivery (shape/amplitude timing) are priced by
+`priceAbilityBuild` but NOT simulated**, and every report row records them
+plus any statuses/specials/drawbacks in `priced_not_simulated`.
+Rationale: the current engine has no ω axes in plain `resolveTurn` and no
+DoT delivery path — `resolveV2Turn` exists but requires Identity/biome and
+the live `EXPEDITION_PASSIVES_LIVE` flag path (never flipped unattended,
+CLAUDE.md). Simulating them would mean either stubbing fake engine
+behavior or touching a live flag; both worse than an honest priced-only
+boundary. The sim's stress anchor is the registry reference
+`incoming_stress_per_turn` (40), so a stress-40 build maps to engine
+baseline offense 1.0. WP3 riders and/or the WP8 DoT resolver extend the
+adapter when the engine grows real ω/DoT paths.

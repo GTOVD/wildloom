@@ -51,6 +51,7 @@ export {
 } from "./passives";
 
 export {
+  getRegistryVersion,
   getBalanceReference,
   getMagnitudeModel,
   getStatusBase,

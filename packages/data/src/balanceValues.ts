@@ -41,6 +41,11 @@ assert(registry.magnitude_model && typeof registry.magnitude_model === "object",
 assert(registry.status_bases && Object.keys(registry.status_bases).length > 0, "status_bases empty — run tools/derive-passive-values.mts");
 assert(registry.passives && Object.keys(registry.passives).length > 0, "passives empty — run tools/derive-passive-values.mts");
 
+/** Registry schema version (`_version` in balance_values.json). WP2 reports record it. */
+export function getRegistryVersion(): number {
+  return registry._version;
+}
+
 export function getBalanceReference(): BalanceReference {
   return registry.reference;
 }
