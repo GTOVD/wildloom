@@ -281,6 +281,10 @@ export type Intent =
   | { t: "trait"; index: number; trait: string | null }
   | { t: "passives"; index: number; ids: string[] }
   | { t: "trainerPassives"; ids: string[] }
+  /** WP4: equip/unequip one pillar slot (move_id null = unequip). Host
+   *  validates ownership + caps + duplicates; battle use is gated by
+   *  EXPEDITION_CUSTOM_MOVES_LIVE until WP6. */
+  | { t: "loadout_v3"; index: number; pillar: "strike" | "guard" | "status"; slot: number; move_id: string | null }
   /** WP0-G: host sets room caps (level + passive slots). Host-persisted. */
   | { t: "roomSettings"; levelCap: number; slotCap: number }
   | { t: "respec"; index: number }

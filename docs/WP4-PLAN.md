@@ -76,9 +76,29 @@ flip — standing rule).
       note" — the save has no journal store, so drops are silent but
       deterministic (cap-ordered, deduped); a journal note belongs to the
       WP5 composer UI (field-guide surface), not the migration.
-- [ ] **Step 3 — protocol intent + host validation**: loadout_v3 intent,
-      equip/unequip per pillar-slot, ownership/cap/duplicate/budget checks,
-      host tests (equip 4/4/4; reject duplicates + over-cap + unowned).
+- [ ] **Step 3 — protocol intent + host validation** — DESIGN LOCKED
+      2027-01-02 (intent type landed in protocol `expedition.ts`:
+      `{ t: "loadout_v3"; index; pillar: "strike"|"guard"|"status"; slot;
+      move_id: string|null }`):
+      - Pure validator `applyLoadoutV3Edit(loadout, pillar, slot, move_id,
+        ownedIds)` (gameserver, throws `LoadoutV3Error` with clear messages):
+        slot ∈ 0..3 integer; equip at slot i → replace if i < len, push if
+        i === len, else "slot beyond loadout"; unequip (null) → splice(i,1);
+        equip cap ≤ PILLAR_SLOT_CAP; duplicate id across pillars rejected.
+      - **Ownership**: ownedIds = identity.composed move_ids ∪ the
+        companion's E11 book entry move_ids (via companionLoadoutKey).
+        (WP5 composer formalizes owned-move supply; D-log if it changes.)
+      - **Budget caps (WP1 registry)**: D-log deviation — priced only when
+        the equipped move carries a WP3 `composer.point_buy` snapshot:
+        priceAbilityBuild(carrier).total ≤ registry ability_cap; carrier-less
+        (legacy) moves skip the price check.
+      - Handler `case "loadout_v3"` in expedition.ts following the
+        `case "passives"` pattern: validate → cloneSave → team[index].
+        loadoutV3 = edited → persist → notice(err.message) on throw.
+        Battle USE stays gated by EXPEDITION_CUSTOM_MOVES_LIVE (Step 4).
+      - Tests: equip 4/4/4; reject duplicate (same + cross-pillar), over-cap
+        (5th), unowned id, bad slot/pillar; unequip shrinks; v3 save keeps
+        it (round-trip).
 - [ ] **Step 4 — battle mapping + replay**: pillar-slot resolution through
       the custom-move path (umbrella-gated), replay slot ids, RULESET_ID
       expedition-3, re-sim test with slot ids.
