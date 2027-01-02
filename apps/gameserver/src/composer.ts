@@ -1,4 +1,9 @@
-import { assembleDisplayName } from "@wildloom/combat";
+import {
+  assembleDisplayName,
+  priceAbilityBuild,
+  statusPayloadsFromSpec,
+  type PointBuyInput,
+} from "@wildloom/combat";
 import { getFrame } from "@wildloom/data";
 import { AFFINITY_IDS, isAffinityId, type Kind } from "@wildloom/protocol";
 import type { MoveInstance } from "@wildloom/types";
@@ -16,6 +21,22 @@ export function acceptComposedMove(identity: Identity, slot: number, raw: unknow
   if (!Number.isInteger(slot) || slot < 0 || slot > 7) throw new Error("Choose a move slot.");
   if (!raw || typeof raw !== "object") throw new Error("Move rejected.");
   const draft = raw as Record<string, unknown>;
+  // WP3 §Step 5 — V3 point-buy spec: validate with the registry calculator
+  // (reject over-budget / illegal statuses / bad kernels with clear errors)
+  // instead of silently clamping. Legacy drafts (no spec fields) keep the
+  // clamp-only path untouched (beginner preset + E11 flow).
+  const spec =
+    draft.point_buy && typeof draft.point_buy === "object"
+      ? (draft.point_buy as PointBuyInput)
+      : typeof draft.stress_per_turn === "number"
+        ? (draft as unknown as PointBuyInput)
+        : undefined;
+  if (spec) {
+    const breakdown = priceAbilityBuild(spec);
+    if (!breakdown.ok) {
+      throw new Error(`Composed move rejected: ${breakdown.errors.join(" ")}`);
+    }
+  }
   const frameId = typeof draft.frame_id === "string" ? draft.frame_id : "slam";
   const frame = getFrame(frameId);
   const primary = isAffinityId(draft.primary_affinity) ? draft.primary_affinity : identity.element;
@@ -58,7 +79,7 @@ export function acceptComposedMove(identity: Identity, slot: number, raw: unknow
     status_delivery_share: gamma,
     utility_field_share: phi,
     utility_pressure_share: psi,
-    status_payloads: [],
+    status_payloads: statusPayloadsFromSpec(spec?.statuses),
     accumulator_impulses: {},
     passive_hooks: [],
     infusion_coeffs: {},
@@ -68,6 +89,11 @@ export function acceptComposedMove(identity: Identity, slot: number, raw: unknow
     patch_hash: "expedition-compose",
   };
   move.system_display_title = assembleDisplayName(move);
+  if (spec) {
+    // Verbatim spec snapshot — the V3 carrier that makes the stored move
+    // round-trippable back to a point-buy build (WP3 §Step 3).
+    move.composer = { point_buy: structuredClone(spec) };
+  }
 
   const current = identity.composed?.length
     ? [...identity.composed]

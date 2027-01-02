@@ -57,18 +57,27 @@ function statusDuration(statusId: string): number {
   return typeof d === "number" && d > 0 ? d : 1;
 }
 
+/// Derive battle-consumable status payloads from a point-buy spec's tiers
+/// (band midpoints + registry durations, proc_chance 1.0). Shared by the
+/// round-trip converter and the gameserver host composer (WP3 §Step 5).
+export function statusPayloadsFromSpec(
+  statuses?: Array<{ status_id: string; tier: number }>,
+): StatusPayload[] {
+  return (statuses ?? []).map((s) => ({
+    status_id: s.status_id,
+    proc_chance: 1,
+    potency: tierToPotency(s.tier),
+    duration: statusDuration(s.status_id),
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // build → move
 // ---------------------------------------------------------------------------
 
 export function buildToMoveInstance(input: PointBuyInput, ctx: MoveInstanceContext): MoveInstance {
   const modalities = input.omega ?? UNIFORM_MODALITIES;
-  const status_payloads: StatusPayload[] = (input.statuses ?? []).map((s) => ({
-    status_id: s.status_id,
-    proc_chance: 1,
-    potency: tierToPotency(s.tier),
-    duration: statusDuration(s.status_id),
-  }));
+  const status_payloads: StatusPayload[] = statusPayloadsFromSpec(input.statuses);
   // Verbatim spec snapshot — structuredClone keeps it detached from the
   // caller's object (deterministic, lossless).
   const composer = { point_buy: structuredClone(input) } as MoveInstance["composer"];
