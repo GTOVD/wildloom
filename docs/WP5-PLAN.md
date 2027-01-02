@@ -85,11 +85,15 @@ UI structure (all under `apps/web/src/game/expedition/`):
 ## Steps
 
 - [x] **Step 1 — recon** (above).
-- [ ] **Step 2 — journal contract + host**: protocol `Journal.loadoutV3s` +
+- [x] **Step 2 — journal contract + host** — DONE 2027-01-02 `8184375`
+      (gameserver 485/483 D4-exact; test: carrier flag + book moves +
+      pillar round-trip). Protocol `Journal.loadoutV3s` +
       `ownedMoves`; host `journal()` fills them; gameserver test asserts both
       arrays appear for a composed + pillar-equipped companion; gate:
       gameserver suite D4-exact + protocol build.
-- [ ] **Step 3 — pure chart/curve modules + tests**: `starChart.ts`,
+- [x] **Step 3 — pure chart/curve modules + tests** — DONE 2027-01-02
+      `77179f2` (web 23/23, typecheck 0; chart range 0..2 with nullify 0).
+      `starChart.ts`,
       `curvePreview.ts`; new `pillarChart.test.mts` (ring geometry 12 nodes;
       edge lookup both directions; argmax/argmin tie-break; dotSamples path
       monotone/finite; threshold bars); add to package.json test list.
