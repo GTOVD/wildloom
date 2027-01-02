@@ -9,14 +9,15 @@
 
 ## Standing operating rules (Thomas, 2027-01-01)
 
-- **Discord summaries**: when work finishes (session end, milestone, completed
-  task), post a short summary to #zownbot: `node tools/discord-notify.mjs "..."`.
-  Full wiring + inbound phone-task relay: `.claude/skills/discord-session-summary`.
+- **Discord summaries**: when work finishes, post a short summary to #zownbot:
+  `node ../discord-agent/tools/discord-notify.mjs "..."`. The Discord tools now
+  live in the sibling `../discord-agent/` project (own repo); wiring pointer:
+  `.claude/skills/discord-session-summary`.
 - **Push policy (D17)**: `git push` to main after green-gated commits is
   authorized until Thomas declares a good state. Force-push: never.
-- **Discord secrets**: `tools/discord-bot.token`, `tools/discord.local.json`,
-  `tools/discord-inbox.jsonl`, `tools/discord-last-status.txt` are gitignored —
-  never commit, never echo their contents.
+- **Discord secrets**: `../discord-agent/tools/discord-bot.token`,
+  `discord.local.json`, `discord-inbox.jsonl`, `discord-last-status.txt` are
+  gitignored in that project — never commit, never echo their contents.
 - **Factory discipline**: operating rules in `docs/FACTORY-SETUP.md`; decisions
   ledger `DECISIONS.md` (append-only D#); handoff log `docs/EXPEDITION-QUEUE.md`.
 - **Never unattended**: reading/echoing `.env`, flipping live feature flags
