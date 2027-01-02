@@ -24,6 +24,9 @@ export type Identity = {
   /** Player-chosen passive ids (WP0-B). Absent = spawn-roll default;
    *  an explicit [] means "none equipped" (a respec). */
   passives?: string[];
+  /** WP4: 3-pillar × 4-slot loadout for this companion. Absent = none
+   *  equipped (E11 beginner loadout applies). */
+  loadoutV3?: import("@wildloom/types").PillarLoadout;
 };
 export const clampLevel = (n: number) => Math.max(1, Math.min(100, n));
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);

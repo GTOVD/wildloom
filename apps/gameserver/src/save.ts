@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
   COLLECTION_SIZE, GENERATION_VERSION, LEGACY_GENERATION_VERSION, RULESET_ID,
   cloneLoadoutBook, readLoadoutBook, migrateAffinity, LEGACY_SPECIES_FOR_AFFINITY,
-  species, type ExpeditionLoadoutBook, type Kind,
+  companionLoadoutKey, species, type ExpeditionLoadoutBook, type Kind,
 } from "@wildloom/protocol";
 import type { Identity } from "./ecology.js";
 import { cloneDiscovery, emptyDiscovery, readDiscovery, type DiscoveryBook } from "./discovery.js";
@@ -38,8 +38,6 @@ export type Save = {
   discovery: DiscoveryBook;
   training: TrainingLedger;
   loadouts: ExpeditionLoadoutBook;
-  /** WP4: 3-pillar × 4-slot loadout (≤4 move ids per pillar). Absent = none. */
-  loadoutV3?: PillarLoadout;
   unlocks: UnlockLedger;
   /** WP0-F: trainer-owned passive ids (max 5, trainer-only). Absent = none. */
   trainerPassives?: string[];
@@ -94,11 +92,24 @@ function stampIdentity(value: unknown): Identity {
   const passives = Array.isArray(unit.passives)
     ? unit.passives.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 8)
     : undefined;
+  // WP4: per-companion pillar loadout survives migration. Illegal shapes are
+  // dropped (defensive — old saves must never hard-fail on a bad field);
+  // the equip intent validates strictly.
+  const loadoutV3 =
+    unit.loadoutV3 && typeof unit.loadoutV3 === "object"
+      && validatePillarLoadout(unit.loadoutV3).length === 0
+        ? {
+            strike: [...unit.loadoutV3.strike],
+            guard: [...unit.loadoutV3.guard],
+            status: [...unit.loadoutV3.status],
+          }
+        : undefined;
   return {
     seed: unit.seed, element, generation, speciesId, stage,
     ...(secondary && secondary !== element ? { secondary } : {}),
     ...(composed ? { composed } : {}),
     ...(passives ? { passives } : {}),
+    ...(loadoutV3 ? { loadoutV3 } : {}),
   };
 }
 
@@ -132,19 +143,6 @@ export function validate(raw: unknown): Save {
         || s.trainerPassives.length > 5) invalid();
     trainerPassives = s.trainerPassives as string[];
   }
-  // WP4: loadoutV3 survives migration. Absent = none equipped. Illegal
-  // shape/caps/duplicates → invalid save (mirrors the trainerPassives rule).
-  let loadoutV3: PillarLoadout | undefined;
-  if (s.loadoutV3 !== undefined) {
-    if (!s.loadoutV3 || typeof s.loadoutV3 !== "object") invalid();
-    const candidate = s.loadoutV3 as PillarLoadout;
-    if (validatePillarLoadout(candidate).length > 0) invalid();
-    loadoutV3 = {
-      strike: [...candidate.strike],
-      guard: [...candidate.guard],
-      status: [...candidate.status],
-    };
-  }
   return {
     version: SAVE_VERSION,
     ruleset: stampRuleset(s.ruleset),
@@ -157,7 +155,6 @@ export function validate(raw: unknown): Save {
     discovery: readDiscovery(s.discovery),
     training,
     loadouts: revised.loadouts,
-    ...(loadoutV3 ? { loadoutV3 } : {}),
     unlocks: revised.ledger,
     ...(trainerPassives ? { trainerPassives } : {}),
     homestead: readHomestead(s.homestead),
@@ -166,35 +163,54 @@ export function validate(raw: unknown): Save {
   };
 }
 
-/// WP4 v1→v2: map E11 stored moves into pillars by kind
+/// WP4 v1→v2: map one companion's E11 stored loadout into pillars by kind
 /// (physical/pulse→strike, guard→guard, status→status). Cap 4 per pillar,
 /// dedupe cross-pillar, leftovers dropped (the spec's "journal note" is
-/// D-logged — the save has no journal store; drops are deterministic).
-function derivePillarLoadoutV3(loadouts: unknown): PillarLoadout | undefined {
-  if (!loadouts || typeof loadouts !== "object") return undefined;
-  const book = loadouts as Record<string, { moves?: unknown }>;
+/// D-logged in WP4-PLAN — the save has no journal store; drops are
+/// deterministic). Absent/unusable → undefined (beginner loadout applies).
+function derivePillarLoadoutV3(stored: unknown): PillarLoadout | undefined {
+  if (!stored || typeof stored !== "object") return undefined;
+  const moves = Array.isArray((stored as { moves?: unknown }).moves)
+    ? ((stored as { moves?: unknown[] }).moves as unknown[])
+    : [];
   const pillars: PillarLoadout = { strike: [], guard: [], status: [] };
   const seen = new Set<string>();
-  let any = false;
-  for (const stored of Object.values(book)) {
-    const moves = Array.isArray(stored?.moves) ? stored.moves : [];
-    for (const raw of moves) {
-      if (!raw || typeof raw !== "object") continue;
-      const mv = raw as { kind?: unknown; move_id?: unknown };
-      const pillar =
-        mv.kind === "guard" ? "guard"
-        : mv.kind === "status" ? "status"
-        : mv.kind === "physical" || mv.kind === "pulse" ? "strike"
-        : undefined;
-      if (!pillar || typeof mv.move_id !== "string" || mv.move_id.length === 0) continue;
-      if (seen.has(mv.move_id)) continue;
-      if (pillars[pillar].length >= PILLAR_SLOT_CAP) continue; // leftovers dropped
-      seen.add(mv.move_id);
-      pillars[pillar].push(mv.move_id);
-      any = true;
-    }
+  for (const raw of moves) {
+    if (!raw || typeof raw !== "object") continue;
+    const mv = raw as { kind?: unknown; move_id?: unknown };
+    const pillar =
+      mv.kind === "guard" ? "guard"
+      : mv.kind === "status" ? "status"
+      : mv.kind === "physical" || mv.kind === "pulse" ? "strike"
+      : undefined;
+    if (!pillar || typeof mv.move_id !== "string" || mv.move_id.length === 0) continue;
+    if (seen.has(mv.move_id)) continue;
+    if (pillars[pillar].length >= PILLAR_SLOT_CAP) continue; // leftovers dropped
+    seen.add(mv.move_id);
+    pillars[pillar].push(mv.move_id);
   }
-  return any ? pillars : undefined;
+  return pillars.strike.length || pillars.guard.length || pillars.status.length
+    ? pillars
+    : undefined;
+}
+
+/// The companion's entry in the E11 book (keyed by companionLoadoutKey).
+function bookEntryFor(loadouts: unknown, unit: Record<string, unknown>): unknown {
+  if (!loadouts || typeof loadouts !== "object") return undefined;
+  if (typeof unit.seed !== "number" || typeof unit.element !== "string") return undefined;
+  const book = loadouts as Record<string, unknown>;
+  return book[companionLoadoutKey({ seed: unit.seed, element: unit.element })];
+}
+
+/// Attach derived loadoutV3 to each team identity (WP4 v1→v2 migration).
+function withDerivedLoadouts(team: unknown, loadouts: unknown): unknown {
+  if (!Array.isArray(team)) return team;
+  return team.map(u => {
+    if (!u || typeof u !== "object") return u;
+    const unit = u as Record<string, unknown>;
+    const derived = derivePillarLoadoutV3(bookEntryFor(loadouts, unit));
+    return derived ? { ...unit, loadoutV3: derived } : unit;
+  });
 }
 
 /** Pure: unversioned Expedition saves become the current version. v1 saves
@@ -208,11 +224,11 @@ export function migrate(raw: unknown): Save {
       throw new Error("Unsupported expedition save version");
     }
     if (s.version === 1) {
-      // WP4: v1→v2 — derive the pillar loadout from stored E11 moves.
+      // WP4: v1→v2 — derive per-companion pillar loadouts from the E11 book.
       return validate({
         ...s,
         version: SAVE_VERSION,
-        loadoutV3: derivePillarLoadoutV3(s.loadouts),
+        team: withDerivedLoadouts(s.team, s.loadouts),
       });
     }
     if (s.version !== SAVE_VERSION) invalid();
@@ -224,14 +240,13 @@ export function migrate(raw: unknown): Save {
     name: s.name,
     level: s.level,
     xp: s.xp,
-    team: s.team,
+    team: withDerivedLoadouts(s.team, s.loadouts),
     visited: s.visited,
     seen: s.seen,
     trainerPassives: s.trainerPassives,
     discovery: s.discovery,
     training: s.training,
     loadouts: s.loadouts,
-    loadoutV3: derivePillarLoadoutV3(s.loadouts),
     unlocks: s.unlocks,
     homestead: s.homestead,
     gathering: s.gathering,

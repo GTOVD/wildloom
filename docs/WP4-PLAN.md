@@ -42,9 +42,16 @@ flip — standing rule).
 - `packages/types`: `export interface PillarLoadout { strike: string[];
   guard: string[]; status: string[] }` (≤4 ids each; validation helper
   `validatePillarLoadout` in types or protocol).
-- Save: `SaveData.loadoutV3?: PillarLoadout`; `SAVE_VERSION = 2`; migration
-  v1→v2 maps E11 `loadouts` equipped moves into pillars by their category
-  (strike/guard/status); leftovers dropped, journal note recorded.
+- Save: **PER-COMPANION** `Identity.loadoutV3?: PillarLoadout` (the E11
+  book is keyed by `companionLoadoutKey(unit)` — confirmed via
+  `loadoutForCompanion`); `SAVE_VERSION = 2`; migration v1→v2 derives each
+  companion's pillars from its own book entry (kind mapping
+  physical/pulse→strike, guard→guard, status→status; cap 4, dedupe,
+  leftovers dropped); `stampIdentity` carries legal values and drops
+  illegal ones defensively (old saves never hard-fail); unversioned → v2
+  with the same derivation. **(First cut put loadoutV3 on Save — reworked
+  per-companion in the same milestone before Step 3; tests cover both
+  single- and multi-companion derivation.)**
 - Protocol: intent `{ t: "loadout_v3", pillar: "strike"|"guard"|"status",
   slot: 0..3, move_id: string | null }` — equip (move_id) / unequip (null);
   host validation: move owned by identity, pillar cap ≤4, no duplicates
