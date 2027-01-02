@@ -8,7 +8,7 @@ import {
   ExpeditionLoadoutError, acceptLoadoutIntent, companionLoadoutKey, defaultLoadoutMove,
   findLoadoutMove, liveActionForMove, liveMoveFromDraft, loadoutForCompanion, sealDefaultMove,
   timeoutDefaultAction, viewLoadout,
-  type Companion, type Duel, type ExpeditionEvent, type Explorer, type Intent,
+  type Companion, type Duel, type ExpeditionEvent, type ExpeditionStoredLoadout, type Explorer, type Intent,
   type Journal, type Move, type PackPreview, type Point, type PreviewCandidate, type RoomSettings, type Sighting, type TeamPreview,
   isArenaIntent, isRankedQueueIntent, parseCommitment,
 } from "@wildloom/protocol";
@@ -564,9 +564,15 @@ function previewLoadoutMove(
   loadout: ReturnType<typeof loadoutForCompanion>,
   previewMove: Move,
   previewMoveId?: string,
+  unit?: Identity,
 ) {
   if (!EXPEDITION_CUSTOM_MOVES_LIVE || loadout.preset !== "custom") return undefined;
   if (previewMove !== "strike" && previewMove !== "guard" && previewMove !== "setup") return undefined;
+  // WP4: pillar companions forecast through their slot loadout; an unknown
+  // preview id falls back to the slot-0 default like the v2 path did.
+  if (fightsThroughPillars(unit)) {
+    return pillarResolution(unit, loadout, previewMove, previewMoveId, true);
+  }
   const requested = findLoadoutMove(loadout, previewMoveId);
   if (requested && liveActionForMove(requested.kind) === previewMove) return requested;
   return defaultLoadoutMove(loadout, previewMove);
@@ -613,13 +619,14 @@ function describe(g: Guest, match: Match, result?: string, previewMove: Move = "
   }
   // Forecast from public combat snapshots only. Guest.pending is never copied.
   if (!result && !state.over && !match.replacing) {
+    const unit = match.arena && g.arena
+      ? g.arena.team[me.activeIndex]?.identity
+      : (left ? match.firstTeam : match.secondTeam)?.[me.activeIndex] ?? g.save.team[me.activeIndex];
     const loadout = loadoutForCompanion(
       match.arena && g.arena ? g.arena.loadouts : g.save.loadouts,
-      match.arena && g.arena
-        ? g.arena.team[me.activeIndex]?.identity
-        : (left ? match.firstTeam : match.secondTeam)?.[me.activeIndex] ?? g.save.team[me.activeIndex],
+      unit,
     );
-    const previewDraft = previewLoadoutMove(loadout, previewMove, previewMoveId);
+    const previewDraft = previewLoadoutMove(loadout, previewMove, previewMoveId, unit);
     duel.previewMove = previewMove;
     if (previewDraft) duel.previewMoveId = previewDraft.move_id;
     const previewOptions = {
@@ -1045,6 +1052,43 @@ function activeLoadout(guest: Guest, match: Match) {
   return loadoutForCompanion(guest.save.loadouts, fightingUnit(guest, match));
 }
 
+/** WP4: resolve a battle move through the companion's 3-pillar loadout.
+ * When `unit.loadoutV3` exists it is the ONLY battle source for that
+ * companion: the requested move id must sit in the matching pillar (its
+ * slot order is the pick order, slot 0 = default). Drafts come from the E11
+ * book; composed-only (WP3 carrier) ids resolve to undefined and the caller
+ * falls back — composed battle USE stays gated until WP6. */
+function pillarResolution(
+  unit: Identity | undefined,
+  loadout: ExpeditionStoredLoadout,
+  move: Move,
+  moveId: string | undefined,
+  /** Preview only: an unknown/out-of-pillar id falls back to slot order
+   * instead of rejecting (acts stay strict so illegal picks never resolve). */
+  allowDefault = false,
+): ReturnType<typeof findLoadoutMove> {
+  const pillar = move === "strike" ? "strike" : move === "guard" ? "guard" : move === "setup" ? "status" : null;
+  if (!unit?.loadoutV3 || !pillar) return undefined;
+  const ids = unit.loadoutV3[pillar];
+  if (moveId && !ids.includes(moveId)) {
+    if (!allowDefault) return undefined;
+  } else if (moveId) {
+    const draft = findLoadoutMove(loadout, moveId);
+    if (draft && liveActionForMove(draft.kind) === move) return draft;
+    if (!allowDefault) return undefined;
+  }
+  for (const id of ids) {
+    const draft = findLoadoutMove(loadout, id);
+    if (draft && liveActionForMove(draft.kind) === move) return draft;
+  }
+  return undefined;
+}
+
+/** True when the companion fights through its pillar loadout (strict mode). */
+function fightsThroughPillars(unit: Identity | undefined) {
+  return !!unit?.loadoutV3;
+}
+
 function customChoice(
   guest: Guest,
   match: Match,
@@ -1057,7 +1101,10 @@ function customChoice(
   }
   const loadout = activeLoadout(guest, match);
   if (!EXPEDITION_CUSTOM_MOVES_LIVE || loadout.preset !== "custom") return move;
-  const chosen = findLoadoutMove(loadout, moveId) ?? defaultLoadoutMove(loadout, move);
+  const unit = fightingUnit(guest, match);
+  const chosen = fightsThroughPillars(unit)
+    ? pillarResolution(unit, loadout, move, moveId)
+    : findLoadoutMove(loadout, moveId) ?? defaultLoadoutMove(loadout, move);
   if (!chosen || liveActionForMove(chosen.kind) !== move) return move;
   const custom = liveMoveFromDraft(chosen) as CustomMoveMods;
   const fallback = liveMoveFromDraft(sealDefaultMove(loadout, chosen.move_id)) as CustomMoveMods;
@@ -1067,7 +1114,12 @@ function customChoice(
 function timeoutChoice(guest: Guest, match: Match): ActionChoice {
   const loadout = activeLoadout(guest, match);
   const move = timeoutDefaultAction(loadout);
-  return customChoice(guest, match, move, undefined, defaultLoadoutMove(loadout, move)?.move_id);
+  // Pillar companions default through slot 0 inside customChoice; passing a
+  // book id here could name a move outside their pillars (strict mode).
+  const moveId = fightsThroughPillars(fightingUnit(guest, match))
+    ? undefined
+    : defaultLoadoutMove(loadout, move)?.move_id;
+  return customChoice(guest, match, move, undefined, moveId);
 }
 
 function resolve(match: Match) {
@@ -1228,9 +1280,13 @@ function acceptReveal(g: Guest, match: Match, msg: Extract<Intent, { t: "reveal"
   let moveId: string | undefined;
   if (EXPEDITION_CUSTOM_MOVES_LIVE && loadout.preset === "custom" && (move === "strike" || move === "guard" || move === "setup")) {
     const requested = typeof msg.move_id === "string" ? msg.move_id : undefined;
-    const chosen = requested
-      ? findLoadoutMove(loadout, requested)
-      : defaultLoadoutMove(loadout, move);
+    // WP4: pillar companions validate strictly through their slot loadout.
+    const unit = fightingUnit(g, match);
+    const chosen = fightsThroughPillars(unit)
+      ? pillarResolution(unit, loadout, move, requested)
+      : requested
+        ? findLoadoutMove(loadout, requested)
+        : defaultLoadoutMove(loadout, move);
     if (move === "setup" && !chosen) {
       /* Custom loadouts without a status draft still allow beginner Setup. */
     } else if (!chosen || liveActionForMove(chosen.kind) !== move) return rejectFairness(match, "Commitment mismatch.");
@@ -2067,9 +2123,13 @@ export function createExpedition({
       let moveId: string | undefined;
       if (EXPEDITION_CUSTOM_MOVES_LIVE && loadout.preset === "custom" && (move === "strike" || move === "guard" || move === "setup")) {
         const requested = typeof msg.move_id === "string" ? msg.move_id : undefined;
-        const chosen = requested
-          ? findLoadoutMove(loadout, requested)
-          : defaultLoadoutMove(loadout, move);
+        // WP4: pillar companions validate strictly through their slot loadout.
+        const unit = fightingUnit(g, m);
+        const chosen = fightsThroughPillars(unit)
+          ? pillarResolution(unit, loadout, move, requested)
+          : requested
+            ? findLoadoutMove(loadout, requested)
+            : defaultLoadoutMove(loadout, move);
         if (move === "setup" && !chosen) {
           /* Custom loadouts without a status draft still allow beginner Setup. */
         } else if (!chosen || liveActionForMove(chosen.kind) !== move) return;

@@ -41,7 +41,7 @@ import {
 import { resolveV2Turn } from "./src/v2Battle.js";
 import { createExpedition } from "./src/expedition.js";
 import {
-  finishReplay, listReplays, loadReplay, recordTurn, startReplay, verifyReplay,
+  compareHp, finishReplay, listReplays, loadReplay, recordTurn, resimulate, startReplay, verifyReplay,
 } from "./src/replay.js";
 import { migrate, serialize } from "./src/save.js";
 import { rememberPresence } from "./test-presence.mts";
@@ -1065,4 +1065,74 @@ test("live switch Guard preview matches resolved HP for a paid loadout", t => {
   const after = a.last("duel").duel;
   assert.equal(activeMine(after).hp, forecast.myHp);
   assert.ok(absorbHeals(a).some(heal => heal > 0));
+});
+
+test("WP4: pillar loadout resolves battle picks through slot order and re-sims", t => {
+  const { replays, connect, tick } = fixture(t);
+  const a = connect("c");
+  a.request({ t: "choose", name: "Fern", index: 0 });
+  tick();
+  a.request({
+    t: "loadout",
+    index: 0,
+    preset: "custom",
+    total: 1,
+    moves: [slam("pillar.slam"), blast("pillar.blast"), brace("pillar.brace")],
+  });
+  tick();
+  a.request({ t: "loadout_v3", index: 0, pillar: "strike", slot: 0, move_id: "pillar.blast" });
+  a.request({ t: "loadout_v3", index: 0, pillar: "strike", slot: 1, move_id: "pillar.slam" });
+  tick();
+  const wild = a.last("frame").wilds?.find(w => w.id === "-24:56") ?? a.last("frame").wilds?.[0];
+  assert.ok(wild, "expected a nearby wild");
+  a.request({ t: "meet", id: wild.id });
+  const duelEvent = a.events.findLast(e => e.t === "duel");
+  assert.ok(duelEvent && duelEvent.t === "duel", `meet failed: ${a.events.findLast(e => e.t === "notice")?.t === "notice" ? a.last("notice").line : "no duel"}`);
+  const duel = duelEvent.duel;
+  // Slot 1 pick resolves Slam even though slot 0 (Blast) is the default.
+  a.request({ t: "act", move: "strike", id: duel.id, turn: duel.turn, move_id: "pillar.slam" });
+  const after = a.last("duel").duel;
+  assert.ok(after.lines.some(line => /Slam/.test(line)), `expected Slam in: ${after.lines.join(" | ")}`);
+  a.request({ t: "flee", id: duel.id });
+  const files = listReplays(replays);
+  assert.equal(files.length, 1);
+  const replay = loadReplay(files[0]!);
+  assert.equal(replay.turns[0]!.custom?.[0]?.move_id, "pillar.slam");
+  verifyReplay(replay);
+  compareHp(replay.hp, resimulate(replay).hp);
+});
+
+test("WP4: pillar companions strictly ignore book moves outside their slots", t => {
+  const { replays, connect, tick } = fixture(t);
+  const a = connect("d");
+  a.request({ t: "choose", name: "Fell", index: 0 });
+  tick();
+  a.request({
+    t: "loadout",
+    index: 0,
+    preset: "custom",
+    total: 1,
+    moves: [slam("strict.slam"), blast("strict.blast")],
+  });
+  tick();
+  // Only Slam sits in the strike pillar; Blast stays book-only.
+  a.request({ t: "loadout_v3", index: 0, pillar: "strike", slot: 0, move_id: "strict.slam" });
+  tick();
+  const wild = a.last("frame").wilds?.find(w => w.id === "-24:56") ?? a.last("frame").wilds?.[0];
+  assert.ok(wild, "expected a nearby wild");
+  a.request({ t: "meet", id: wild.id });
+  const duelEvent = a.events.findLast(e => e.t === "duel");
+  assert.ok(duelEvent && duelEvent.t === "duel", "meet failed");
+  const duel = duelEvent.duel;
+  // Book-only id is rejected: turn does not advance, no Blast line.
+  a.request({ t: "act", move: "strike", id: duel.id, turn: duel.turn, move_id: "strict.blast" });
+  tick();
+  const rejected = a.last("duel").duel;
+  assert.equal(rejected.turn, duel.turn);
+  assert.ok(!rejected.lines.some(line => /Blast/.test(line)), `Blast leaked: ${rejected.lines.join(" | ")}`);
+  // Default pick resolves slot 0 (Slam) through the pillar.
+  a.request({ t: "act", move: "strike", id: rejected.id, turn: rejected.turn });
+  const resolved = a.last("duel").duel;
+  assert.ok(resolved.lines.some(line => /Slam/.test(line)), `expected Slam in: ${resolved.lines.join(" | ")}`);
+  a.request({ t: "flee", id: resolved.id });
 });

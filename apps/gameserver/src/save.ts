@@ -270,6 +270,16 @@ export function serialize(save: Save): string {
       ...(unit.secondary ? { secondary: unit.secondary } : {}),
       ...(unit.composed ? { composed: unit.composed } : {}),
       ...(unit.passives ? { passives: unit.passives } : {}),
+      // WP4: the pillar loadout rides along on every clone/serialize.
+      ...(unit.loadoutV3
+        ? {
+            loadoutV3: {
+              strike: [...unit.loadoutV3.strike],
+              guard: [...unit.loadoutV3.guard],
+              status: [...unit.loadoutV3.status],
+            },
+          }
+        : {}),
     })),
     visited: save.visited,
     seen: save.seen,
@@ -301,6 +311,16 @@ export function cloneSave(save: Save): Save {
       ...(unit.secondary ? { secondary: unit.secondary } : {}),
       ...(unit.composed ? { composed: unit.composed } : {}),
       ...(unit.passives ? { passives: unit.passives } : {}),
+      // WP4: the pillar loadout rides along on every clone/serialize.
+      ...(unit.loadoutV3
+        ? {
+            loadoutV3: {
+              strike: [...unit.loadoutV3.strike],
+              guard: [...unit.loadoutV3.guard],
+              status: [...unit.loadoutV3.status],
+            },
+          }
+        : {}),
     })),
     visited: [...save.visited],
     seen: [...save.seen],

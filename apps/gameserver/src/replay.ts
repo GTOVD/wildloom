@@ -129,6 +129,16 @@ const cloneIdentities = (ids: readonly ReplayIdentity[] | undefined): ReplayIden
     ...(id.secondary !== undefined ? { secondary: id.secondary } : {}),
     ...(id.composed ? { composed: id.composed } : {}),
     ...(Array.isArray(id.passives) ? { passives: [...id.passives] } : {}),
+    // WP4: pillar loadout recorded so viewers/re-sim see the fighting shape.
+    ...(id.loadoutV3
+      ? {
+          loadoutV3: {
+            strike: [...id.loadoutV3.strike],
+            guard: [...id.loadoutV3.guard],
+            status: [...id.loadoutV3.status],
+          },
+        }
+      : {}),
   }));
 
 const traitsAssigned = (traits: readonly (TraitId | null)[] | undefined): boolean =>
@@ -447,6 +457,19 @@ export function validateReplay(raw: unknown): Replay {
         ...(id.secondary !== undefined ? { secondary: id.secondary } : {}),
         ...(Array.isArray(id.composed) ? { composed: [...id.composed] } : {}),
         ...(Array.isArray(id.passives) ? { passives: [...id.passives] } : {}),
+        // WP4: defensive parse — a malformed pillar shape is dropped, not fatal.
+        ...(id.loadoutV3
+          && Array.isArray(id.loadoutV3.strike)
+          && Array.isArray(id.loadoutV3.guard)
+          && Array.isArray(id.loadoutV3.status)
+          ? {
+              loadoutV3: {
+                strike: [...id.loadoutV3.strike],
+                guard: [...id.loadoutV3.guard],
+                status: [...id.loadoutV3.status],
+              },
+            }
+          : {}),
       });
     }
     return parsed.length ? parsed : undefined;

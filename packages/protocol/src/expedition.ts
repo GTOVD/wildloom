@@ -36,7 +36,7 @@ export function resistancesOf(element: Kind): string[] {
 }
 export const COLLECTION_SIZE = 30;
 /** Immutable combat-rules identifier. Bump only when live battle math changes. */
-export const RULESET_ID = "expedition-2";
+export const RULESET_ID = "expedition-3";
 /** Current identity-generation algorithm. Old companions keep the version they were recorded with. */
 export const GENERATION_VERSION = 2;
 /** Saves and identities written before generation was recorded used this algorithm. */

@@ -69,6 +69,14 @@ const cloneTeam = (team: readonly Identity[]): Identity[] =>
     ...(unit.secondary !== undefined && { secondary: unit.secondary }),
     ...(unit.composed !== undefined && { composed: [...unit.composed] }),
     ...(unit.passives !== undefined && { passives: [...unit.passives] }),
+    // WP4: keep the pillar loadout on arena snapshots.
+    ...(unit.loadoutV3 !== undefined && {
+      loadoutV3: {
+        strike: [...unit.loadoutV3.strike],
+        guard: [...unit.loadoutV3.guard],
+        status: [...unit.loadoutV3.status],
+      },
+    }),
   }));
 
 export function snapshotEarned(save: Save): EarnedSnapshot {

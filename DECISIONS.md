@@ -468,3 +468,25 @@ WP2-PLAN §7. Two findings, neither a blocker:
    parallel file children. GitHub issue filed (qa/bug); gate accepted per D4 +
    this note rather than HALT, since the flake predates and is unrelated to
    the WP2 diff.
+
+## D21 — WP4 Step 4: strict pillar-only battle resolution for loadoutV3 companions — 2027-01-02
+
+When a companion identity carries `loadoutV3` (WP4 pillar loadout) and
+`EXPEDITION_CUSTOM_MOVES_LIVE` is on, battle actions resolve ONLY through
+the equipped pillar slots: a requested move id that is not in the matching
+pillar is rejected at the act/reveal gate (silently, matching existing
+illegal-pick behavior), and the default pick is pillar slot order (slot 0
+first). Book moves outside any pillar slot no longer resolve for that
+companion. Rationale: the spec ("strike action resolves through the active
+strike-slot move") makes loadoutV3 the battle source of truth; silent
+fallback to book order would make the slot UI a lie. Migrated saves keep
+exact v2 behavior because derivation preserves book order + dedupe, so slot
+0 === first book move of that kind === old `defaultLoadoutMove`. Preview is
+the one lenient path (unknown id falls back to slot-0 default forecast,
+mirroring v2 preview). Composed-only (WP3 carrier, not in the E11 book)
+equipped ids resolve to undefined → plain action; composed battle USE stays
+WP6. Also fixed en route: `cloneSave`/`serialize`/arena `cloneTeam`/replay
+`cloneIdentities` are field whitelists that dropped `loadoutV3` — all four
+now carry it (step 2's stampIdentity carried it on the load path only).
+RULESET_ID bumped "expedition-2"→"expedition-3" (E01): `resimulate()`
+rejects expedition-2 replays by design.
