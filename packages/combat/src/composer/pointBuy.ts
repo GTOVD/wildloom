@@ -101,6 +101,26 @@ export interface PointBuyDrawbacks {
   telegraph?: boolean;
 }
 
+/// WP3 §Step 2 — full delivery-kernel params (DotKernel minus `shape`; the
+/// shape comes from `PointBuyInput.curve`). Mirrors
+/// packages/combat/src/kernels/dot.ts DotKernel field-for-field.
+export interface PointBuyKernel {
+  /// Total stress delivered over the support (the kernel graph's area).
+  amplitude: number;
+  /// Decay rate γ ≥ 0 (decay/ramp/oscillate).
+  gamma?: number;
+  /// Oscillate only: angular frequency ω ≥ 0, modulation depth α ∈ [0, 0.95),
+  /// phase φ in radians.
+  omega?: number;
+  alphaMod?: number;
+  phase?: number;
+  /// Threshold only: midpoint t0 ∈ [0,1] and smoothness Δ > 0 of the tanh step.
+  t0?: number;
+  delta?: number;
+  /// Support length in turn-units (default 1 = one turn).
+  duration?: number;
+}
+
 export interface PointBuyInput {
   /// Stress the ability delivers per turn (kernel area, V3 §2).
   stress_per_turn: number;
@@ -116,6 +136,8 @@ export interface PointBuyInput {
   /// Up to 2 special riders (V3 §4).
   specials?: PointBuySpecial[];
   drawbacks?: PointBuyDrawbacks;
+  /// Full delivery-kernel params (WP3): validated + carried; shape is `curve`.
+  kernel?: PointBuyKernel;
 }
 
 export interface PointBuyBreakdown {
@@ -225,6 +247,34 @@ export function priceAbilityBuild(
   if (db.telegraph) refunds += drawbacksReg.refund_telegraph;
   refunds = roundUp2(refunds);
   const cap = roundUp2(gross * drawbacksReg.refund_cap_fraction);
+  // Kernel params (WP3 §Step 2): validated + carried, NOT re-priced here —
+  // stress_per_turn remains the priced area and curve_mult prices delivery by
+  // shape (D19-consistent; per-param kernel cost axes are WP8/later).
+  const kernel = input.kernel;
+  if (kernel) {
+    if (typeof kernel.amplitude !== "number" || !(kernel.amplitude > 0)) {
+      errors.push("Kernel amplitude must be a number > 0.");
+    }
+    if (kernel.gamma !== undefined && !(kernel.gamma >= 0)) {
+      errors.push("Kernel gamma must be >= 0.");
+    }
+    if (kernel.omega !== undefined && !(kernel.omega >= 0)) {
+      errors.push("Kernel omega must be >= 0.");
+    }
+    if (kernel.alphaMod !== undefined && !(kernel.alphaMod >= 0 && kernel.alphaMod < 0.95)) {
+      errors.push("Kernel alphaMod must be in [0, 0.95).");
+    }
+    if (kernel.t0 !== undefined && !(kernel.t0 >= 0 && kernel.t0 <= 1)) {
+      errors.push("Kernel t0 must be in [0, 1].");
+    }
+    if (kernel.delta !== undefined && !(kernel.delta > 0)) {
+      errors.push("Kernel delta must be > 0.");
+    }
+    if (kernel.duration !== undefined && !(kernel.duration > 0)) {
+      errors.push("Kernel duration must be > 0.");
+    }
+  }
+
   const refund_capped = refunds > cap;
   refunds = Math.min(refunds, cap);
 
