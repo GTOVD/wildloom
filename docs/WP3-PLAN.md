@@ -41,10 +41,38 @@ affinity, blend_eta, affinity_weights?, base_power, accuracy,
 cooldown_turns, pierce, … (remaining fields past line 64 TODO — statuses/
 specials/kernel carrier TBD).
 
-### Host validation (apps/gameserver/src/composer.ts)
+### Host validation (apps/gameserver/src/composer.ts — 80 lines)
 
-TODO recon: current clamp-only path; replace with calculator + registry
-validation per spec.
+Clamp-only today: `acceptComposedMove(identity, slot, raw)` clamps draft
+fields to frame bands (kinetic/power/accuracy/pierce/eta), checks outcome
+shares sum to 1.0, throws otherwise. WP3 replaces the clamp-only path for V3
+drafts with calculator + registry validation (reject over-budget /
+illegal-status with clear errors); legacy E10 clamping stays for the
+beginner preset + E11 flow (regression-tested).
+
+### Status payload mapping (round-trip core)
+
+- `StatusPayload` (types/moves.ts:19): `{status_id, proc_chance, potency,
+  duration}` — MoveInstance carries potency semantics.
+- `PointBuyStatus` (pointBuy.ts:82): `{status_id, tier}` — tier only.
+- **Tier semantics fix (spec):** tier = potency band — Lv.1 ≤0.33, Lv.2
+  ≤0.66, Lv.3 >0.66. Canonical tier→potency representatives (band midpoints):
+  t1→0.25, t2→0.50, t3→0.80. Round-trip is identity: tier→mid→tier (each mid
+  lands in its band). `duration` from `status_conditions.json`
+  `duration_turns`; `proc_chance` defaults 1.0 unless the draft carries it.
+- `PointBuySpecial` `{rider_id, level 1..2}` — MoveInstance has NO specials
+  field; candidates: `catalyst_id`/`combo_detonate`/`passive_hooks`. Recon
+  in Step 3; if no clean 1:1 carrier, D-log the mapping chosen.
+
+### MoveInstance outcome/kernel fields (types/moves.ts:64–90)
+
+Outcome shares α/β/γ/φ/ψ (sum 1), `status_payloads`, `accumulator_impulses`,
+`passive_hooks`, `infusion_coeffs`, `channel_duration?`, `ramp_eta?`,
+reactive/catalyst/combo fields, `priority_tier`, `contact`, `tags`,
+`patch_hash`. Kernel-adjacent: `channel_duration` ≈ DotKernel duration,
+`ramp_eta` ≈ t0/ramp. Full DotKernel params have no MoveInstance carrier
+today → conversion carries them via a typed extension or D-logs the lossy
+fields (spec demands lossless for the point-buy subset).
 
 ### Already done by WP1/WP2 (don't rebuild)
 
@@ -53,21 +81,36 @@ validation per spec.
 - `validateBalanceSections` exported for mutated-copy tests.
 - Balance v3 harness (pricer/sim/lint) consumes PointBuyInput as-is.
 
-## Steps (draft — refine after remaining recon)
+## Steps
 
-- [ ] **Step 1 — Recon close-out**: MoveInstance tail fields, host
-      composer.ts validation path, CharacterBuildConfig current state,
-      DotKernel param list, current tier semantics (potency→tier fix target:
-      Lv.1 ≤0.33, Lv.2 ≤0.66, Lv.3 >0.66). Update this doc.
-- [ ] **Step 2 — Extend PointBuyInput** with `kernel` params (additive,
-      optional); price curve delivery multipliers already registry-driven —
-      verify kernel params flow into stress cost or D-log the pricing rule.
+- [x] **Step 1 — Recon close-out** (2027-01-02): shapes + validation path +
+      status mapping captured above. Open for Step 3: specials carrier in
+      MoveInstance; DotKernel param carrier (channel_duration/ramp_eta
+      partial).
+- [ ] **Step 2 — Extend PointBuyInput** with optional `kernel` params
+      (DotKernel: amplitude, gamma, omega, alphaMod, phase, t0, delta,
+      duration — nested to avoid the modality-ω collision). Pricing stays
+      registry-driven and stable: `stress_per_turn` remains the priced area,
+      curve_mult prices delivery by shape; kernel params are validated
+      (shape matches `curve`, duration > 0, ranges) and carried — per-param
+      kernel cost axes D-log as WP8/later (consistent with D19 priced-only).
+      Tests: kernel validation errors, pricing unchanged for kernel-less
+      inputs (byte-identical breakdowns).
 - [ ] **Step 3 — `buildToMoveInstance()` / `moveInstanceToBuild()`** in
-      packages/combat/src/composer/ — lossless, deterministic both directions.
-- [ ] **Step 4 — Potency→tier band fix** so names, prices, effects agree.
-- [ ] **Step 5 — Host validation**: composer.ts uses calculator + registry;
-      clear errors for over-budget / illegal status; beginner preset + E11
-      flow regression-tested.
-- [ ] **Step 6 — Gates**: round-trip tests, host rejection tests, full
-      gameserver + combat suites, typecheck, lint; commit per step; milestone
-      close per factory rules.
+      packages/combat/src/composer/: deterministic both directions; lossless
+      for the point-buy subset (stress/curve/kernel/kinetic/ω/pierce/
+      statuses/specials/drawbacks); tier↔potency via band midpoints; status
+      duration from status_conditions.json; specials carrier resolved (or
+      D-logged). Round-trip test: build→move→build deepEqual.
+- [ ] **Step 4 — Potency→tier band fix**: names/prices/effects agree
+      (assembleName suffix uses the same band rule). Test each band edge
+      (0.33/0.66 boundary → correct tier).
+- [ ] **Step 5 — Host validation**: composer.ts rejects over-budget and
+      illegal-status V3 drafts with clear errors (calculator + registry),
+      keeps legacy clamp for beginner preset + E11. Tests: over-budget
+      rejected, illegal status_id rejected, beginner preset + E11 flow
+      regression-green.
+- [ ] **Step 6 — Gates + close**: combat + gameserver suites green
+      (gameserver = exactly the 2 D4 prisma fails), typecheck + lint clean,
+      commit per step, TIMING-LOG rows, Discord ping, HANDOFF checkpoint,
+      tick this doc.
